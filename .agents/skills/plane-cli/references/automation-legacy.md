@@ -1,6 +1,6 @@
 # Workflows, automations and legacy limits
 
-Applies to CLI 1.1.1. Workflow/automation operations here are **v2** with
+Applies to CLI 1.1.3. Workflow/automation operations here are **v2** with
 explicit project/workspace scope. Reads below require respectively
 `projects.workflows:read` and `automations:read`, plus workspace/project access.
 No mode switch, graph repair, feature enablement or alternate route runs implicitly.

@@ -31,7 +31,7 @@ tracker:
   # live tracker missing any of them fails at Phase 0 instead of at adoption.
   state: adopted
   kind: plane                  # self-hosted Plane on the LAN (workspace plainsight); the URL lives only in the plane-cli connection
-  cli: plane-cli               # 1.1.1; the vendored and installed plane-cli skill supports exactly one CLI version
+  cli: plane-cli               # 1.1.3; the vendored and installed plane-cli skill supports exactly one CLI version
   project:                     # pinned board identity for delivery and triage
     workspace: plainsight
     id: c6bb8b8d-2ead-4349-808f-07c323221346

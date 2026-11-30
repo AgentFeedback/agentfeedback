@@ -2,17 +2,17 @@
 name: plane-cli
 description: Use the Plane CLI for explicit, schema-discovered Plane workspace tasks, safe authentication, work items, project work, content, portfolio and administration. Not an MCP client.
 metadata:
-  version: "1.1.1"
-  cli_version: "1.1.1"
-  supported_cli_range: "=1.1.1"
-  source_commit: "beef084052c22420baf2ac158a4ebc5b8a3b7cec"
+  version: "1.1.3"
+  cli_version: "1.1.3"
+  supported_cli_range: "=1.1.3"
+  source_commit: "363efe369d6b08d2901be8dd6319fa813703d81c"
 ---
 
 # Plane CLI
 
 ## Start here
 
-Run `plane-cli version` first. This skill supports **exactly 1.1.1**;
+Run `plane-cli version` first. This skill supports **exactly 1.1.3**;
 compare `.data.version` (an optional leading `v` is equivalent).
 The packaged `skill-metadata.json` records the same version and source commit.
 On mismatch, stop using these recipes: obtain the matching skill, or use the
@@ -76,9 +76,12 @@ skill or user intent. Preserve IDs/case; never infer an endpoint from an ID.
   opt in with `--retry-on-429`. It retries the same read once per page, including
   the first, only on HTTP 429 with a valid `Retry-After` (zero is valid). Waiting
   is cancellable and bounded by `--timeout`; if it cannot fit, the original
-  429 is returned. Check stderr `.error.http_status` and, if present,
-  `.error.retry_after_seconds`. The flag never retries writes, 5xx, auth
-  exchanges, storage or downloads.
+  429 is returned. Pace batches of reads: space requests out, avoid parallel
+  bursts, and reuse results. Detect a returned limit with stderr
+  `.error.http_status == 429`, not a code string. Wait at least
+  `.error.retry_after_seconds` when present before resuming reads.
+  A 429 on an identity read is not evidence of invalid credentials.
+  The flag never retries writes, 5xx, auth exchanges, storage or downloads.
 - `--dry-run` validates locally without credentials/network; it proves neither
   authorization nor existence. Destructive/security-sensitive changes require
   explicit user authorization **and** `--yes`. Never add it merely to fix a
@@ -94,7 +97,7 @@ skill or user intent. Preserve IDs/case; never infer an endpoint from an ID.
 
 ## Load one reference for the task
 
-All references apply to exact CLI 1.1.1. They describe implemented slices,
+All references apply to exact CLI 1.1.3. They describe implemented slices,
 not live edition/entitlement verification or a claim of complete public API coverage.
 Use `plane-cli commands GROUP --api-version v1|v2`, leaf `--help`, then
 `plane-cli schema FULL COMMAND PATH --api-version v1|v2` for exact offline input.

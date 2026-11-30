@@ -1,6 +1,6 @@
 # Portfolio, customers, Plane releases, templates and views
 
-Applies to CLI 1.1.1, implemented v1/v2 leaves. These v2 reads use
+Applies to CLI 1.1.3, implemented v1/v2 leaves. These v2 reads use
 workspace authorization and respectively `initiatives:read`, `customers:read`,
 `releases:read`, and `projects.views:read`/`workspaces.views:read` as applicable.
 A **Plane release** is workspace/project content, not a CLI binary distribution.
@@ -41,9 +41,14 @@ Templates and views preserve native filters/content. Discover
 `commands project-template`, `commands template-category`
 or `commands view`, then the exact leaf schema.
 Work-item/page templates and views require explicit project/workspace scope;
-project templates are workspace-owned, categories global. Saved-view filters
-and `pql_filters` are native strings, not a CLI query language. Changing view
-access requires `--yes`. Sending `template_data` on update can replace/remove
+project templates are workspace-owned, categories global. The v2 write
+contract declares `filters`, `display_filters`, and `pql_filters` as strings.
+Don't encode an object as a string to make it pass validation. For writes
+that don't change filters or layout, omit those fields. After changing a
+filter or layout, use `view get` with the same scope and returned view ID
+to check what was stored. If Plane returns a different JSON type than the
+write schema accepts, stop rather than converting and resending the value.
+Changing view access requires `--yes`. Sending `template_data` on update can replace/remove
 omitted seed content and requires confirmation; metadata-only updates differ.
 Work-item-template use applies only the documented name/HTML/priority subset,
 not all saved seed fields. Project-template copy is distinct from use; a use
