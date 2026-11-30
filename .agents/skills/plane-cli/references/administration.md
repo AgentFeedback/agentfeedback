@@ -1,6 +1,6 @@
 # Membership, permissions and administration
 
-Applies to CLI 1.0.3, exact implemented v1/v2 leaves. Security-sensitive
+Applies to CLI 1.1.1, exact implemented v1/v2 leaves. Security-sensitive
 mutations need explicit operator authority and `--yes`; dry-run has no remote
 side effects. The following webhook metadata read is v2 workspace-scoped and
 requires `webhooks:read`:

@@ -1,6 +1,6 @@
 # Portfolio, customers, Plane releases, templates and views
 
-Applies to CLI 1.0.3, implemented v1/v2 leaves. These v2 reads use
+Applies to CLI 1.1.1, implemented v1/v2 leaves. These v2 reads use
 workspace authorization and respectively `initiatives:read`, `customers:read`,
 `releases:read`, and `projects.views:read`/`workspaces.views:read` as applicable.
 A **Plane release** is workspace/project content, not a CLI binary distribution.

@@ -1,6 +1,6 @@
 # Pages, collections and storage
 
-Applies to CLI 1.0.3, source-backed v1/v2 leaves only. Wiki reads need
+Applies to CLI 1.1.1, source-backed v1/v2 leaves only. Wiki reads need
 `wiki.pages:read`; work-item v2 attachment reads need
 `projects.work_items.attachments:read` plus workspace/project/item scope.
 This is a bounded P06 implementation, not complete packet/API coverage.

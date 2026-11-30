@@ -1,6 +1,6 @@
 # Projects, state/labels and work items
 
-Applies to CLI 1.0.3, v1/v2 with workspace/project authorization and the
+Applies to CLI 1.1.1, v1/v2 with workspace/project authorization and the
 leaf's declared scopes (`projects:read`, `projects.states:read`,
 `projects.labels:read`, `projects.work_items:read`/`:write` as applicable).
 Start with the entry's create/read/update recipe. `$PROJECT` is a returned
@@ -21,11 +21,72 @@ A later-page failure leaves stdout empty and can report `error.progress`;
 never treat staged page counts as delivered data. Cursors are opaque and only
 available on declared leaves. Do not guess completion from page length.
 
-V2 create can use `{"name":"Example task","state_id":"STATE_ID","label_ids":["LABEL_ID"]}`.
-Read actual IDs from discovery first; omission retains defaults. Update uses
-native `assignee_ids`, `label_ids`, nullable `parent_id` etc only as its schema
-permits; v1 fields differ. JSON body files preserve exact large numbers and
-explicit empty/zero/false/null values. Never combine a body file and body flags.
+For v2 project lists, `--archived only` selects archived items; `--archived true`
+includes active and archived items. Omission and `false` use the default active
+list. `only` and `true` lift default draft and triage exclusions; add
+`--is-draft=false` to exclude drafts.
+
+```sh manual
+plane-cli work-item list --api-version v2 --workspace "$WORKSPACE" --scope project --project "$PROJECT" --archived only --retry-on-429
+```
+
+Use the retry flag only for an eligible read. If stderr `.error.http_status`
+is `429`, use `.error.retry_after_seconds` when present to pace any explicit
+follow-up read; do not loop retries or replay a write.
+
+## Create a v2 project state and verify its order
+
+List all project states ordered by `sequence` (lower values sort first). Choose
+the requested group and a numeric sequence between the intended neighbors when
+there is room; do not renumber other states without authorization. Put the
+approved state in `state.json`, e.g.
+`{"name":"Review","color":"#3f76ff","group":"started","sequence":27500}`.
+Omit `is_default` unless the user intends to change the project default.
+
+```sh manual
+plane-cli schema state create --api-version v2
+plane-cli state list --api-version v2 --workspace "$WORKSPACE" --scope project --project "$PROJECT" --order-by sequence --all
+plane-cli state create --api-version v2 --workspace "$WORKSPACE" --scope project --project "$PROJECT" --body-file state.json
+plane-cli state get --api-version v2 --workspace "$WORKSPACE" --scope project --project "$PROJECT" --id "$STATE"
+plane-cli state list --api-version v2 --workspace "$WORKSPACE" --scope project --project "$PROJECT" --order-by sequence --all
+```
+
+Set `$STATE` from create's `.data.id`. Compare the returned sequence and the
+actual neighbors in the ordered list, rather than assuming create applied the
+requested order. If it did not and the intended placement is still authorized
+and unambiguous, write only the newly chosen `sequence` to `order.json` (for
+example `{"sequence":27500}`) and run `state update` on that ID:
+
+```sh manual
+plane-cli state update --api-version v2 --workspace "$WORKSPACE" --scope project --project "$PROJECT" --id "$STATE" --body-file order.json
+```
+
+Read and list again before reporting success. If create's outcome is unknown,
+reconcile via a project-state read/list instead of resending create. Stop if the
+state or its intended placement cannot be determined safely.
+
+## V2 work-item create: names or IDs
+
+Use `--body-file` and choose one field per relation: `state`/`state_id`,
+`type`/`type_id`, `parent`/`parent_id`, `assignees`/`assignee_ids`,
+`labels`/`label_ids`, `estimate`/`estimate_point_id`. For example,
+`{"name":"Example task","state":"In Progress","labels":["regression"]}` or
+`{"name":"Example task","state_id":"STATE_ID","label_ids":["LABEL_ID"]}`.
+
+Plane resolves state and non-epic type names case-insensitively in the project,
+parents by work-item identifier in the workspace, assignees by active assignable
+project-member email, labels by case-insensitive name among project and
+available workspace labels, and estimates by point value in the active project
+estimate. These alternatives are write-only, resolved before writing. Both
+fields in a pair, an unknown value or an ambiguous match are documented HTTP
+400 errors. Use returned IDs for repeatable automation and to disambiguate,
+especially when project and workspace labels share a name.
+
+Omitting the state uses the project default. Omitting assignees can apply the
+project default; `assignee_ids: []` instead requests no assignee. For updates
+and v1, use the exact leaf schema, not the create contract. JSON body files
+preserve exact numbers and explicit empty/zero/false/null values where allowed.
+Never combine a body file and body flags.
 
 ## Destructive refusal and explicit execution
 
@@ -44,7 +105,7 @@ plane-cli work-item delete --workspace "$WORKSPACE" --project "$PROJECT" --id "$
 
 Success is HTTP 204, `.data:null`. Archives/bulk deletes retain their safeguards;
 bulk rows can partially succeed (exit 6), so inspect row results before deciding
-on another action. No operation automatically retries.
+on another action. Writes never automatically retry.
 
 ## Lost response or unknown outcome
 
