@@ -1,6 +1,6 @@
 # Projects, state/labels and work items
 
-Applies to CLI 1.1.3, v1/v2 with workspace/project authorization and the
+Applies to CLI 2.0.1, v1/v2 with workspace/project authorization and the
 leaf's declared scopes (`projects:read`, `projects.states:read`,
 `projects.labels:read`, `projects.work_items:read`/`:write` as applicable).
 Start with the entry's create/read/update recipe. `$PROJECT` is a returned
@@ -16,10 +16,27 @@ plane-cli work-item list --api-version v2 --workspace "$WORKSPACE" --project "$P
 ```
 
 Typical one-page items are `.data.results` in v1 and `.data.data` in v2.
-`--all` returns `.data` as native pages; inspect `.meta.pagination.complete`.
+`work-item list --all` returns work items directly at `.data[]` on both APIs;
+inspect `.meta.pagination.complete` and `.meta.pagination.pages`.
 A later-page failure leaves stdout empty and can report `error.progress`;
 never treat staged page counts as delivered data. Cursors are opaque and only
 available on declared leaves. Do not guess completion from page length.
+
+In v2, `work-item list --all` includes the state object unless you request
+specific fields or relations. Use `.state.name` for the label:
+
+```sh manual
+plane-cli work-item list --api-version v2 --workspace "$WORKSPACE" --scope project --project "$PROJECT" --all |
+  jq -c '.data[] | {id, name, state: .state.name}'
+```
+
+For sparse v2 reads, `state_id` is a field; `state` is a relation.
+Use `--fields id,state_id --expand state`, not `--fields id,state`.
+When a v2 `work-item update` body sets `state` or `state_id`, the CLI requests the
+state in the same PATCH. Read `.data.state.name` for the label or compare
+`.data.state_id` with the intended ID. Explicit `--fields` or `--expand`
+overrides that default. If the response is inconclusive, read the item by ID;
+do not replay a successful PATCH.
 
 For v2 project lists, `--archived only` selects archived items; `--archived true`
 includes active and archived items. Omission and `false` use the default active

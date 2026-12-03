@@ -1,6 +1,6 @@
 # Setup and authentication
 
-Applies to CLI 1.1.3, API v1/v2 (default v2). Select a real deployment URL;
+Applies to CLI 2.0.1, API v1/v2 (default v2). Select a real deployment URL;
 OAuth scopes depend on the operation. Local discovery needs neither credentials
 nor network. API version for execution and discovery resolves
 `--api-version` → nonempty `PLANE_CLI_API_VERSION` → saved selected connection → `v2`. Saved v1 configurations remain v1; reject invalid explicit versions. No implicit destination or automatic version fallback. New connections resolve `--api-version` → nonempty `PLANE_CLI_API_VERSION` → `v2`, without inheriting the selected connection. Updates retain the stored version unless explicitly changed.

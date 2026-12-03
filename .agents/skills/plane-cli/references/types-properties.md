@@ -1,6 +1,6 @@
 # Types, properties and governance
 
-Applies to CLI 1.1.3, supported v1/v2 leaves. Workspace/project scope is
+Applies to CLI 2.0.1, supported v1/v2 leaves. Workspace/project scope is
 explicit, never auto-selected. Feature reads use `workspaces.features:read`;
 type schema reads use `projects.work_item_types:read`. Write permissions and
 workspace governance must already permit the operation.

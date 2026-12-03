@@ -2,17 +2,17 @@
 name: plane-cli
 description: Use the Plane CLI for explicit, schema-discovered Plane workspace tasks, safe authentication, work items, project work, content, portfolio and administration. Not an MCP client.
 metadata:
-  version: "1.1.3"
-  cli_version: "1.1.3"
-  supported_cli_range: "=1.1.3"
-  source_commit: "363efe369d6b08d2901be8dd6319fa813703d81c"
+  version: "2.0.1"
+  cli_version: "2.0.1"
+  supported_cli_range: "=2.0.1"
+  source_commit: "8b25a2407b2464c03b60ce759797c5358f5b35a5"
 ---
 
 # Plane CLI
 
 ## Start here
 
-Run `plane-cli version` first. This skill supports **exactly 1.1.3**;
+Run `plane-cli version` first. This skill supports **exactly 2.0.1**;
 compare `.data.version` (an optional leading `v` is equivalent).
 The packaged `skill-metadata.json` records the same version and source commit.
 On mismatch, stop using these recipes: obtain the matching skill, or use the
@@ -69,9 +69,9 @@ skill or user intent. Preserve IDs/case; never infer an endpoint from an ID.
 - `--body-file PATH` (or `-` for stdin) contains the native body, not an envelope.
   Do not combine it with body-field flags. Omission, null, false, zero, empty
   strings/arrays differ; only send null where the exact schema permits it.
-- One page is the default. `--all --max-pages N` stages complete native pages
-  under `.data`, not flattened items. Failure leaves no successful aggregate;
-  use smaller filters/manual cursor continuation. Limits are not item limits.
+- One page is the default. `work-item list --all` returns items at `.data[]`;
+  other `--all` commands return pages there. `--max-pages` limits pages, not
+  items. A failed traversal leaves no successful aggregate.
 - No HTTP retries by default. For eligible ordinary read-only Plane API calls,
   opt in with `--retry-on-429`. It retries the same read once per page, including
   the first, only on HTTP 429 with a valid `Retry-After` (zero is valid). Waiting
@@ -97,7 +97,7 @@ skill or user intent. Preserve IDs/case; never infer an endpoint from an ID.
 
 ## Load one reference for the task
 
-All references apply to exact CLI 1.1.3. They describe implemented slices,
+All references apply to exact CLI 2.0.1. They describe implemented slices,
 not live edition/entitlement verification or a claim of complete public API coverage.
 Use `plane-cli commands GROUP --api-version v1|v2`, leaf `--help`, then
 `plane-cli schema FULL COMMAND PATH --api-version v1|v2` for exact offline input.

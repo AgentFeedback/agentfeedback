@@ -1,6 +1,6 @@
 # Scheduling, intake and collaboration
 
-Applies to CLI 1.1.3; implemented P04 operations use their declared
+Applies to CLI 2.0.1; implemented P04 operations use their declared
 v1/v2 generation and workspace/project scope. These v2 reads require the
 corresponding `projects.cycles:read`, `projects.modules:read`,
 `projects.milestones:read`, `projects.estimates:read`, `projects.intakes:read`.
