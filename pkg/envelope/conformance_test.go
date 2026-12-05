@@ -15,18 +15,8 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// The fixtures under conformance/ are the executable contract, and this
-// package runs every one of them end to end: the raw body through Decode,
-// the status and error code, the warnings as a multiset of (code, pointer),
-// and the stored envelope as canonical bytes. One named test per row of the
-// inference table reads its own fixture and adds the assertion that row is
-// about; the set of fixture directories must equal both the manifest and the
-// row table, so a fixture without a test or a test without a fixture fails.
-
 const conformanceDir = "../../conformance"
 
-// rows lists the inference table's fixtures in the table's order, each with
-// the assertion its row is about beyond the generic comparison.
 var rows = []struct {
 	dir   string
 	check func(t *testing.T, env *Envelope, warnings []schema.Detail, err error)
@@ -166,9 +156,6 @@ func hasNot(t *testing.T, warnings []schema.Detail, code string) {
 	}
 }
 
-// fixtureBody returns the raw body of a fixture directory: body.json as is,
-// or the body a body.gen.json describes (prefix, one pad byte repeated,
-// suffix, total_bytes long).
 func fixtureBody(t *testing.T, dir string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "body.json"))
@@ -208,8 +195,6 @@ type expectation struct {
 	} `json:"warnings"`
 }
 
-// checkDecodeFixture runs one decode fixture through Decode and compares the
-// status, the error code, the warning multiset and the stored bytes.
 func checkDecodeFixture(t *testing.T, dir string) (*Envelope, []schema.Detail, error) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "expected.json"))
@@ -287,9 +272,6 @@ func TestInteractions(t *testing.T) {
 	}
 }
 
-// hashMembers are the identity members, the projection of the stored
-// envelope that the hash fixtures' canonical.json holds. The digest itself is
-// the identity package's; the projection is a free check of normalisation.
 var hashMembers = []string{"kind", "schema_version", "machine", "model", "harness", "project", "summary", "payload"}
 
 func TestHashFixturesProjection(t *testing.T) {
@@ -320,8 +302,6 @@ func TestHashFixturesProjection(t *testing.T) {
 	}
 }
 
-// fixtureDirs returns the fixture directories under sub, sorted, and checks
-// them against conformance/manifest.json.
 func fixtureDirs(t *testing.T, sub string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(conformanceDir, sub))
@@ -368,11 +348,10 @@ func manifest(t *testing.T) map[string][]string {
 	return map[string][]string{"decode/rows": m.Rows, "decode/interactions": m.Interactions, "hash": m.Hash}
 }
 
-// TestConstantsAgreeWithContract pins the constants the decoder cannot read
-// from the compiled schema to the contract files.
+// docs/implementation-rules/pkg-envelope.md#rules-read-from-the-schema
 func TestConstantsAgreeWithContract(t *testing.T) {
 	t.Parallel()
-	manifest(t) // checks MaxDepth
+	manifest(t)
 	doc, ok := schema.Document(schema.EnvelopeKind, 1)
 	if !ok {
 		t.Fatal("no envelope document")

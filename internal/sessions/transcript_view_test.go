@@ -14,11 +14,8 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// fakeSecret is a GitHub token in the form scrub recognises.
 const fakeSecret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
 
-// ccLines is a Claude Code session of the given lines, each a JSON object
-// that gets the session's cwd, a timestamp and, unless it has one, a uuid.
 func ccLines(t *testing.T, cwd string, lines ...map[string]any) string {
 	t.Helper()
 	var b strings.Builder
@@ -77,7 +74,6 @@ func (w *world) transcriptOne(sid string) SessionTranscript {
 	return out.Sessions[0]
 }
 
-// toolEntries are the transcript's tool_call entries by span.
 func toolEntries(st SessionTranscript) map[string]TranscriptEntry {
 	out := map[string]TranscriptEntry{}
 	for _, e := range st.Entries {
@@ -89,9 +85,6 @@ func toolEntries(st SessionTranscript) map[string]TranscriptEntry {
 	return out
 }
 
-// TestTranscriptRefusals: a session is refused as digest refuses it, with
-// the same state and message, and a file digest does not open is not
-// opened.
 func TestTranscriptRefusals(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -141,7 +134,6 @@ func TestTranscriptRefusals(t *testing.T) {
 			if err := os.RemoveAll(projects); err != nil {
 				t.Fatal(err)
 			}
-			// A file where the projects directory should be.
 			if err := os.WriteFile(projects, []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -189,9 +181,6 @@ func TestTranscriptRefusals(t *testing.T) {
 	})
 }
 
-// TestTranscriptScrubs: a secret in a prompt, a command, a JSON argument,
-// a result, an edit payload and an instruction is redacted, and so is one
-// that straddles a cap.
 func TestTranscriptScrubs(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -221,7 +210,6 @@ func TestTranscriptScrubs(t *testing.T) {
 	if st.RulesSource != RulesSessionLog || len(st.Instructions) != 1 || !strings.Contains(st.Instructions[0].Text, "[REDACTED:github_token]") {
 		t.Fatalf("%+v", st.Instructions)
 	}
-	// The straddling prompt: scrubbed whole, then cut inside the marker.
 	for _, e := range st.Entries {
 		if e.Type == EntryPrompt && strings.HasPrefix(e.Text, "aaa") {
 			if len(e.Text) != TranscriptMessageBytes || !slices.Equal(e.Truncated, []string{"text"}) {
@@ -231,8 +219,6 @@ func TestTranscriptScrubs(t *testing.T) {
 	}
 }
 
-// TestTranscriptLeavesState: a transcript between digest and mark, and
-// after the mark, changes no row: the mark records the digest's watermark.
 func TestTranscriptLeavesState(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -268,8 +254,6 @@ func TestTranscriptLeavesState(t *testing.T) {
 	}
 }
 
-// TestTranscriptCaps: the caps on messages, arguments, results, edit
-// payloads, instructions, a session and a run.
 func TestTranscriptCaps(t *testing.T) {
 	t.Parallel()
 
@@ -379,8 +363,6 @@ func TestTranscriptCaps(t *testing.T) {
 	})
 }
 
-// TestTranscriptEntries: entries in log order, assistant text before the
-// calls of its entry, refs Locate finds, rules not recorded without them.
 func TestTranscriptEntries(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -400,14 +382,10 @@ func TestTranscriptEntries(t *testing.T) {
 	}
 }
 
-// ccSkillListing is a skill_listing attachment of names.
 func ccSkillListing(names []string) map[string]any {
 	return map[string]any{"type": "attachment", "attachment": map[string]any{"type": "skill_listing", "names": names}}
 }
 
-// TestTranscriptHeaderCaps: the skill listing and the instructions are
-// bounded, counted as JSON, and a header that still does not fit is an
-// error of its session only.
 func TestTranscriptHeaderCaps(t *testing.T) {
 	t.Parallel()
 	names := func(n, size int, fill string) []string {
@@ -460,7 +438,6 @@ func TestTranscriptHeaderCaps(t *testing.T) {
 	t.Run("over the cap", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		// 256 names of 128 bytes that each encode to six times as many.
 		w.put(defaultCwd, "big", ccLines(t, defaultCwd, ccSkillListing(names(256, 128, "<")), ccPrompt("hi")))
 		w.put(defaultCwd, "s1", fixture(t, "basic.jsonl", "s1", defaultCwd))
 		out := w.transcript(TranscriptRequest{Refs: []string{"claude-code:big", "claude-code:s1"}})
@@ -471,8 +448,6 @@ func TestTranscriptHeaderCaps(t *testing.T) {
 	})
 }
 
-// TestTranscriptArgsScrubbed: a secret in an object key and one written
-// with a \u escape in a value are redacted.
 func TestTranscriptArgsScrubbed(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -485,8 +460,6 @@ func TestTranscriptArgsScrubbed(t *testing.T) {
 	}
 }
 
-// TestTranscriptDuplicateRefs: a session named twice, also by an alias, is
-// shown once.
 func TestTranscriptDuplicateRefs(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -505,7 +478,6 @@ func TestTranscriptDuplicateRefs(t *testing.T) {
 	}
 }
 
-// TestSummaryDropsRules: a read for a listing keeps no recorded rules.
 func TestSummaryDropsRules(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -524,8 +496,6 @@ func TestSummaryDropsRules(t *testing.T) {
 	}
 }
 
-// TestTranscriptOpenCodeV2Rules: instruction tables that cannot be read
-// leave the rules not recorded and the session readable.
 func TestTranscriptOpenCodeV2Rules(t *testing.T) {
 	t.Parallel()
 	const tables = "CREATE TABLE `instruction_blob` (`hash` text PRIMARY KEY, `value` text);\n" +

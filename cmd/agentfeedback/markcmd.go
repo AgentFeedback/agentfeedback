@@ -16,12 +16,10 @@ import (
 
 const (
 	processedPath = "/api/v1/submissions/processed"
-	// contextMax is the envelope's context entry limit.
-	contextMax = 32
+	contextMax    = 32
 )
 
-// batchMark is the body of the batch mark route; a nil field is omitted, and
-// a given empty one is sent, which clears verdict, ref and processed_by.
+// docs/implementation-rules/cmd-agentfeedback.md#processing-commands
 type batchMark struct {
 	IDs         []int64 `json:"ids"`
 	Processed   bool    `json:"processed"`
@@ -31,11 +29,8 @@ type batchMark struct {
 	ProcessedBy *string `json:"processed_by,omitempty"`
 }
 
-// batchMax is the most ids one batch mark takes.
 const batchMax = 500
 
-// uniqueIDs collapses duplicates, keeping the first order, and refuses more
-// than one batch.
 func uniqueIDs(ids []int64) ([]int64, error) {
 	seen := map[int64]bool{}
 	out := make([]int64, 0, len(ids))
@@ -52,14 +47,12 @@ func uniqueIDs(ids []int64) ([]int64, error) {
 	return out, nil
 }
 
-// batchResult is the classification the batch mark route returns.
 type batchResult struct {
 	Updated   []int64 `json:"updated"`
 	Unchanged []int64 `json:"unchanged"`
 	NotFound  []int64 `json:"not_found"`
 }
 
-// postMark sends one batch mark and returns the raw body and its result.
 func postMark(ctx context.Context, c *client.Client, m batchMark) ([]byte, batchResult, error) {
 	body, err := json.Marshal(m)
 	if err != nil {
@@ -80,8 +73,6 @@ func postMark(ctx context.Context, c *client.Client, m batchMark) ([]byte, batch
 	return res.Body, out, nil
 }
 
-// checkBatch requires every requested id in exactly one of the three lists
-// and nothing else in them.
 func checkBatch(ids []int64, out batchResult) error {
 	want := map[int64]bool{}
 	for _, id := range ids {
@@ -103,8 +94,6 @@ func checkBatch(ids []int64, out batchResult) error {
 	return nil
 }
 
-// runMark sends the batch mark for done and undo: the compact API body is
-// the last stdout line, the counts go to stderr, and an id not found exits 1.
 func runMark(name string, m batchMark, mf modeFlags, stdout, stderr io.Writer) error {
 	c, err := apiClient(os.Getenv, mf, stderr)
 	if err != nil {
@@ -127,7 +116,6 @@ func runMark(name string, m batchMark, mf modeFlags, stdout, stderr io.Writer) e
 
 const doneSynopsis = "done <id>... --verdict V [--resolution R] [--ref REF] [--processed-by P] [--local | --server URL]"
 
-// runDone marks submissions processed.
 func runDone(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("done")
 	mf := addModeFlags(fs)
@@ -167,7 +155,6 @@ func runDone(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	}, *mf, stdout, stderr)
 }
 
-// runUndo clears the processing mark of submissions.
 func runUndo(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("undo")
 	mf := addModeFlags(fs)
@@ -189,7 +176,6 @@ func runUndo(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return runMark("undo", batchMark{IDs: ids, Processed: false}, *mf, stdout, stderr)
 }
 
-// runRedact replaces a submission with its tombstone.
 func runRedact(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("redact")
 	mf := addModeFlags(fs)
@@ -218,9 +204,7 @@ func runRedact(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return writeCompact(stdout, res.Body)
 }
 
-// rekindBody is the new submission rekind sends: the original's envelope
-// under the new kind and a key fixed by the original's uid, so a rerun is a
-// duplicate. schema_version is left for the server to infer.
+// docs/implementation-rules/cmd-agentfeedback.md#processing-commands
 type rekindBody struct {
 	Kind       string                     `json:"kind"`
 	Key        string                     `json:"key"`
@@ -234,8 +218,6 @@ type rekindBody struct {
 	Payload    json.RawMessage            `json:"payload,omitempty"`
 }
 
-// runRekind files a submission again under another kind and marks the
-// original a duplicate of the new row. The last stdout line is the outcome.
 func runRekind(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("rekind")
 	mf := addModeFlags(fs)
@@ -275,8 +257,7 @@ func runRekind(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	if schema.Token(orig.Kind) == kind {
 		return errRekindSameKind(id, kind)
 	}
-	// Marked duplicate is a rerun of rekind itself; any other mark is a
-	// decision rekind must not overwrite.
+	// docs/implementation-rules/cmd-agentfeedback.md#processing-commands
 	if orig.ProcessedAt != "" && orig.Verdict != "duplicate" {
 		verdict := orig.Verdict
 		if verdict == "" {
@@ -333,7 +314,6 @@ func runRekind(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// markRekinded marks the original a duplicate whose ref is the new row's uid.
 func markRekinded(ctx context.Context, c *client.Client, id int64, kind string, newID int64) error {
 	res, err := c.Do(ctx, http.MethodGet, submissionPath(newID), nil, nil)
 	if err != nil {

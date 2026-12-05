@@ -19,12 +19,10 @@ import (
 
 const testKey = "test-key"
 
-// testEnv is a server over a fresh temporary database.
 type testEnv struct {
-	srv *httptest.Server
-	db  *store.DB
-	svc *core.Service
-	// down is the server's ShuttingDown flag.
+	srv  *httptest.Server
+	db   *store.DB
+	svc  *core.Service
 	down *atomic.Bool
 }
 
@@ -33,8 +31,6 @@ func newEnv(t *testing.T) *testEnv {
 	return newEnvWith(t, Config{})
 }
 
-// newEnvWith is newEnv with cfg's PublicURL, MCPInstructions, NoMCP,
-// NoMetrics and NoHealth.
 func newEnvWith(t *testing.T, cfg Config) *testEnv {
 	t.Helper()
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "api.db"))
@@ -51,7 +47,6 @@ func newEnvWith(t *testing.T, cfg Config) *testEnv {
 	return &testEnv{srv: srv, db: db, svc: svc, down: down}
 }
 
-// response is a finished response with its body read.
 type response struct {
 	status int
 	header http.Header
@@ -67,8 +62,6 @@ func (r response) json(t *testing.T) map[string]any {
 	return v
 }
 
-// request builds a request against e; auth adds the test key as a bearer
-// token.
 func (e *testEnv) request(t *testing.T, method, path string, body []byte, auth bool) *http.Request {
 	t.Helper()
 	var rd io.Reader
@@ -108,8 +101,6 @@ func (e *testEnv) do(t *testing.T, method, path, body string, auth bool) respons
 	return send(t, e.request(t, method, path, b, auth))
 }
 
-// assertError checks the Error body shape, the code, request_id against
-// X-Request-Id and Cache-Control: no-store.
 func assertError(t *testing.T, r response, status int, code string) map[string]any {
 	t.Helper()
 	if r.status != status {
@@ -139,7 +130,6 @@ func assertError(t *testing.T, r response, status int, code string) map[string]a
 	return v
 }
 
-// assertDetail checks a 400 validation_error with one detail at pointer.
 func assertDetail(t *testing.T, r response, code, pointer string) {
 	t.Helper()
 	v := assertError(t, r, http.StatusBadRequest, core.CodeValidation)

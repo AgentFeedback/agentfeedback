@@ -11,18 +11,13 @@ import (
 	"strings"
 )
 
-// Verification levels of an adapter record.
 const (
 	LevelDocumented    = "documented"
 	LevelFixtureTested = "fixture-tested"
 	LevelLiveChecked   = "live-checked"
-	// LevelUnsupported is valid only for a Sessions record: the session
-	// stores were examined and are not read.
-	LevelUnsupported = "unsupported"
+	LevelUnsupported   = "unsupported"
 )
 
-// Hook events an adapter declares; the value is the harness's own event
-// name, or "none".
 const (
 	EventToolFailed   = "tool_failed"
 	EventTurnEnd      = "turn_end"
@@ -30,107 +25,73 @@ const (
 	EventSessionEnd   = "session_end"
 )
 
-// Instructions are the instruction files a harness reads. Install writes
-// its marked rule section into the first Global file in CLI mode, and
-// install --project the pointer section into a repository's file; the
-// Project files are declared only.
 type Instructions struct {
-	Global func(Env) []string
-	// NoGlobal is why there is no global instruction file.
+	Global   func(Env) []string
 	NoGlobal string
 	Project  []string
 }
 
-// Hook is how the harness runs agentfeedback hook on its events.
 type Hook struct {
-	File func(Env) string
-	// Format is how install writes the hook, or "none".
-	Format string
-	// NoHook is why no hook is wired when Format is "none".
-	NoHook string
-	Events map[string]string
-	// Deliver is the harness event at which the hook's note reaches the
-	// agent, or "none".
-	Deliver string
-	// NoDeliver is why Deliver is "none".
+	File      func(Env) string
+	Format    string
+	NoHook    string
+	Events    map[string]string
+	Deliver   string
 	NoDeliver string
-	// Reminder is whether the session-start reminder can be wired.
-	Reminder bool
+	Reminder  bool
 }
 
-// MCP is the MCP entry install --mcp writes.
 type MCP struct {
 	File       func(Env) string
 	Path       []string
 	URLShape   string
 	StdioShape string
 	EnvRef     string
-	// NoMCP is why there is no MCP entry.
-	NoMCP string
+	NoMCP      string
 }
 
-// Sessions is where the harness keeps its session logs and the reader that
-// understands them.
 type Sessions struct {
 	Locations []string
 	Reader    string
-	// NoReader is why Reader is "none".
-	NoReader string
-	// Verified is how far the reader, or the decision not to read the
-	// stores, was checked.
-	Verified Verified
+	NoReader  string
+	Verified  Verified
 }
 
-// Verified is how far an adapter record was checked against the harness.
 type Verified struct {
 	Level string `json:"level"`
 	Date  string `json:"date"`
 	Note  string `json:"note"`
 }
 
-// Adapter is everything the package knows about one harness.
 type Adapter struct {
-	Name       string
-	Binaries   []string
-	ConfigDirs func(Env) []string
-	SkillDirs  func(Env) []string
-	// ProjectSkillDirs are the directories, relative to a project directory,
-	// the harness reads project skills from; nil where they were not
-	// verified against the harness.
+	Name             string
+	Binaries         []string
+	ConfigDirs       func(Env) []string
+	SkillDirs        func(Env) []string
 	ProjectSkillDirs []string
-	// NoSkill is why SkillDirs is empty.
-	NoSkill      string
-	Instructions Instructions
-	Hook         Hook
-	MCP          MCP
-	Sessions     Sessions
-	Caveats      []string
-	Verified     Verified
+	NoSkill          string
+	Instructions     Instructions
+	Hook             Hook
+	MCP              MCP
+	Sessions         Sessions
+	Caveats          []string
+	Verified         Verified
 
-	// hook is the CLI-mode items beside the skill, with notes.
-	hook func(p *plan, o Options) ([]Item, []string)
-	// mcp is the MCP-mode items, with notes; nil when there is no entry.
-	mcp func(p *plan, o Options) ([]Item, []string, error)
-	// mcpValue is the JSON (or TOML) of the MCP entry for a URL, and
-	// mcpStdio that of the stdio entry running bin with args.
-	mcpValue func(url string) string
-	mcpStdio func(bin string, args []string) string
-	// files lists the configuration files (JSON, JSONC, TOML) and the whole
-	// files install owns, besides skills.
+	hook         func(p *plan, o Options) ([]Item, []string)
+	mcp          func(p *plan, o Options) ([]Item, []string, error)
+	mcpValue     func(url string) string
+	mcpStdio     func(bin string, args []string) string
 	files        func(Env) (config, owned []string)
 	noCLI, noMCP *Refusal
 	row          docsRow
 }
 
-// docsRow is the adapter's row of the harness table in docs/operate.md.
 type docsRow struct{ detected, skill, hook, reminder, rule, mcp string }
 
-// goos is the operating system the VS Code paths follow; tests set it.
 var goos = runtime.GOOS
 
 const verifiedDate = "2026-10-07"
 
-// openCodeV2VerifiedDate is when the opencode-v2 adapter was checked live.
 const openCodeV2VerifiedDate = "2026-11-09"
 
 func documented() Verified { return Verified{Level: LevelDocumented, Date: verifiedDate} }
@@ -151,8 +112,6 @@ func bearer(ref string) string {
 	return string(obj("Authorization", str("Bearer "+ref)))
 }
 
-// mcpEntry is the MCP entry for o: the stdio entry for the local target,
-// else the URL entry, with urlNotes for a URL entry only.
 func (a *Adapter) mcpEntry(o Options, urlNotes []string) (string, []string) {
 	if o.stdio() {
 		return a.mcpStdio(o.Binary, o.stdioArgs()), nil
@@ -161,9 +120,6 @@ func (a *Adapter) mcpEntry(o Options, urlNotes []string) (string, []string) {
 	return a.mcpValue(o.Server + "/mcp"), urlNotes
 }
 
-// jsonMCP is an MCP entry written as the member agentfeedback at path of
-// the file file picks; notes apply to both entries, urlNotes to a URL
-// entry only.
 func jsonMCP(a *Adapter, file func(p *plan) (string, error), notes, urlNotes []string) func(p *plan, o Options) ([]Item, []string, error) {
 	return func(p *plan, o Options) ([]Item, []string, error) {
 		f, err := file(p)
@@ -176,7 +132,6 @@ func jsonMCP(a *Adapter, file func(p *plan) (string, error), notes, urlNotes []s
 	}
 }
 
-// strArray is ss as a JSON array of strings, which is a TOML array too.
 func strArray(ss []string) string {
 	parts := make([]string, len(ss))
 	for i, s := range ss {
@@ -186,17 +141,14 @@ func strArray(ss []string) string {
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
-// jsonArray is ss as a compact JSON array of strings.
 func jsonArray(ss []string) string { return strings.ReplaceAll(strArray(ss), `", "`, `","`) }
 
-// typedStdio is the stdio entry with a type member typ.
 func typedStdio(typ string) func(bin string, args []string) string {
 	return func(bin string, args []string) string {
 		return string(obj("type", str(typ), "command", str(bin), "args", jsonArray(args)))
 	}
 }
 
-// plainStdio is the stdio entry without a type member.
 func plainStdio(bin string, args []string) string {
 	return string(obj("command", str(bin), "args", jsonArray(args)))
 }
@@ -205,8 +157,6 @@ func fixed(f func(Env) string) func(p *plan) (string, error) {
 	return func(p *plan) (string, error) { return f(p.env), nil }
 }
 
-// shellBinary is the binary path as one shell word: as is when it holds
-// only [A-Za-z0-9._/+-], else single-quoted with each ' written as '\”.
 func shellBinary(bin string) string {
 	for _, r := range bin {
 		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._/+-", r)) {
@@ -217,14 +167,10 @@ func shellBinary(bin string) string {
 	return bin
 }
 
-// hookCmd is the hook command for one of the harness's events.
 func hookCmd(o Options, harness, event string) string {
 	return shellBinary(o.Binary) + " hook " + harness + " " + event
 }
 
-// primeCmd is the session-start command: prime prints the short guidance
-// that points at the skill, or with --full the whole guidance for a harness
-// without a skills directory.
 func primeCmd(o Options) string {
 	cmd := shellBinary(o.Binary) + " prime"
 	if o.noSkillDir {
@@ -234,7 +180,6 @@ func primeCmd(o Options) string {
 	return cmd
 }
 
-// noHookDeliver is the NoDeliver of a harness without hooks.
 const noHookDeliver = "no hook is wired"
 
 func undocumentedEnvNote(name string) string {
@@ -263,7 +208,6 @@ func (e Env) copilotHookFile() string {
 	return filepath.Join(e.copilotDir(), "hooks", "agentfeedback.json")
 }
 
-// vscodeUserDir is VS Code's user directory.
 func (e Env) vscodeUserDir() string {
 	switch goos {
 	case "darwin":
@@ -279,7 +223,6 @@ func (e Env) vscodeUserDir() string {
 	return filepath.Join(e.xdgConfig(), "Code", "User")
 }
 
-// copilotHook is the hook file install writes for Copilot.
 func copilotHook(bin string) []byte {
 	entry := func(event string) string {
 		return "[" + string(obj("type", str("command"), "bash", str(shellBinary(bin)+" hook copilot "+event), "timeoutSec", "5")) + "]"
@@ -292,8 +235,6 @@ func copilotHook(bin string) []byte {
 	return buf.Bytes()
 }
 
-// ampConfig picks Amp's settings file: settings.jsonc when it exists in
-// the planned state, else settings.json.
 func (p *plan) ampConfig() (string, error) {
 	jsonc := filepath.Join(p.env.ampDir(), "settings.jsonc")
 	fs, err := p.load(jsonc)
@@ -307,7 +248,6 @@ func (p *plan) ampConfig() (string, error) {
 	return filepath.Join(p.env.ampDir(), "settings.json"), nil
 }
 
-// registry is every harness the package knows, in display order.
 var registry = []Adapter{
 	{
 		Name:             "claude-code",
@@ -976,7 +916,6 @@ func init() {
 	}
 }
 
-// names is the registry's harness names in display order.
 var names = func() []string {
 	out := make([]string, len(registry))
 	for i, a := range registry {
@@ -986,7 +925,6 @@ var names = func() []string {
 	return out
 }()
 
-// adapterOf is the registry entry of name, or nil.
 func adapterOf(name string) *Adapter {
 	name = CanonicalName(name)
 	for i := range registry {
@@ -998,7 +936,6 @@ func adapterOf(name string) *Adapter {
 	return nil
 }
 
-// Adapters returns a copy of the registry in display order.
 func Adapters() []Adapter {
 	out := make([]Adapter, len(registry))
 	for i, a := range registry {
@@ -1015,7 +952,6 @@ func Adapters() []Adapter {
 	return out
 }
 
-// Verification is the verification record of the harness name.
 func Verification(name string) (Verified, bool) {
 	a := adapterOf(name)
 	if a == nil {
@@ -1025,8 +961,6 @@ func Verification(name string) (Verified, bool) {
 	return a.Verified, true
 }
 
-// Supports reports whether install can wire name in mode; reason says why
-// not.
 func Supports(name, mode string) (ok bool, reason string) {
 	a := adapterOf(name)
 	if a == nil {
@@ -1039,7 +973,6 @@ func Supports(name, mode string) (ok bool, reason string) {
 	return true, ""
 }
 
-// refusal is the refusal for wiring the adapter in mode, or nil.
 func (a *Adapter) refusal(mode string) *Refusal {
 	if mode == ModeMCP {
 		return a.noMCP
@@ -1048,17 +981,12 @@ func (a *Adapter) refusal(mode string) *Refusal {
 	return a.noCLI
 }
 
-// SkillDirs are the directories one harness reads skills from: Home the
-// user-level ones under an environment, Project relative to a project
-// directory.
 type SkillDirs struct {
 	Harness string
 	Home    []string
 	Project []string
 }
 
-// SkillLocations lists the skill directories of every harness under e, in
-// display order.
 func SkillLocations(e Env) []SkillDirs {
 	out := make([]SkillDirs, len(registry))
 	for i, a := range registry {
@@ -1068,7 +996,6 @@ func SkillLocations(e Env) []SkillDirs {
 	return out
 }
 
-// skillDirs is the directories the harness reads skills from.
 func (e Env) skillDirs(name string) []string {
 	if a := adapterOf(name); a != nil {
 		return a.SkillDirs(e)
@@ -1077,9 +1004,6 @@ func (e Env) skillDirs(name string) []string {
 	return nil
 }
 
-// configFiles is every JSON, JSONC or TOML configuration file and every
-// global instruction file install can edit under this environment; a
-// symbolic link to one is followed.
 func (e Env) configFiles() map[string]bool {
 	out := map[string]bool{}
 	for _, a := range registry {
@@ -1095,8 +1019,6 @@ func (e Env) configFiles() map[string]bool {
 	return out
 }
 
-// DocsTable is the harness table of docs/operate.md, rendered from the
-// registry.
 func DocsTable() string {
 	var b strings.Builder
 	b.WriteString("| Harness | Detected by | Skill | Hook (default) | Reminder | Rule | MCP entry (`--mcp`) | Verified |\n")

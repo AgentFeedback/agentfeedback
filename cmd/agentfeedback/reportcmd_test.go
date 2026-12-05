@@ -13,7 +13,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/schemas"
 )
 
-// checkupExample is the report schema's first example, as JSON.
 func checkupExample(t *testing.T) string {
 	t.Helper()
 	raw, err := schemas.FS.ReadFile("checkup-report.v1.json")
@@ -30,7 +29,6 @@ func checkupExample(t *testing.T) string {
 	return string(doc.Examples[0])
 }
 
-// invalidCheckup is the example with an unknown efficiency label.
 func invalidCheckup(t *testing.T) string {
 	t.Helper()
 	bad := strings.Replace(checkupExample(t), `"minor_detours"`, `"speedy"`, 1)
@@ -51,7 +49,6 @@ func writeTemp(t *testing.T, body string) string {
 	return p
 }
 
-// noOpener records the pages --open would show, and starts nothing.
 func noOpener(t *testing.T, fail error) *[]string {
 	t.Helper()
 	var opened []string
@@ -176,8 +173,6 @@ func TestReportRender_InvalidWritesNothing(t *testing.T) {
 	}
 }
 
-// The default name never replaces a page: a collision takes the next free
-// suffix.
 func TestReportRender_DefaultNeverReplaces(t *testing.T) {
 	_, cache := isolate(t)
 	old := nowFunc

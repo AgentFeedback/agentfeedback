@@ -12,12 +12,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/schemas"
 )
 
-// openAPIDoc is docs/openapi.yaml bundled into one JSON document, built once
-// at start: the key order of the YAML is kept, and every reference into
-// ../schemas/ is resolved inside the document. The envelope schema becomes
-// components.schemas.Envelope (a fragment ref keeps its fragment under it);
-// each kind schema is inlined as the component that referenced it
-// (FrictionPayload, ReviewPayload), and refs to it elsewhere point there.
+// docs/implementation-rules/internal-api.md#bundled-openapi-document
 var openAPIDoc = func() []byte {
 	doc, err := bundleOpenAPI(docs.OpenAPI)
 	if err != nil {
@@ -28,7 +23,6 @@ var openAPIDoc = func() []byte {
 
 const envelopeFile = "../schemas/envelope.v1.json"
 
-// kindComponents maps each kind schema file to the component that inlines it.
 var kindComponents = map[string]string{
 	"../schemas/kinds/friction.v1.json": "FrictionPayload",
 	"../schemas/kinds/review.v1.json":   "ReviewPayload",
@@ -77,7 +71,6 @@ type bundler struct {
 	envelopeAdded bool
 }
 
-// node writes n as JSON; path is the mapping keys leading to n.
 func (b *bundler) node(n *yaml.Node, path []string, envelope []byte) error {
 	switch n.Kind {
 	case yaml.AliasNode:
@@ -128,7 +121,6 @@ func (b *bundler) mapping(n *yaml.Node, path []string, envelope []byte) error {
 			continue
 		}
 		child := append(path[:len(path):len(path)], key)
-		// A component that is only a ref to a kind file becomes that file.
 		if len(child) == 3 && child[0] == "components" && child[1] == "schemas" {
 			file, ok, err := kindRef(val)
 			if err != nil {
@@ -162,9 +154,7 @@ func (b *bundler) mapping(n *yaml.Node, path []string, envelope []byte) error {
 	return nil
 }
 
-// kindRef reports whether n is exactly {$ref: <kind schema file>}. A
-// mapping that refs a kind file beside other keys is an error: bundling it
-// would rewrite the ref into a reference to the component itself.
+// docs/implementation-rules/internal-api.md#bundled-openapi-document
 func kindRef(n *yaml.Node) (string, bool, error) {
 	if n.Kind != yaml.MappingNode {
 		return "", false, nil
@@ -185,8 +175,7 @@ func kindRef(n *yaml.Node) (string, bool, error) {
 	return "", false, nil
 }
 
-// rewriteRef maps an external ref onto the bundle; any ref outside the
-// shipped schema files is an error.
+// docs/implementation-rules/internal-api.md#bundled-openapi-document
 func rewriteRef(ref string) (string, error) {
 	file, frag, _ := strings.Cut(ref, "#")
 	if file == envelopeFile {

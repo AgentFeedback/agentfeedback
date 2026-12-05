@@ -23,33 +23,21 @@ import (
 )
 
 const (
-	// cloudURL is the hosted service (a private preview), the target of
-	// --to cloud and of --server cloud. The project's one domain is
-	// agentfeedback.dev; the earlier domain is retired and never a default.
-	cloudURL   = "https://api.agentfeedback.dev"
-	metaPath   = "/api/v1/meta"
-	exportPath = "/api/v1/export"
-	importPath = "/api/v1/import"
-	// migratePage is the export page size, the export route's maximum.
-	migratePage = 500
-	// migrateChunkFallback is the contract's import limit: the chunk cap when
-	// the target's meta names no limits.import_bytes, and its ceiling.
+	// docs/implementation-rules/cmd-agentfeedback.md#migrate
+	cloudURL             = "https://api.agentfeedback.dev"
+	metaPath             = "/api/v1/meta"
+	exportPath           = "/api/v1/export"
+	importPath           = "/api/v1/import"
+	migratePage          = 500
 	migrateChunkFallback = 32 << 20
-	// migrateTimeout bounds one request to the target: an import chunk can
-	// be 32 MiB.
-	migrateTimeout = 5 * time.Minute
-	importHeader   = `{"export_format":2}` + "\n"
+	migrateTimeout       = 5 * time.Minute
+	importHeader         = `{"export_format":2}` + "\n"
 )
 
-// migrateChunkMax, when positive, lowers the chunk cap below the target's
-// import limit; a var so tests can force several chunks.
 var migrateChunkMax = 0
 
-// migrateTransport wraps the target's transport; a var so tests can record
-// or answer the target's requests.
 var migrateTransport = func(rt http.RoundTripper) http.RoundTripper { return rt }
 
-// migrateOutcome is the last stdout line of a run that sent or failed.
 type migrateOutcome struct {
 	Outcome   string `json:"outcome"`
 	Message   string `json:"message,omitempty"`
@@ -60,7 +48,6 @@ type migrateOutcome struct {
 	Excluded  int    `json:"excluded"`
 }
 
-// dryRunOutcome is the last stdout line of --dry-run.
 type dryRunOutcome struct {
 	Outcome              string `json:"outcome"`
 	Sent                 int    `json:"sent"`
@@ -69,7 +56,6 @@ type dryRunOutcome struct {
 	UnredactedTombstones int    `json:"unredacted_tombstones"`
 }
 
-// migration is the state of one migrate run.
 type migration struct {
 	stdout, stderr io.Writer
 	source, target *client.Client
@@ -93,9 +79,6 @@ type migration struct {
 	redact  []string
 }
 
-// runMigrate copies the configured server's records to another server
-// through its import route, and ends stdout with a JSON outcome line, on
-// failure too.
 func runMigrate(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	m := &migration{stdout: stdout, stderr: stderr, perKind: map[string]int{}, first: map[string]string{}}
 	err := m.run(args, stdin)
@@ -112,7 +95,6 @@ func runMigrate(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	return err
 }
 
-// run parses the command line, checks the target and pages the source.
 func (m *migration) run(args []string, stdin io.Reader) error {
 	fs := newFlagSet("migrate")
 	mf := addModeFlags(fs)
@@ -170,7 +152,6 @@ func (m *migration) run(args []string, stdin io.Reader) error {
 		return err
 	}
 	m.source = source
-	// A local source has no URL, so it cannot be the target.
 	if mode.Mode == modeRemote && strings.TrimRight(strings.TrimSpace(mode.Settings.URL.Value), "/") == m.targetURL {
 		return errMigrateSameServer(m.targetURL)
 	}
@@ -221,8 +202,7 @@ func (m *migration) run(args []string, stdin io.Reader) error {
 	})
 }
 
-// migrateHTTP is the target's HTTP client: the default 2 s dial and the
-// proxy environment, with a 5 min overall timeout for a large chunk.
+// docs/implementation-rules/cmd-agentfeedback.md#migrate
 func migrateHTTP() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = http.ProxyFromEnvironment
@@ -231,8 +211,7 @@ func migrateHTTP() *http.Client {
 	return &http.Client{Transport: migrateTransport(t), Timeout: migrateTimeout}
 }
 
-// checkTarget reads the target's meta: it must list the import feature, and
-// its limits.import_bytes, never above the contract's 32 MiB, caps a chunk.
+// docs/implementation-rules/cmd-agentfeedback.md#migrate
 func (m *migration) checkTarget(ctx context.Context) error {
 	res, err := m.target.Do(ctx, http.MethodGet, metaPath, nil, nil)
 	if err != nil {
@@ -266,8 +245,6 @@ func (m *migration) checkTarget(ctx context.Context) error {
 	return nil
 }
 
-// targetErr maps a failed request to the target to a userError that names
-// the target and, for 401 and 403, the key read from stdin.
 func (m *migration) targetErr(err error) error {
 	var ae *client.APIError
 	var te *client.TransportError
@@ -295,7 +272,6 @@ func (m *migration) targetErr(err error) error {
 	return err
 }
 
-// stopped is the error of a run that failed part way, with its counts.
 func (m *migration) stopped(err error) error {
 	reason := err.Error()
 	var ue *userError
@@ -306,8 +282,6 @@ func (m *migration) stopped(err error) error {
 	return errMigrateStopped(reason, m.sent, m.imported, m.skipped)
 }
 
-// pages exports the source page by page, after the last id seen, until a
-// page comes back short or the limit is reached.
 func (m *migration) pages(ctx context.Context, q url.Values) error {
 	for {
 		page := migratePage
@@ -326,11 +300,7 @@ func (m *migration) pages(ctx context.Context, q url.Values) error {
 	}
 }
 
-// page copies one export page into a file in the cache directory, verifying
-// its trailer as it is written, then closes the source and replays the
-// record lines; nothing of a page that fails verification is sent, and no
-// request to the target holds the source stream open. It returns how many
-// records the page held.
+// docs/implementation-rules/cmd-agentfeedback.md#migrate
 func (m *migration) page(ctx context.Context, q url.Values) (int, error) {
 	if err := os.MkdirAll(m.cache, 0o700); err != nil {
 		return 0, m.stopped(fmt.Errorf("cannot create the cache directory %s: %v", m.cache, err))
@@ -349,7 +319,7 @@ func (m *migration) page(ctx context.Context, q url.Values) (int, error) {
 	}
 	n := 0
 	prev := m.lastID
-	var recErr error // a record's own failure, returned as it is
+	var recErr error
 	record := func(line []byte) error {
 		var rec struct {
 			ID int64 `json:"id"`
@@ -403,8 +373,7 @@ func (m *migration) page(ctx context.Context, q url.Values) (int, error) {
 	}
 }
 
-// advance refuses a record id that does not follow prev: the export is in
-// ascending id order, and paging after the last id relies on it.
+// docs/implementation-rules/cmd-agentfeedback.md#migrate
 func (m *migration) advance(prev, id int64) error {
 	if id <= prev {
 		return m.stopped(fmt.Errorf("the source export's ids did not advance (from %d to %d)", prev, id))
@@ -413,7 +382,6 @@ func (m *migration) advance(prev, id int64) error {
 	return nil
 }
 
-// exportRecord is the part of a record line migrate reads.
 type exportRecord struct {
 	ID          int64           `json:"id"`
 	UID         string          `json:"uid"`
@@ -422,8 +390,6 @@ type exportRecord struct {
 	RedactedAt  json.RawMessage `json:"redacted_at"`
 }
 
-// record handles one record line: install-check rows are excluded unless
-// asked for, the rest are counted (dry run) or added to the chunk.
 func (m *migration) record(ctx context.Context, line []byte) error {
 	var rec exportRecord
 	if err := json.Unmarshal(line, &rec); err != nil || rec.UID == "" {
@@ -446,19 +412,15 @@ func (m *migration) record(ctx context.Context, line []byte) error {
 	return m.add(ctx, rec.UID, line)
 }
 
-// trailerLen is the length of a chunk trailer, newline included, for count
-// records.
 func trailerLen(count int) int {
 	return len(chunkTrailer(count, strings.Repeat("0", sha256.Size*2)))
 }
 
-// chunkTrailer is the trailer line of a chunk.
 func chunkTrailer(count int, sum string) string {
 	return fmt.Sprintf(`{"export_complete":true,"count":%d,"sha256":"%s"}`+"\n", count, sum)
 }
 
-// add appends a record line, bytes unchanged, to the chunk, sending the
-// chunk first when the line would take it over the cap.
+// docs/implementation-rules/cmd-agentfeedback.md#migrate
 func (m *migration) add(ctx context.Context, uid string, line []byte) error {
 	if len(importHeader)+len(line)+trailerLen(1) > m.chunkCap {
 		return errMigrateRecordTooLarge(uid, m.chunkCap)
@@ -474,7 +436,6 @@ func (m *migration) add(ctx context.Context, uid string, line []byte) error {
 	return nil
 }
 
-// importAnswer is the part of the import response migrate reads.
 type importAnswer struct {
 	Imported  *int `json:"imported"`
 	Skipped   *int `json:"skipped"`
@@ -491,8 +452,6 @@ type importAnswer struct {
 	} `json:"warnings"`
 }
 
-// flush posts the chunk to the target's import route, prints its conflicts
-// on stdout and its warnings on stderr, and empties it.
 func (m *migration) flush(ctx context.Context) error {
 	if len(m.chunkUIDs) == 0 {
 		return nil
@@ -523,7 +482,7 @@ func (m *migration) flush(ctx context.Context) error {
 	}
 	for _, w := range ans.Warnings {
 		uid := "?"
-		if i := w.Line - 2; i >= 0 && i < len(m.chunkUIDs) { // line 1 is the header
+		if i := w.Line - 2; i >= 0 && i < len(m.chunkUIDs) {
 			uid = m.chunkUIDs[i]
 		}
 		fmt.Fprintf(m.stderr, "warning uid=%s %s %s: %s\n", clean(uid), clean(w.Code), clean(w.Pointer), clean(w.Message))
@@ -534,8 +493,6 @@ func (m *migration) flush(ctx context.Context) error {
 	return nil
 }
 
-// tally counts a record for --dry-run, keeps the first line of each kind,
-// and asks the target whether it holds a tombstone's uid unredacted.
 func (m *migration) tally(ctx context.Context, rec exportRecord, line []byte) error {
 	if _, ok := m.perKind[rec.Kind]; !ok {
 		m.kinds = append(m.kinds, rec.Kind)
@@ -579,8 +536,6 @@ func (m *migration) tally(ctx context.Context, rec exportRecord, line []byte) er
 	}
 }
 
-// printDryRun prints the per-kind counts and first records, the exclusion,
-// the tombstones to redact on the target and the outcome line.
 func (m *migration) printDryRun() error {
 	for _, k := range m.kinds {
 		fmt.Fprintf(m.stdout, "kind %s: %d records\n", clean(k), m.perKind[k])

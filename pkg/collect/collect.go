@@ -9,36 +9,20 @@ import (
 	"time"
 )
 
-// Options configures one collection. Only Dir is required.
 type Options struct {
-	// Dir is the working directory the submission is made from.
-	Dir string
-	// Home is the home directory; a repository beneath it is reported as
-	// "~/…". Empty means os.UserHomeDir().
+	Dir  string
 	Home string
-	// Getenv looks up one environment variable by name. The package never
-	// lists the environment; nil reads nothing.
-	Getenv func(string) string
-	// LookPath finds git; nil means exec.LookPath. A failing LookPath makes
-	// every repository key come from the files.
-	LookPath func(string) (string, error)
-	// Hostname reports the machine name; nil means os.Hostname.
-	Hostname func() (string, error)
-	// ClientVersion fills context.client as agentfeedback/<version>.
+	// docs/security.md#what-gets-stored
+	Getenv        func(string) string
+	LookPath      func(string) (string, error)
+	Hostname      func() (string, error)
 	ClientVersion string
-	// WithCwd adds the full working directory as context.cwd.
-	WithCwd bool
-	// Context carries the non-code keys given by flags or config; keys other
-	// than NonCodeKeys are ignored.
-	Context map[string]string
-	// Drop lists context keys removed after everything else.
-	Drop []string
-	// GitTimeout bounds each git command; zero means DefaultGitTimeout.
-	GitTimeout time.Duration
+	WithCwd       bool
+	Context       map[string]string
+	Drop          []string
+	GitTimeout    time.Duration
 }
 
-// Result is what Collect found: the envelope defaults and the context map.
-// Empty values are never present in Context.
 type Result struct {
 	Project string            `json:"project,omitempty"`
 	Machine string            `json:"machine,omitempty"`
@@ -47,33 +31,21 @@ type Result struct {
 	Context map[string]string `json:"context"`
 }
 
-// NonCodeKeys are the context keys a caller may supply for work outside a
-// repository.
 var NonCodeKeys = []string{"app", "workspace", "url", "channel", "task_id", "workflow"}
 
-// envVar maps one allow-listed variable to the context key it fills.
 type envVar struct {
 	name, key string
 }
 
-// harness is one entry of the detection table.
 type harness struct {
-	name string
-	// markers: the harness is detected when any of them is non-empty.
+	name    string
 	markers []string
-	// vars are read only when this harness is the detected one.
-	vars []envVar
-	// model, when set, names the variable holding the model id.
+	// docs/implementation-rules/pkg-collect.md#harness-detection
+	vars  []envVar
 	model string
 }
 
-// harnesses is the allow-list, in detection order: the first harness with a
-// non-empty marker wins. Nested launches carry the outer harness's markers
-// too, so inner harnesses are listed before claude-code. OpenCode 2 sets
-// OPENCODE_SESSION_ID beside the OPENCODE both versions set, so it comes
-// first. PI_MODEL and
-// OPENCODE_MODEL are legacy wrapper variables, checked last. No prefix is ever
-// sniffed: shell profiles export keys such as OPENCODE_API_KEY everywhere.
+// docs/implementation-rules/pkg-collect.md#harness-detection
 var harnesses = []harness{
 	{name: "omp", markers: []string{"PI_CODING_AGENT_DIR", "OMP_PROFILE"}, vars: []envVar{{"OMP_PROFILE", "profile"}}},
 	{name: "pi", markers: []string{"PI_CODING_AGENT"}, vars: []envVar{{"PI_PROFILE", "profile"}}, model: "PI_MODEL"},
@@ -85,12 +57,9 @@ var harnesses = []harness{
 	{name: "opencode-v1", markers: []string{"OPENCODE_MODEL"}, model: "OPENCODE_MODEL"},
 }
 
-// commonVars are read whatever the harness; they are applied after the
-// harness's own, so AGENT_FEEDBACK_SESSION_ID overrides a harness session id.
+// docs/implementation-rules/pkg-collect.md#harness-detection
 var commonVars = []envVar{{"AI_AGENT", "agent"}, {"AGENT_FEEDBACK_SESSION_ID", "session_id"}}
 
-// Collect gathers the project, machine and harness groups for opts.Dir. It
-// never fails: a source that cannot be read only omits its keys.
 func Collect(opts Options) Result {
 	res := Result{Context: map[string]string{}}
 	set := func(key, value string) {
@@ -106,7 +75,7 @@ func Collect(opts Options) Result {
 		opts.Home, _ = os.UserHomeDir()
 	}
 
-	// The home directory's basename is the username.
+	// docs/implementation-rules/pkg-collect.md#home-path-and-remotes
 	folder := filepath.Base(dir)
 	if opts.Home != "" && samePath(dir, opts.Home) {
 		folder = "~"
@@ -147,8 +116,6 @@ func Collect(opts Options) Result {
 	return res
 }
 
-// collectRepo fills the project group and returns the repository name taken
-// from the remote, "" when there is none.
 func collectRepo(r repo, dir string, opts Options, set func(string, string)) string {
 	set("repo_root", tildePath(r.root, opts.Home))
 
@@ -193,8 +160,7 @@ func collectRepo(r repo, dir string, opts Options, set func(string, string)) str
 	if tags := src.tags(commit); commit != "" && len(tags) > 0 {
 		set("git_tag", tags[0])
 	}
-	// git status only when the repository config cannot make it run a
-	// program (see gitSource.dirty), and only while git answers in time.
+	// docs/implementation-rules/pkg-collect.md#running-git-safely
 	if git != nil && !git.dead && files.statusSafe() {
 		set("git_dirty", git.dirty())
 	}
@@ -202,8 +168,7 @@ func collectRepo(r repo, dir string, opts Options, set func(string, string)) str
 	return repoName(url)
 }
 
-// collectHarness detects the harness from the allow-list and fills its keys
-// and the common ones. It looks up no variable outside the table.
+// docs/implementation-rules/pkg-collect.md#harness-detection
 func collectHarness(getenv func(string) string, set func(string, string)) (name, model string) {
 	if getenv == nil {
 		return "", ""
@@ -236,11 +201,7 @@ func collectHarness(getenv func(string) string, set func(string, string)) (name,
 	return name, model
 }
 
-// ScrubRemote strips what is not repository identity from a remote URL.
-// For a scheme:// URL the userinfo is cut first, through the last "@" of the
-// authority (the text up to the first "/" after "://"), so a "#" or "?" in a
-// password cannot hide it; then the ?query and #fragment go. An SCP-style
-// user@host:path loses its user@.
+// docs/implementation-rules/pkg-collect.md#home-path-and-remotes
 func ScrubRemote(remote string) string {
 	if scheme, rest, ok := strings.Cut(remote, "://"); ok {
 		authority, tail, hasPath := strings.Cut(rest, "/")
@@ -258,7 +219,6 @@ func ScrubRemote(remote string) string {
 	}
 	remote, _, _ = strings.Cut(remote, "#")
 	remote, _, _ = strings.Cut(remote, "?")
-	// SCP style: user@host:path, where the user has no / @ : and the host no / :.
 	if at := strings.Index(remote, "@"); at > 0 {
 		user, rest := remote[:at], remote[at+1:]
 		host, _, hasColon := strings.Cut(rest, ":")
@@ -270,8 +230,7 @@ func ScrubRemote(remote string) string {
 	return remote
 }
 
-// localRemote reports a local remote (an absolute path or a file:// URL)
-// relative to home exactly as repo_root is; other remotes are unchanged.
+// docs/implementation-rules/pkg-collect.md#home-path-and-remotes
 func localRemote(url, home string) string {
 	if p, ok := strings.CutPrefix(url, "file://"); ok && filepath.IsAbs(p) {
 		return "file://" + tildePath(p, home)
@@ -283,7 +242,6 @@ func localRemote(url, home string) string {
 	return url
 }
 
-// repoName is the last path segment of a remote without ".git".
 func repoName(url string) string {
 	url = strings.TrimRight(url, "/")
 	if i := strings.LastIndexAny(url, "/:"); i >= 0 {

@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// TestNoNetHTTP keeps the core transport-neutral: net/http must not be in
-// its dependency closure.
+// docs/implementation-rules/internal-core.md#package-boundary
 func TestNoNetHTTP(t *testing.T) {
 	t.Parallel()
 	goTool, err := exec.LookPath("go")

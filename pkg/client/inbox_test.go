@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// TestDeliver proves Deliver maps each answer to its outcome and flags and
-// keeps nothing: no spool, no rejected/ file, no client log, no stderr.
 func TestDeliver(t *testing.T) {
 	const problem = `{"error":"x","message":"no"}`
 	for _, tc := range []struct {
@@ -66,8 +64,6 @@ func TestDeliver(t *testing.T) {
 	}
 }
 
-// TestDeliver_ProblemCut proves a refusal body over 64 KiB is cut to
-// exactly 64 KiB.
 func TestDeliver_ProblemCut(t *testing.T) {
 	big := `{"error":"x","message":"` + strings.Repeat("a", 70<<10) + `"}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -86,8 +82,6 @@ func TestDeliver_ProblemCut(t *testing.T) {
 	}
 }
 
-// TestDeliver_SessionIDMarksFiled: an inbox delivery carries the body's
-// session id, so logging it marks the session as having filed.
 func TestDeliver_SessionIDMarksFiled(t *testing.T) {
 	var hits atomic.Int64
 	e := newTestEnv(t, acceptingServer(t, &hits).URL, nil)

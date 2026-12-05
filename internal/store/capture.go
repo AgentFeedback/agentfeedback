@@ -8,9 +8,7 @@ import (
 	"fmt"
 )
 
-// CapturePolicy is one server/organisation policy observation. Enabled is the
-// last successfully observed consent, not permission to upload: State must also
-// be enabled. Nullable timestamps are unix microseconds UTC.
+// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 type CapturePolicy struct {
 	Server                string
 	OrgID                 string
@@ -49,20 +47,17 @@ func scanCapturePolicy(row scanner) (CapturePolicy, bool, error) {
 	return p, true, nil
 }
 
-// GetCapturePolicy reads the independent policy history of server and orgID.
 func GetCapturePolicy(ctx context.Context, q Querier, server, orgID string) (CapturePolicy, bool, error) {
 	return scanCapturePolicy(q.QueryRowContext(ctx, `SELECT `+capturePolicyColumns+`
 		FROM capture_policy WHERE server = ? AND org_id = ?`, server, orgID))
 }
 
-// CurrentCapturePolicy reads the most recently selected organisation of server.
 func CurrentCapturePolicy(ctx context.Context, q Querier, server string) (CapturePolicy, bool, error) {
 	return scanCapturePolicy(q.QueryRowContext(ctx, `SELECT `+capturePolicyColumns+`
 		FROM capture_policy WHERE server = ? AND is_current = 1`, server))
 }
 
-// NextCaptureGeneration allocates a server's next request before discovery.
-// Call within DB.Write; do not keep that transaction open over the network.
+// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 func NextCaptureGeneration(ctx context.Context, q Querier, server string) (int64, error) {
 	var generation int64
 	err := q.QueryRowContext(ctx, `INSERT INTO capture_refresh (server, generation) VALUES (?, 1)
@@ -74,8 +69,7 @@ func NextCaptureGeneration(ctx context.Context, q Querier, server string) (int64
 	return generation, nil
 }
 
-// CaptureGenerationCurrent checks ordering within the same transaction used
-// for cache selection or committing a discovered observation.
+// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 func CaptureGenerationCurrent(ctx context.Context, q Querier, server string, generation int64) (bool, error) {
 	var current int64
 	err := q.QueryRowContext(ctx, `SELECT generation FROM capture_refresh WHERE server = ?`, server).Scan(&current)
@@ -88,9 +82,7 @@ func CaptureGenerationCurrent(ctx context.Context, q Querier, server string, gen
 	return generation == current, nil
 }
 
-// SetCapturePolicy selects and stores p. Call within DB.Write so clearing the
-// previous selection and writing its replacement are atomic. Consent epochs are
-// supplied by the caller; no other organisation's history is changed.
+// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 func SetCapturePolicy(ctx context.Context, q Querier, p CapturePolicy) error {
 	if _, err := q.ExecContext(ctx, `UPDATE capture_policy SET is_current = 0 WHERE server = ? AND is_current = 1`, p.Server); err != nil {
 		return fmt.Errorf("clear current capture policy: %w", err)
@@ -121,8 +113,7 @@ func SetCapturePolicy(ctx context.Context, q Querier, p CapturePolicy) error {
 	return nil
 }
 
-// MarkCaptureNotice records only the version that was actually printed. A
-// concurrent refresh to a different notice cannot be marked by a stale caller.
+// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 func MarkCaptureNotice(ctx context.Context, q Querier, server, orgID, version string) error {
 	_, err := q.ExecContext(ctx, `UPDATE capture_policy SET last_notice_version = ?
 		WHERE server = ? AND org_id = ? AND notice_version = ?`, version, server, orgID, version)

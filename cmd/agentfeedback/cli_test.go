@@ -23,10 +23,7 @@ import (
 
 const testKey = "test-key-3f9a1c"
 
-// isolate clears every variable the client reads and points the config,
-// cache and data directories at fresh temporary ones, so the real
-// environment never leaks into a test and local mode never touches the real
-// database. It returns the config file path and the cache dir.
+// docs/implementation-rules/cmd-agentfeedback.md#tests
 func isolate(t *testing.T) (cfgPath, cache string) {
 	t.Helper()
 	for _, name := range []string{envURL, envAPIKey, envMachine, envModel, envHarness} {
@@ -40,8 +37,6 @@ func isolate(t *testing.T) (cfgPath, cache string) {
 	return filepath.Join(cfgHome, "agentfeedback", "config.toml"), filepath.Join(cacheHome, "agentfeedback")
 }
 
-// dataRoot is the data directory isolate pointed XDG_DATA_HOME at: the
-// local database, spool/ and rejected/ live there.
 func dataRoot(t *testing.T) string {
 	t.Helper()
 	d, err := dataDir(os.Getenv)
@@ -272,8 +267,6 @@ func TestDoctor_OK(t *testing.T) {
 	}
 }
 
-// TestDoctor_IgnoresNarrowing: doctor reports the same with a [collect]
-// table that would switch collection off in the working directory.
 func TestDoctor_IgnoresNarrowing(t *testing.T) {
 	cfgPath, _ := isolate(t)
 	srv := metaServer(t, http.StatusOK, "v0.0.1")
@@ -359,9 +352,6 @@ func TestDoctor_ClientTooOld(t *testing.T) {
 	}
 }
 
-// TestDoctor_AgainstServer: against the real v1 handler of a 4.0.1 server, a
-// client one patch behind passes and a client below the server's minimum is
-// too old.
 func TestDoctor_AgainstServer(t *testing.T) {
 	isolate(t)
 	t.Setenv(envAPIKey, testKey)
@@ -420,9 +410,6 @@ func TestDoctor_SpoolLogAndMode(t *testing.T) {
 	}
 }
 
-// TestDoctor_LegacySpool: files in the spool a previous version kept under
-// the cache directory are counted apart and reported as a problem naming
-// the directories to remove; the data-directory counts are unaffected.
 func TestDoctor_LegacySpool(t *testing.T) {
 	_, cache := isolate(t)
 	data := dataRoot(t)
@@ -442,9 +429,6 @@ func TestDoctor_LegacySpool(t *testing.T) {
 	}
 }
 
-// TestDoctor_DeliversNothing: a due entry bound to the local database stays
-// in the spool through doctor and doctor --e2e; the next other command
-// delivers it.
 func TestDoctor_DeliversNothing(t *testing.T) {
 	isolate(t)
 	t.Setenv("HOME", t.TempDir())
@@ -468,8 +452,6 @@ func TestDoctor_DeliversNothing(t *testing.T) {
 	}
 }
 
-// TestFlush_FreshMachineCreatesNothing: flush in local mode with nothing due
-// prints the empty report without creating the data directory.
 func TestFlush_FreshMachineCreatesNothing(t *testing.T) {
 	isolate(t)
 	if r := runCLI(t, "", "flush"); r.code != 0 || !strings.Contains(r.stdout, `"flushed":0`) {
@@ -480,10 +462,6 @@ func TestFlush_FreshMachineCreatesNothing(t *testing.T) {
 	}
 }
 
-// TestDoctor_LooseModes: doctor reports the data directory and the database
-// files other users can reach, each with its chmod, and changes none of
-// them; a fresh local database is reported clean. In remote mode the data
-// directory (the spool) is checked the same way.
 func TestDoctor_LooseModes(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("file modes are not meaningful on Windows")
@@ -504,8 +482,7 @@ func TestDoctor_LooseModes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// doctor's own open recreates -wal and -shm, which SQLite gives the
-	// database file's mode: all four are reported.
+	// docs/implementation-rules/cmd-agentfeedback.md#tests
 	rep, r = doctorJSON(t)
 	if r.code != 1 || len(rep.Database.Loose) != 4 || rep.Database.Loose[0] != filepath.Dir(db) || rep.Database.Loose[1] != db ||
 		rep.Database.Loose[3] != db+"-shm" {
@@ -518,7 +495,6 @@ func TestDoctor_LooseModes(t *testing.T) {
 		t.Fatalf("doctor changed the mode to %v", info.Mode().Perm())
 	}
 
-	// Remote mode: the same directory holds the spool.
 	t.Setenv(envURL, "http://127.0.0.1:1")
 	t.Setenv(envAPIKey, "k")
 	if err := os.Chmod(client.SpoolDir(filepath.Dir(db)), 0o755); err != nil && !os.IsNotExist(err) {
@@ -551,9 +527,6 @@ func TestDoctor_CreatesNothing(t *testing.T) {
 	}
 }
 
-// TestDoctor_LocalMode: with nothing configured doctor reports local mode on
-// the data-directory database, missing and fine; after a local submit the
-// database exists and /meta is served in-process.
 func TestDoctor_LocalMode(t *testing.T) {
 	isolate(t)
 	t.Setenv("HOME", t.TempDir())
@@ -581,9 +554,6 @@ func TestDoctor_LocalMode(t *testing.T) {
 	}
 }
 
-// TestDoctor_ModeSelection: a configured url means remote unless --local;
-// --local still shows the url it set aside; --server targets a server once;
-// --local with --server is a usage error.
 func TestDoctor_ModeSelection(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
@@ -823,7 +793,6 @@ func TestCompareVersions(t *testing.T) {
 			t.Fatalf("%s vs %s: %d %v", tt.a, tt.b, cmp, ok)
 		}
 	}
-	// Every pre-release of the first API 1.0 release meets the floor.
 	for _, v := range []string{"4.0.0-rc.0", "4.0.0-rc.1", "4.0.0-rc.12", "4.0.0"} {
 		if cmp, ok := compareVersions(v, core.ClientMinVersion); !ok || cmp < 0 {
 			t.Errorf("%s is below ClientMinVersion %s", v, core.ClientMinVersion)
@@ -948,7 +917,6 @@ func TestDoctor_LogTailWindow(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(cache, "log", "client.jsonl"), log.String(), 0o600)
 	rep, _ := doctorJSON(t)
-	// The 64 KiB window holds lines 7-9 whole and cuts line 6, which is dropped.
 	if rep.Recent.Invalid != 0 || len(rep.Recent.Lines) != 3 {
 		t.Fatalf("invalid %d, lines %d", rep.Recent.Invalid, len(rep.Recent.Lines))
 	}
@@ -1181,7 +1149,6 @@ func TestSkillRenderDocs(t *testing.T) {
 	}
 }
 
-// tree reads every file under dir, keyed by its slash-separated relative path.
 func tree(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	got := map[string]string{}
@@ -1277,7 +1244,6 @@ func TestSkillRenderMarketplace(t *testing.T) {
 		if got[f.Path] != string(f.Data) {
 			t.Errorf("%s missing or differs", f.Path)
 		}
-		// The repository root is a marketplace root: just skills writes it.
 		checkedIn, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(f.Path)))
 		if err != nil || string(checkedIn) != string(f.Data) {
 			t.Errorf("checked-in %s differs from skill render marketplace (run just skills): %v", f.Path, err)

@@ -1,4 +1,4 @@
-/* Shows each time element in the browser's local time; the page works without it. */
+// docs/implementation-rules/internal-ui.md#static-script
 "use strict";
 document.addEventListener("DOMContentLoaded", function () {
   var times = document.querySelectorAll("time[datetime]");

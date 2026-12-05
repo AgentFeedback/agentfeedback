@@ -14,12 +14,9 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// HarnessCursor is the registry name shared by Cursor IDE and CLI.
 const HarnessCursor = "cursor"
 
-// cursorReader reads only transcripts explicitly indexed by lifecycle hooks.
-// Their bytes are opaque: neither IDE text nor CLI JSONL establishes semantic
-// digest compatibility. No Cursor database or unindexed transcript is searched.
+// docs/sessions.md#cursor
 type cursorReader struct{}
 
 type cursorIndex struct {
@@ -39,8 +36,7 @@ func (cursorReader) location(env Env) string {
 	return filepath.Join(detect.SessionsDir(env.CacheDir), HarnessCursor)
 }
 
-// readCursorIndex reads counter metadata, never the transcript it names. The
-// filename must bind the original conversation id, not its sanitised spelling.
+// docs/implementation-rules/internal-sessions.md#cursor-transcripts
 func readCursorIndex(env Env, path string) (*cursorIndex, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -170,8 +166,7 @@ func (cursorReader) gate(env Env, c candidate) (state, reason string) {
 	return "", ""
 }
 
-// cursorPathInfo refuses symlinks in every component, including the home and
-// its ancestors. Lexical containment alone must never authorise a transcript.
+// docs/implementation-rules/internal-sessions.md#cursor-transcripts
 func cursorPathInfo(home, path string) (os.FileInfo, error) {
 	if !filepath.IsAbs(home) || !filepath.IsAbs(path) {
 		return nil, errors.New("cursor transcript requires absolute home and path")
@@ -214,9 +209,7 @@ func cursorOpenedInfo(f io.Closer) (os.FileInfo, error) {
 	return nil, errors.New("cursor transcript descriptor cannot be validated")
 }
 
-// open also serves raw capture reopening. The root confines resolution even
-// during an ancestor replacement; descriptor identity and repeated no-symlink
-// checks reject replacements before any transcript bytes are read.
+// docs/implementation-rules/internal-sessions.md#cursor-transcripts
 func (r cursorReader) open(env Env, c candidate) (io.ReadCloser, error) {
 	if state, reason := r.gate(env, c); state != "" {
 		return nil, &RefusedError{Ref: Ref(HarnessCursor, c.sessionID), State: state, Reason: reason}
@@ -271,11 +264,8 @@ func (r cursorReader) load(env Env, c candidate) (*transcript, error) {
 		t.addCwd(root)
 	}
 	t.addCwd(c.cursor.meta.Cwd)
-	// The first workspace root remains the display project.
 	t.lastCwd = c.cwd
 	if err := scanJSONL(f, t, func(_ int64, _ []byte) bool {
-		// Count complete opaque lines, not a recognised prompt/tool schema.
-		// No transcript text or per-line semantic entries are retained.
 		return true
 	}); err != nil {
 		return nil, err
@@ -283,7 +273,6 @@ func (r cursorReader) load(env Env, c candidate) (*transcript, error) {
 	if err := cursorIndexUnchanged(env, c); err != nil {
 		return nil, err
 	}
-	// Neither documented transcript surface guarantees event timestamps.
 	t.start, t.end = c.mtime, c.mtime
 	return t, nil
 }

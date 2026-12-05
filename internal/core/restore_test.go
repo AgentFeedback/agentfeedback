@@ -14,7 +14,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// reframe rebuilds an export body around the given record lines.
 func reframe(header string, records ...string) []byte {
 	d := sha256.New()
 	for _, l := range records {
@@ -28,7 +27,6 @@ func reframe(header string, records ...string) []byte {
 
 var idRe = regexp.MustCompile(`^\{"id":[0-9]+,`)
 
-// withID replaces a record line's id.
 func withID(line string, id int64) string {
 	return idRe.ReplaceAllString(line, fmt.Sprintf(`{"id":%d,`, id))
 }
@@ -39,7 +37,6 @@ func TestRestoreKeepsIDs(t *testing.T) {
 	src, _, _ := newTestService(t)
 	seedTransfer(t, src)
 	header, lines, _, _ := exportLines(t, src, ExportParams{})
-	// Gaps in the ids must survive the restore.
 	for i := range lines {
 		lines[i] = withID(lines[i], int64(10*(i+1)))
 	}
@@ -99,7 +96,6 @@ func TestRestoreConflictsAndSequence(t *testing.T) {
 	mustCreate(t, src, `{"summary":"two"}`)
 	header, lines, _, _ := exportLines(t, src, ExportParams{})
 
-	// ids {5,9} into an empty database: the next create is past 9.
 	fresh, _, _ := newTestService(t)
 	if _, err := fresh.Restore(ctx, reframe(header, withID(lines[0], 5), withID(lines[1], 9)), false); err != nil {
 		t.Fatal(err)
@@ -108,7 +104,6 @@ func TestRestoreConflictsAndSequence(t *testing.T) {
 		t.Errorf("create after restoring {5,9} got id %d", c.Record.ID)
 	}
 
-	// id 1 is held by another uid, key a under another uid with another hash.
 	dst, db, _ := newTestService(t)
 	mustCreate(t, dst, `{"kind":"friction","key":"a","summary":"different"}`)
 	body := reframe(header, withID(lines[0], 7), withID(lines[1], 1))
@@ -137,7 +132,6 @@ func TestRestoreConflictsAndSequence(t *testing.T) {
 	if n := rowCount(t, db); n != 1 {
 		t.Errorf("%d rows", n)
 	}
-	// The highest id (7) was skipped, yet the sequence passed it.
 	if c := mustCreate(t, dst, `{"summary":"next"}`); c.Record.ID < 8 {
 		t.Errorf("create after a skipped id 7 got id %d", c.Record.ID)
 	}

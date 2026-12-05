@@ -12,24 +12,16 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/harness"
 )
 
-// manualStep is how to wire one harness by hand where install cannot run:
-// the skill file and the command that writes it, the MCP entry (a stdio
-// entry running this binary for local, else a URL entry), and the command whose output goes into the harness's
-// instruction file.
 type manualStep struct {
 	Harness   string `json:"harness"`
 	SkillPath string `json:"skill_path"`
-	// SkillCommand is a PowerShell command that creates the skill directory
-	// and writes the skill file as UTF-8 without a byte order mark.
+	// docs/implementation-rules/cmd-agentfeedback.md#install
 	SkillCommand string     `json:"skill_command"`
 	MCP          *manualMCP `json:"mcp,omitempty"`
 	RuleCommand  string     `json:"rule_command"`
 	Notes        []string   `json:"notes,omitempty"`
 }
 
-// manualMCP is the MCP entry install --mcp would add: a JSON member (file,
-// path, key, value), a TOML block (file, text), or for Claude Code the
-// claude command that adds it.
 type manualMCP struct {
 	File    string          `json:"file,omitempty"`
 	Path    []string        `json:"path,omitempty"`
@@ -39,13 +31,9 @@ type manualMCP struct {
 	Command string          `json:"command,omitempty"`
 }
 
-// ruleNote tells where the rule command's output goes.
 const ruleNote = "paste the output of the rule command into the harness's instruction file"
 
-// manualSteps computes the wiring by hand of the named harnesses, or of the
-// detected ones when none (or all) is named, and prints it on stderr. The
-// server is resolved without a prompt; nothing is written. warnings are
-// those of the binary a stdio entry runs, when a step carries one.
+// docs/implementation-rules/cmd-agentfeedback.md#install
 func manualSteps(command string, pos []string, serverFlag string, stderr io.Writer) (steps []manualStep, warnings []string) {
 	env, err := harnessEnv()
 	if err != nil {
@@ -68,8 +56,6 @@ func manualSteps(command string, pos []string, serverFlag string, stderr io.Writ
 	}
 	names = dedupe(names)
 	srv, _, srvErr := installServerNoPrompt(os.Getenv, env, serverFlag)
-	// wiredExecutable, not binaryPath: a Windows path has a drive letter and
-	// backslashes, and the entry quotes it as a JSON or TOML string.
 	bin, binErr := wiredExecutable(nil)
 	var out []manualStep
 	stdio := false
@@ -132,13 +118,10 @@ func manualSteps(command string, pos []string, serverFlag string, stderr io.Writ
 	return out, warnings
 }
 
-// psQuote is s as a PowerShell literal string: single-quoted, with each
-// single quote doubled.
 func psQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
-// printManualSteps prints the steps for a person on stderr.
 func printManualSteps(w io.Writer, command string, steps []manualStep) {
 	prefix := "agentfeedback " + command + ": "
 	if len(steps) == 0 {

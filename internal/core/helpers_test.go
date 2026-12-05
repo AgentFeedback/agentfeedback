@@ -19,7 +19,6 @@ import (
 
 const conformanceDir = "../../conformance"
 
-// testClock is an adjustable clock.
 type testClock struct {
 	mu sync.Mutex
 	t  time.Time
@@ -66,8 +65,6 @@ func asProblem(t *testing.T, err error) *Problem {
 	return p
 }
 
-// fixtureBody returns a fixture's raw body: body.json, or the body
-// body.gen.json describes.
 func fixtureBody(t *testing.T, dir string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "body.json"))
@@ -97,7 +94,6 @@ func fixtureBody(t *testing.T, dir string) []byte {
 	return append(body, gen.Suffix...)
 }
 
-// fixtureDirs returns the fixture directories under conformance/sub, sorted.
 func fixtureDirs(t *testing.T, sub string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(conformanceDir, sub))
@@ -117,7 +113,6 @@ func fixtureDirs(t *testing.T, sub string) []string {
 	return dirs
 }
 
-// decodeFixtures lists every decode fixture, rows and interactions.
 func decodeFixtures(t *testing.T) []string {
 	return append(fixtureDirs(t, "decode/rows"), fixtureDirs(t, "decode/interactions")...)
 }
@@ -125,8 +120,6 @@ func decodeFixtures(t *testing.T) []string {
 var storedEnvelopeMembers = []string{"kind", "schema_version", "key", "summary", "machine", "model",
 	"harness", "project", "occurred_at", "context", "payload"}
 
-// storedEnvelope returns the record's envelope members as canonical JSON,
-// parsed from the record's JSON form with number spellings kept.
 func storedEnvelope(t *testing.T, r Record) []byte {
 	t.Helper()
 	dec := json.NewDecoder(bytes.NewReader(r.AppendJSON(nil)))
@@ -144,7 +137,6 @@ func storedEnvelope(t *testing.T, r Record) []byte {
 	return canonjson.Marshal(env)
 }
 
-// exportLines runs an export and splits it into header, record lines and trailer.
 func exportLines(t *testing.T, s *Service, p ExportParams) (string, []string, string, []byte) {
 	t.Helper()
 	var buf bytes.Buffer

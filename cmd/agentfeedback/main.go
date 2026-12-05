@@ -1,15 +1,3 @@
-// Command agentfeedback is the AgentFeedback server and client: serve runs the
-// API (serve --init and server install set it up), import and backup maintain
-// its database, and doctor, submit (friction,
-// review or any kind), flush, version, schema, skill and the read and
-// processing commands (list, get, stats, done, undo, redact, rekind, export,
-// digest), ingest and migrate are client commands; hook is what the
-// harnesses' hooks run; sessions lists, digests and marks the harness
-// session logs on this machine; mcp serves the MCP tools over stdio, on
-// the local database or relayed from a server; report checks a checkup report
-// and renders it as one HTML file; ui serves a read-only page over the
-// queue on loopback; install and uninstall wire the
-// client into the coding-agent harnesses. A bare invocation prints help.
 package main
 
 import (
@@ -33,16 +21,12 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// command is one entry of the router: the name typed after agentfeedback, the
-// line help shows, and the handler that receives the remaining arguments.
 type command struct {
 	name    string
 	summary string
 	run     func(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 }
 
-// commands is the command table in help order. Nothing listens unless serve
-// is named: a bare invocation prints help.
 var commands = []command{
 	{"serve", "serve the HTTP API | " + serveInitSynopsis + ": write the server's key file and serve.env, start nothing", serveCommand},
 	{"server", serverSynopsis + ": write a service definition from serve.env, start nothing", runServer},
@@ -112,8 +96,7 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-// run routes one invocation and returns the exit status: 0 on success, 2 for
-// a wrong command line, 1 for any other failure.
+// docs/implementation-rules/cmd-agentfeedback.md#errors-and-exit-codes
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		printHelp(stdout)
@@ -180,11 +163,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return exitCode(err)
 }
 
-// errReported marks a failure the command already printed in its own format
-// (doctor's report, doctor --init's JSON outcome); run adds nothing.
+// docs/implementation-rules/cmd-agentfeedback.md#serve-and-the-router
 var errReported = errors.New("reported")
 
-// reportedError wraps a failure already printed so run keeps its exit status.
 type reportedError struct{ err error }
 
 func (e *reportedError) Error() string   { return e.err.Error() }
@@ -216,9 +197,7 @@ func helpJSON() map[string][]helpCommand {
 	return map[string][]helpCommand{"commands": out}
 }
 
-// newFlagSet returns the flag set every command parses with: errors are
-// returned, not fatal, and the flag package prints nothing itself, so run
-// reports each error once.
+// docs/implementation-rules/cmd-agentfeedback.md#serve-and-the-router
 func newFlagSet(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet("agentfeedback "+name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -226,7 +205,6 @@ func newFlagSet(name string) *flag.FlagSet {
 	return fs
 }
 
-// parseFlags parses args and, on -h, prints the command's usage to stderr.
 func parseFlags(fs *flag.FlagSet, args []string, stderr io.Writer) error {
 	err := fs.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -238,9 +216,7 @@ func parseFlags(fs *flag.FlagSet, args []string, stderr io.Writer) error {
 	return err
 }
 
-// serveCommand runs the server, configured by the environment alone, or with
-// --init writes its files. Checking the command line first means a mistyped
-// one never starts a listener.
+// docs/implementation-rules/cmd-agentfeedback.md#serve-and-the-router
 func serveCommand(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("serve")
 	doInit := fs.Bool("init", false, "write the server's API key file and serve.env, then exit; serve itself takes no flags")
@@ -347,8 +323,6 @@ func runServe() error {
 		slog.Info("received signal, shutting down", "signal", sig.String())
 	}
 
-	// /ready starts failing immediately: a load balancer stops sending new
-	// requests while the in-flight ones drain.
 	shuttingDown.Store(true)
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
@@ -374,15 +348,13 @@ func runBackup(args []string, _ io.Reader, stdout, _ io.Writer) error {
 	}
 	setupLogger(cfg.LogLevel)
 
-	// Refuse rather than overwrite: a backup command that clobbers an existing
-	// backup is a data-loss command.
+	// docs/implementation-rules/cmd-agentfeedback.md#backup
 	if _, err := os.Stat(dest); err == nil {
 		return errBackupExists(dest)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return errBackupStat(dest, err)
 	}
 
-	// store.Open would create an empty database and back that up.
 	if _, err := os.Stat(cfg.DatabasePath); errors.Is(err, os.ErrNotExist) {
 		return errBackupNoSource(cfg.DatabasePath)
 	} else if err != nil {

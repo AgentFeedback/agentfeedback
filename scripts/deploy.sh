@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
-# Deploy a published image to a host over SSH with docker compose.
-#
-# Usage: scripts/deploy.sh <commit-sha-or-tag>
-# Required: DEPLOY_REMOTE   SSH destination (user@host)
-# Optional: DEPLOY_IMAGE    image repository, default ghcr.io/agentfeedback/agentfeedback
-#           DEPLOY_DIR      remote directory, default ~/agentfeedback
-# All three may live in the gitignored .private/deploy.env.
-#
-# Steps: install the compose file, create/preserve the remote .env (API_KEY is
-# generated once and never printed), pin AGENTFEEDBACK_IMAGE to the requested tag in
-# that .env, `docker compose pull && up -d --wait`, then check /ready.
-# The host must be able to pull the image (public package or logged in).
+# docs/implementation-rules/scripts.md#deploysh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

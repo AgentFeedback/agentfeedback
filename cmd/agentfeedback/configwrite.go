@@ -11,8 +11,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// Keep a stable lock inode beside the config: locking config.toml itself would
-// stop serializing writers as soon as the first atomic rename replaced it.
+// docs/implementation-rules/cmd-agentfeedback.md#config-file
 func lockConfigFile(path string) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -68,8 +67,7 @@ func updateConfigFile(path string, change func(map[string]any) error) error {
 	return placeConfigFile(path, data, true)
 }
 
-// Only known fields have case-insensitive decoding. Unknown keys retain their
-// TOML case-sensitive meaning, including inside unknown tables.
+// docs/implementation-rules/cmd-agentfeedback.md#config-file
 func checkConfigCase(doc map[string]any, typ reflect.Type) error {
 	for i := range typ.NumField() {
 		field := typ.Field(i)

@@ -10,11 +10,6 @@ import (
 	"unicode/utf8"
 )
 
-// The parser reads RFC 8259 exactly: anything else is not JSON. It produces
-// the JSON tree with numbers as json.Number in their source spelling and
-// records the parse-time warnings (invalid_utf8, duplicate_key) in the
-// details trie at the path of the member they concern.
-
 const replacedMessage = "invalid UTF-8 or a lone surrogate escape replaced by U+FFFD"
 
 type parser struct {
@@ -25,9 +20,6 @@ type parser struct {
 	det      *details
 }
 
-// frame is one container level of the parse: the path token under its
-// parent and the trie node for that path, created only when a warning below
-// it needs it, so a clean body allocates no trie at all.
 type frame struct {
 	parent *frame
 	token  string
@@ -41,8 +33,6 @@ func (f *frame) get() *node {
 	return f.node
 }
 
-// parse returns the body's value and records warnings into det. The error is
-// a syntax error or nesting deeper than maxDepth, never a warning.
 func parse(data []byte, det *details, maxDepth int) (any, error) {
 	p := &parser{data: data, det: det, maxDepth: maxDepth}
 	root := &frame{node: det.root}
@@ -149,8 +139,6 @@ func (p *parser) object(f *frame) (map[string]any, error) {
 		}
 		member := &frame{parent: f, token: name}
 		if _, dup := result[name]; dup {
-			// Last value wins. Warnings about the discarded value point at
-			// content that no longer exists, so they go with it.
 			if f.node != nil {
 				delete(f.node.children, name)
 			}
@@ -231,10 +219,6 @@ func (p *parser) array(f *frame) ([]any, error) {
 	}
 }
 
-// number scans -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)? at the current
-// position and returns it as a json.Number, or false when no number starts
-// here. A fraction or exponent that does not complete is left unread, so
-// the next token check reports it.
 func (p *parser) number() (json.Number, bool) {
 	start, i, n := p.pos, p.pos, len(p.data)
 	digits := func() {
@@ -271,11 +255,7 @@ func (p *parser) number() (json.Number, bool) {
 	return json.Number(p.data[start:i]), true
 }
 
-// str reads a string literal at the opening quote and reports whether any
-// replacement happened: invalid UTF-8 in the raw bytes or an escaped lone
-// surrogate. The raw bytes are repaired first, then the escapes resolved on
-// the repaired text, so a backslash before a non-ASCII byte is an invalid
-// escape.
+// docs/implementation-rules/pkg-envelope.md#parsing
 func (p *parser) str() (string, bool, error) {
 	p.pos++
 	start := p.pos
@@ -306,10 +286,6 @@ func (p *parser) str() (string, bool, error) {
 	return text, replaced || lone, nil
 }
 
-// repairUTF8 decodes b as UTF-8 with one U+FFFD per maximal subpart of an
-// ill-formed subsequence (Unicode ch. 3, table 3-8), the WHATWG decoder's
-// algorithm, and reports whether anything was replaced. Encoded surrogates,
-// overlong forms and code points above U+10FFFF are ill-formed.
 func repairUTF8(b []byte) (string, bool) {
 	if utf8.Valid(b) {
 		return string(b), false
@@ -348,7 +324,6 @@ func repairUTF8(b []byte) (string, bool) {
 			continue
 		}
 		if c < lower || c > upper {
-			// The sequence so far is a maximal subpart; this byte starts over.
 			cp, needed, seen = 0, 0, 0
 			lower, upper = 0x80, 0xBF
 			out = append(out, "�"...)
@@ -370,10 +345,6 @@ func repairUTF8(b []byte) (string, bool) {
 	return string(out), true
 }
 
-// unescape resolves JSON escapes in text (valid UTF-8) and reports whether a
-// lone surrogate escape was replaced by U+FFFD. A high surrogate followed by
-// an escaped low surrogate forms one code point; any other surrogate escape
-// is lone. An escape that is not one RFC 8259 allows is a syntax error.
 func unescape(text string) (string, bool, error) {
 	if strings.IndexByte(text, '\\') < 0 {
 		return text, false, nil

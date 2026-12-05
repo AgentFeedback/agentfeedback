@@ -10,32 +10,23 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/skillgen"
 )
 
-// Markers of the section install writes into an instruction file. The begin
-// marker carries attributes (v=, hash=); any line starting with sectionBegin
-// followed by a space or by --> and ending with --> begins a section.
 const (
 	sectionBegin = "<!-- agentfeedback:begin"
 	sectionEnd   = "<!-- agentfeedback:end -->"
 )
 
-// Section states install --check reports.
 const (
 	RuleCurrent = "current"
 	RuleStale   = "stale"
 	RuleMissing = "missing"
 )
 
-// Section is the marked section holding body: the begin marker with the
-// skill version and the first 16 hex digits of the SHA-256 of body, body,
-// then the end marker, each on its own line.
 func Section(version, body string) string {
 	s := sha256.Sum256([]byte(body))
 
 	return sectionBegin + " v=" + version + " hash=" + hex.EncodeToString(s[:])[:16] + " -->\n" + body + "\n" + sectionEnd + "\n"
 }
 
-// RuleSection is the section install writes into a harness's global
-// instruction file: the rule of source/skill.json under ## AgentFeedback.
 func RuleSection() (string, error) {
 	m, _, err := skillgen.Source()
 	if err != nil {
@@ -45,8 +36,6 @@ func RuleSection() (string, error) {
 	return Section(m.Version, "## "+m.Title+"\n\n"+m.Rule), nil
 }
 
-// ProjectSection is the section install --project writes into a
-// repository's instruction file: the pointer of source/skill.json.
 func ProjectSection() (string, error) {
 	m, _, err := skillgen.Source()
 	if err != nil {
@@ -56,15 +45,10 @@ func ProjectSection() (string, error) {
 	return Section(m.Version, "## "+m.Title+"\n\n"+m.ProjectRule), nil
 }
 
-// SectionError is a file whose sections cannot be told apart: more than one
-// begin marker, or a begin marker without its end marker.
 type SectionError struct{ Path, Problem string }
 
 func (e *SectionError) Error() string { return e.Path + " " + e.Problem }
 
-// findSection locates the one marked section of doc: start is the offset of
-// its begin line, end the offset just past its end line. found is false
-// without a section.
 func findSection(path string, doc []byte) (start, end int, found bool, err error) {
 	unterminated := &SectionError{Path: path, Problem: "has an agentfeedback begin marker without its end marker"}
 	open := -1
@@ -96,19 +80,13 @@ func findSection(path string, doc []byte) (start, end int, found bool, err error
 	return start, end, found, nil
 }
 
-// isBeginMarker is whether line starts with sectionBegin followed by a
-// space or by -->, so a longer word such as agentfeedback:beginner is not
-// a marker.
+// docs/implementation-rules/internal-harness.md#sections-and-toml-blocks
 func isBeginMarker(line string) bool {
 	rest, ok := strings.CutPrefix(line, sectionBegin)
 
 	return ok && (strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "-->"))
 }
 
-// SetSection returns doc with its section replaced in place by text, or
-// with text appended after one blank line when doc has none. inserted is
-// exactly what was appended (the separator included), or text when it
-// replaced a section.
 func SetSection(path string, doc []byte, text string) (out []byte, inserted string, err error) {
 	start, end, found, err := findSection(path, doc)
 	if err != nil {
@@ -132,11 +110,6 @@ func SetSection(path string, doc []byte, text string) (out []byte, inserted stri
 	return append(bytes.Clone(doc), inserted...), inserted, nil
 }
 
-// RemoveSection returns doc without its section, edited or not. inserted is
-// what install recorded: when doc still holds it verbatim it is removed
-// whole; otherwise the section goes by its markers, with the blank line
-// install put before it when that is still there. found is false when doc
-// has no section.
 func RemoveSection(path string, doc []byte, inserted string) (out []byte, found bool, err error) {
 	start, end, found, err := findSection(path, doc)
 	if err != nil {
@@ -165,9 +138,6 @@ func RemoveSection(path string, doc []byte, inserted string) (out []byte, found 
 	return append(bytes.Clone(pre), doc[end:]...), true, nil
 }
 
-// SectionState is how doc's section compares with text: RuleMissing without
-// one, RuleCurrent when it is text byte for byte, else RuleStale (also for
-// a file whose sections cannot be told apart).
 func SectionState(path string, doc []byte, text string) string {
 	start, end, found, err := findSection(path, doc)
 	switch {
@@ -182,18 +152,12 @@ func SectionState(path string, doc []byte, text string) string {
 	return RuleStale
 }
 
-// RuleCheck is one harness's global instruction section as install --check
-// reports it: Rule is RuleCurrent, RuleStale, RuleMissing, or "-" for a
-// harness install writes no rule for.
 type RuleCheck struct {
 	Name string `json:"name"`
 	File string `json:"file"`
 	Rule string `json:"rule"`
 }
 
-// ruleFile is the global instruction file install writes the rule into
-// for the adapter, or "" when it writes none: no global file, or no CLI
-// mode.
 func (a *Adapter) ruleFile(e Env) string {
 	if a.Instructions.Global == nil || a.noCLI != nil {
 		return ""
@@ -206,10 +170,6 @@ func (a *Adapter) ruleFile(e Env) string {
 	return g[0]
 }
 
-// Check reads the global instruction file of each named harness, at the
-// location the manifest records when it records one, and compares its
-// section with the one this binary writes; a harness the manifest records
-// in MCP mode has none. It writes nothing.
 func (e Env) Check(harnesses []string) ([]RuleCheck, error) {
 	man, _, err := LoadManifest(e.ManifestPath())
 	if err != nil {
@@ -229,7 +189,6 @@ func (e Env) Check(harnesses []string) ([]RuleCheck, error) {
 		}
 		c := RuleCheck{Name: name, Rule: "-"}
 		if rec := man.Harnesses[name]; rec != nil && rec.Mode == ModeMCP {
-			// Install writes no rule in MCP mode.
 			out = append(out, c)
 
 			continue

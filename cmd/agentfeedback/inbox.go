@@ -28,17 +28,10 @@ const (
 	inboxDone      = "done"
 	inboxRejected  = "rejected"
 	reasonSuffix   = ".reason"
-	// originInbox is the context.origin every inbox row carries.
-	originInbox = "inbox"
-	// inboxSettle is how long a file that is not one JSON object is left
-	// alone before it is refused: a writer that skipped the temporary file
-	// may still be writing it.
-	inboxSettle = time.Minute
+	originInbox    = "inbox"
+	inboxSettle    = time.Minute
 )
 
-// inboxReport is what one pass over the inbox did, as ingest prints it.
-// Pending files stay in the inbox for the next pass; skipped ones (symlinks
-// and other non-regular entries) stay too and are named every pass.
 type inboxReport struct {
 	Ingested   int `json:"ingested"`
 	Duplicates int `json:"duplicates"`
@@ -47,34 +40,7 @@ type inboxReport struct {
 	Skipped    int `json:"skipped"`
 }
 
-// ingestInbox delivers the inbox, ${data}/inbox/*.json, one envelope per
-// file, through c: the create path of every other submission. It snapshots
-// names once, then locks and orders them after the durable cursor.
-// Dot-prefixed names and names not ending in .json are not candidates.
-//
-//	accepted (created or duplicate)          moved to done/<id>-<name>
-//	refused for good, over the create cap,   moved to rejected/<name> with
-//	not one JSON object, key mismatch        <name>.reason beside it
-//	not one JSON object, written in the      left for the next pass (a
-//	last minute                              writer may still be writing)
-//	destination busy or unreachable,         left; the pass stops, so a
-//	key or URL wrong                         busy database costs one wait
-//	symlink or not a regular file            left, never read, named
-//
-// Every file operation goes through an os.Root on the inbox, so nothing
-// resolves outside it even if a directory is swapped for a link mid-pass;
-// entries are checked with Lstat, and the open file must be the one checked
-// (the root follows a link that stays inside it, so an entry swapped for one
-// after the check is caught here and never read). A file over the create
-// cap is refused from its size, unread. A file is moved only while its name
-// still holds the file that was read, by identity, size and modification
-// time: a detectable replacement stays for the next pass. In-place mutation
-// after publication is unsupported. Each body gets context.origin "inbox"
-// and, when it has no key, a key derived from the file name and bytes, so a
-// pass that stopped between the create and the move ends in a duplicate,
-// never a second row. note receives one line per file
-// named; every outcome and every file that is left is also logged to the
-// client log. The pass stops early, leaving the rest, when ctx is done.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func ingestInbox(ctx context.Context, c *client.Client, data string, note func(string)) (rep inboxReport, resultErr error) {
 	dir := client.InboxDir(data)
 	root, names, err := openInbox(dir)
@@ -94,7 +60,6 @@ func ingestInbox(ctx context.Context, c *client.Client, data string, note func(s
 		return rep, fmt.Errorf("inbox scheduler: %w", err)
 	}
 	defer func() { _ = lock.Close() }()
-	// A concurrent pass may have moved candidates while we waited for its lock.
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return rep, err
@@ -128,7 +93,7 @@ func ingestInbox(ctx context.Context, c *client.Client, data string, note func(s
 		c.Log(o)
 		dest, err := rejectInboxFile(root, info, name, o, problem)
 		if errors.Is(err, errInboxGone) {
-			return // another pass took it
+			return
 		}
 		if err != nil {
 			rep.Pending++
@@ -152,7 +117,7 @@ func ingestInbox(ctx context.Context, c *client.Client, data string, note func(s
 		body, info, why, err := readInboxFile(root, name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			continue // another pass took it
+			continue
 		case errors.Is(err, errInboxTooLarge):
 			reject(name, info, client.Outcome{
 				Outcome: client.OutcomeRejected, Reason: "body_too_large",
@@ -223,18 +188,12 @@ func ingestInbox(ctx context.Context, c *client.Client, data string, note func(s
 	return rep, nil
 }
 
-// inboxPass is ingestInbox as the start-up pass and flush run it: nothing
-// printed, a failure to read the inbox logged as one error line.
 func inboxPass(ctx context.Context, c *client.Client, data string) {
 	if _, err := ingestInbox(ctx, c, data, func(string) {}); err != nil {
 		c.Log(client.Outcome{Outcome: client.OutcomeError, Reason: "inbox: " + oneLine(err.Error())})
 	}
 }
 
-// openInbox opens the inbox as a root and lists the names a pass
-// considers: not dot-prefixed, ending in .json, in directory order. A
-// missing inbox returns a nil root. The inbox itself must be a directory,
-// not a link to one: the opened root must be the directory Lstat saw.
 func openInbox(dir string) (*os.Root, []string, error) {
 	info, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -260,8 +219,6 @@ func openInbox(dir string) (*os.Root, []string, error) {
 	return root, names, nil
 }
 
-// inboxNames lists the candidates of an opened inbox root after checking it
-// is the directory info describes.
 func inboxNames(root *os.Root, info fs.FileInfo, dir string) ([]string, error) {
 	st, err := root.Stat(".")
 	if err != nil {
@@ -289,8 +246,7 @@ func inboxNames(root *os.Root, info fs.FileInfo, dir string) ([]string, error) {
 	return names, nil
 }
 
-// inboxHasEntries reports whether the inbox under data holds any name a
-// pass considers or invalid scheduler metadata; any error counts as yes.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func inboxHasEntries(data string) bool {
 	root, names, err := openInbox(client.InboxDir(data))
 	if root == nil {
@@ -300,9 +256,7 @@ func inboxHasEntries(data string) bool {
 	return err != nil || len(names) > 0 || inboxSchedulerError(root) != nil
 }
 
-// inboxHasCandidates reports whether the inbox under data holds a regular
-// file a pass would read; any error counts as yes, so the pass reports it.
-// A symlink or other entry alone does not count: no pass would deliver it.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func inboxHasCandidates(data string) bool {
 	root, names, err := openInbox(client.InboxDir(data))
 	if root == nil || err != nil {
@@ -321,8 +275,7 @@ func inboxHasCandidates(data string) bool {
 	return false
 }
 
-// Invalid metadata is surfaced even when the last candidate has disappeared,
-// but healthy persistent metadata must not turn an empty flush into a write.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func inboxSchedulerError(root *os.Root) error {
 	if _, err := readInboxCursor(root); err != nil {
 		return err
@@ -340,14 +293,8 @@ func inboxSchedulerError(root *os.Root) error {
 	return nil
 }
 
-// errInboxTooLarge marks a file over the create cap; it is not read past
-// the cap.
 var errInboxTooLarge = errors.New("over the create limit")
 
-// readInboxFile reads one inbox file, never through a link, and returns the
-// Lstat of what it read. why is set, and nothing read, when the entry is
-// not a regular file or changed between the check and the open. A file over
-// the create cap, by its size or by what a read finds, is errInboxTooLarge.
 func readInboxFile(root *os.Root, name string) (body []byte, info fs.FileInfo, why string, err error) {
 	info, err = root.Lstat(name)
 	if err != nil {
@@ -382,8 +329,6 @@ func readInboxFile(root *os.Root, name string) (body []byte, info fs.FileInfo, w
 	return body, info, "", err
 }
 
-// notRegular says why an entry of mode m is not read, or "" for a regular
-// file.
 func notRegular(m fs.FileMode) string {
 	switch {
 	case m.IsRegular():
@@ -397,12 +342,7 @@ func notRegular(m fs.FileMode) string {
 	return "it is not a regular file"
 }
 
-// inboxBody is the file's object with context.origin set to "inbox" and,
-// when key is absent, null or blank, the key inboxKey derives. Every other
-// byte of every member is kept. A context that is present but not an
-// object moves to the top-level member context_raw, which the create path
-// keeps in the payload, as it does with such a context itself. A leading
-// UTF-8 byte order mark, which some Windows writers add, is dropped.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func inboxBody(name string, body []byte) ([]byte, error) {
 	obj, err := parseObject(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
 	if err != nil {
@@ -414,7 +354,7 @@ func inboxBody(name string, body []byte) ([]byte, error) {
 		obj = obj.set("context", rawObject{}.setString("origin", originInbox).encode())
 	case !isObject(raw):
 		if obj.has("context_raw") {
-			break // the writer's own context_raw is kept; the server moves this context itself
+			break
 		}
 		obj = obj.set("context_raw", raw).set("context", rawObject{}.setString("origin", originInbox).encode())
 	default:
@@ -431,8 +371,6 @@ func inboxBody(name string, body []byte) ([]byte, error) {
 	return obj.encode(), nil
 }
 
-// keyBlank reports whether a key value is null or a string blank after
-// trimming; any other type is left for the create path to refuse.
 func keyBlank(raw json.RawMessage) bool {
 	if string(raw) == "null" {
 		return true
@@ -442,8 +380,6 @@ func keyBlank(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &s) == nil && schema.Trim(s) == ""
 }
 
-// inboxKey is the key of an inbox file that names none: fixed by its name
-// and bytes, so the same file delivered twice is one row.
 func inboxKey(name string, body []byte) string {
 	h := sha256.New()
 	h.Write([]byte(name))
@@ -453,8 +389,6 @@ func inboxKey(name string, body []byte) string {
 	return "inbox-" + hex.EncodeToString(h.Sum(nil))[:32]
 }
 
-// inboxSubdir makes sure sub exists in root, created 0700 when missing, and
-// is a directory itself, never a link.
 func inboxSubdir(root *os.Root, sub string) error {
 	if err := root.Mkdir(sub, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
@@ -470,22 +404,16 @@ func inboxSubdir(root *os.Root, sub string) error {
 	return nil
 }
 
-// errInboxChanged: the name no longer holds the file that was read.
 var errInboxChanged = errors.New("the name now holds another file, which is left for the next pass")
 
-// errInboxGone: the file is no longer in the inbox; another pass moved it.
 var errInboxGone = errors.New("the file is gone from the inbox")
 
-// sameInboxFile reports whether b is still the file a describes: the same
-// file, size and modification time. A file deleted and written again can
-// get the same inode back, and a rewrite in place keeps it.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func sameInboxFile(a, b fs.FileInfo) bool {
 	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 
-// moveInboxFile renames name to dest (a path under one of the inbox's
-// subdirectories) while name still holds the file info describes. A file
-// already gone is errInboxGone.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func moveInboxFile(root *os.Root, info fs.FileInfo, name, dest string) error {
 	if err := inboxSubdir(root, filepath.Dir(dest)); err != nil {
 		return err
@@ -509,12 +437,9 @@ func moveInboxFile(root *os.Root, info fs.FileInfo, name, dest string) error {
 	return nil
 }
 
-// nameMax is the longest file name the common file systems take, in bytes.
 const nameMax = 255
 
-// fitName keeps at most the last max bytes of name, starting on a whole
-// UTF-8 character, so a prefix or a suffix added to it still fits a file
-// name; the .json ending survives.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func fitName(name string, max int) string {
 	if len(name) <= max {
 		return name
@@ -527,12 +452,7 @@ func fitName(name string, max int) string {
 	return name[start:]
 }
 
-// rejectInboxFile writes the reason sidecar and moves the file into
-// rejected/, keeping its name unless an earlier file or sidecar holds it,
-// then adding the time. It returns the file's new path relative to the
-// inbox. The sidecar is created exclusively, so an existing entry of that
-// name, a link included, is never written through; it holds the outcome
-// line, then the destination's error body when there is one.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func rejectInboxFile(root *os.Root, info fs.FileInfo, name string, o client.Outcome, problem []byte) (string, error) {
 	if err := inboxSubdir(root, inboxRejected); err != nil {
 		return "", err
@@ -579,7 +499,6 @@ func rejectInboxFile(root *os.Root, info fs.FileInfo, name string, o client.Outc
 	}
 }
 
-// inboxWhy is the one-line reason of a refused file.
 func inboxWhy(o client.Outcome) string {
 	if o.Message != "" {
 		return o.Reason + ": " + oneLine(o.Message)
@@ -588,7 +507,6 @@ func inboxWhy(o client.Outcome) string {
 	return o.Reason
 }
 
-// runIngest is the ingest command: one pass over the inbox, then the counts.
 func runIngest(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	skipStartupPass = true
 	flags := newFlagSet("ingest")
@@ -617,8 +535,7 @@ func runIngest(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// An empty inbox in local mode needs no database: do not create one.
-	// A symlink alone still runs the pass, which names it.
+	// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 	if m.Mode != modeLocal || inboxHasEntries(data) {
 		c, err := s.client()
 		if err != nil {

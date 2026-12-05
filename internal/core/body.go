@@ -10,15 +10,11 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// member is one member of a strictly read JSON object, its value as the
-// exact source bytes.
 type member struct {
 	name string
 	raw  json.RawMessage
 }
 
-// errNotObject and errTrailing classify readObject's failures besides a
-// *duplicateError; any other error means the bytes are not one JSON value.
 var (
 	errNotObject = errors.New("not a JSON object")
 	errTrailing  = errors.New("data after the JSON object")
@@ -30,9 +26,6 @@ func (e *duplicateError) Error() string {
 	return fmt.Sprintf("member %q appears more than once", e.name)
 }
 
-// readObject reads b as exactly one JSON object and returns its members in
-// source order with their raw values. Duplicate member names, trailing data
-// and anything but an object are errors. Numbers are never converted.
 func readObject(b []byte) ([]member, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
@@ -64,7 +57,7 @@ func readObject(b []byte) ([]member, error) {
 		seen[name] = true
 		members = append(members, member{name, raw})
 	}
-	if _, err := dec.Token(); err != nil { // the closing brace
+	if _, err := dec.Token(); err != nil {
 		return nil, err
 	}
 	if _, err := dec.Token(); err != io.EOF {
@@ -73,9 +66,6 @@ func readObject(b []byte) ([]member, error) {
 	return members, nil
 }
 
-// bodyProblem turns a readObject error on a request body into a Problem:
-// malformed JSON, a non-object or trailing data is 400 bad_request, a
-// duplicate member 400 validation_error.
 func bodyProblem(err error) *Problem {
 	var dup *duplicateError
 	if errors.As(err, &dup) {
@@ -91,7 +81,6 @@ func bodyProblem(err error) *Problem {
 	}
 }
 
-// jsonType names the JSON type of a raw value for messages.
 func jsonType(raw json.RawMessage) string {
 	raw = bytes.TrimLeft(raw, " \t\r\n")
 	if len(raw) == 0 {

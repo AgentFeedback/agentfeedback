@@ -11,9 +11,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/envelope"
 )
 
-// readBody reads at most limit+1 bytes of the body, so core can tell an
-// over-limit body (and answer 413) without reading it all. ok is false when a
-// response was already written.
+// docs/implementation-rules/internal-api.md#bodies-and-streaming
 func readBody(w http.ResponseWriter, r *http.Request, limit int) ([]byte, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(limit)+1))
 	var tooBig *http.MaxBytesError
@@ -36,7 +34,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n := res.Scrubbed.Total(); n > 0 {
-		// Counts only: the scrubbed text is never logged.
+		// docs/operate.md#configuration
 		slog.InfoContext(r.Context(), "ingest scrubbed", "id", res.Record.ID, "uid", res.Record.UID,
 			"total", n, "counts", res.Scrubbed.String(), "request_id", RequestIDFromContext(r.Context()))
 	}
@@ -48,8 +46,6 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, status, res)
 }
 
-// observeCreate records a create attempt on submissions_created_total, for
-// REST and MCP alike; it does nothing when metrics are disabled.
 func (s *Server) observeCreate(created bool, err error) {
 	if s.metrics == nil {
 		return
@@ -155,8 +151,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, res)
 }
 
-// exportWriter sends the export headers and 200 on the first write, so a
-// Problem core returns before writing still becomes a JSON error.
+// docs/implementation-rules/internal-api.md#bodies-and-streaming
 type exportWriter struct {
 	w       http.ResponseWriter
 	started bool
@@ -175,8 +170,7 @@ func (e *exportWriter) Write(b []byte) (int, error) {
 	return e.w.Write(b)
 }
 
-// errHeadProbe stops an export at its first write: HEAD only needs to know
-// the parameters pass core's validation.
+// docs/implementation-rules/internal-api.md#bodies-and-streaming
 var errHeadProbe = errors.New("head probe: parameters valid")
 
 type probeWriter struct{}
@@ -198,8 +192,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	// The status is sent; the stream ends without its trailer, which is how
-	// a reader tells a truncated export.
+	// docs/implementation-rules/internal-api.md#bodies-and-streaming
 	if r.Context().Err() != nil {
 		slog.WarnContext(r.Context(), "export client disconnected", "error", err,
 			"request_id", RequestIDFromContext(r.Context()))
@@ -241,12 +234,12 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
-	// The contract lists no 400 here, so the query string is ignored.
+	// docs/implementation-rules/internal-api.md#routing-and-route-errors
 	writeJSON(w, r, http.StatusOK, s.svc.Meta())
 }
 
 func (s *Server) handleSchemas(w http.ResponseWriter, r *http.Request) {
-	// The contract lists no 400 here, so the query string is ignored.
+	// docs/implementation-rules/internal-api.md#routing-and-route-errors
 	w.Header().Del("Cache-Control")
 	writeJSON(w, r, http.StatusOK, struct {
 		Schemas any `json:"schemas"`
@@ -272,12 +265,11 @@ func (s *Server) handleSchema(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
-	// The contract lists no 400 here, so the query string is ignored.
+	// docs/implementation-rules/internal-api.md#routing-and-route-errors
 	w.Header().Del("Cache-Control")
 	writeRaw(w, http.StatusOK, "application/json", openAPIDoc)
 }
 
-// idAndNoQuery parses {id} and rejects any query parameter.
 func (s *Server) idAndNoQuery(r *http.Request) (int64, error) {
 	id, err := pathID(r, "id")
 	if err != nil {

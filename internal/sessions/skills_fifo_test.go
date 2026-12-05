@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// TestSkillsFIFO: a SKILL.md that is a FIFO is a problem, never opened (an
-// open would block until a writer comes).
 func TestSkillsFIFO(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, ".claude", "skills", "pipe")

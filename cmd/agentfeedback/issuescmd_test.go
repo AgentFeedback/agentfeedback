@@ -16,8 +16,6 @@ const (
 	issueForeignID = "22222222-2222-4222-8222-222222222222"
 )
 
-// issueTestServer supplies discovery separately from the application handler.
-// A handler that is reached therefore represents an advertised capability.
 func issueTestServer(t *testing.T, paths map[string]map[string]any, handler http.HandlerFunc) *[]string {
 	t.Helper()
 	var calls []string
@@ -158,8 +156,6 @@ func TestIssuesDiscoveryFailuresAreNeverUnsupported(t *testing.T) {
 	})
 }
 
-// This fixture enforces preconditions and ownership before changing state. It
-// tests the CLI's no-retry/no-inferred-version boundary, not a forwarding echo.
 func TestIssuesMutationAuthorityAndConflictDetails(t *testing.T) {
 	isolate(t)
 	version, writes, attempts := 3, 0, 0

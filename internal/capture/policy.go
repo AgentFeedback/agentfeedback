@@ -1,5 +1,3 @@
-// Package capture discovers organisation policy and uploads scrubbed sessions
-// only when the configured destination currently permits capture.
 package capture
 
 import (
@@ -32,8 +30,6 @@ const (
 	unsupportedTTL = 24 * time.Hour
 )
 
-// Config contains the parsed client settings shared with the CLI. The config
-// reader supplies defaults and validates these values.
 type Config struct {
 	Quiet      time.Duration
 	PolicyTTL  time.Duration
@@ -41,9 +37,6 @@ type Config struct {
 	PushBudget time.Duration
 }
 
-// Options selects a destination and the policy cache lifetimes. Local bypasses
-// the database and client entirely. Clock defaults to time.Now, or a fixed Now
-// when supplied. Clock is sampled again when each HTTP response is received.
 type Options struct {
 	Server       string
 	Local        bool
@@ -54,22 +47,18 @@ type Options struct {
 	forceRefresh bool
 }
 
-// Bounds are the supported hosted policy's upload limits, not client overrides.
 type Bounds struct {
 	MaxPartBytes               int `json:"max_part_bytes"`
 	MaxSessionBytes            int `json:"max_session_bytes"`
 	IncompleteUploadTTLSeconds int `json:"incomplete_upload_ttl_seconds"`
 }
 
-// Retention is optional until the server exposes the organisation's setting.
 type Retention struct {
 	Mode string `json:"mode"`
 	Days int    `json:"days,omitempty"`
 }
 
-// Policy is the current effective permission. Enabled is true only for an
-// enabled state; transient failures never turn an earlier consent into current
-// permission. Since identifies the independent server/organisation consent epoch.
+// docs/security.md#the-client-on-a-machine
 type Policy struct {
 	State             string     `json:"state"`
 	Server            string     `json:"server,omitempty"`
@@ -88,11 +77,7 @@ type Policy struct {
 	generation            int64
 }
 
-// Refresh returns a cached current policy or discovers it using the configured
-// authenticated client. Unsupported servers are rechecked no more than daily;
-// unauthorized answers expire at PolicyTTL and 429 answers at RetryAt. Network,
-// unexpected HTTP, and malformed JSON/schema failures return a fail-closed error
-// policy and a credential-free error, never the earlier enabled observation.
+// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 func Refresh(ctx context.Context, db *store.DB, c *client.Client, opts Options) (Policy, error) {
 	if opts.Clock == nil {
 		opts.Clock = time.Now
@@ -188,16 +173,13 @@ func Refresh(ctx context.Context, db *store.DB, c *client.Client, opts Options) 
 				return err
 			}
 		} else {
-			// No authenticated identity was learned. Keep the latest org's
-			// consent epoch, even if another caller refreshed it meanwhile.
+			// docs/implementation-rules/internal-capture.md#consent-and-policy-generations
 			var err error
 			row, _, err = store.CurrentCapturePolicy(ctx, q, observed.Server)
 			if err != nil {
 				return err
 			}
-			// A failed refresh may retain trigger permission only from the
-			// same credential's uninterrupted enabled consent. A new key or
-			// an authorization/unsupported response must not revive it later.
+			// docs/sessions.md#automatic-sweep
 			if row.CredentialFingerprint != fingerprint ||
 				(row.State != Enabled && row.State != Error && row.State != Suspended) ||
 				(observed.State != Error && observed.State != Suspended) {
@@ -294,7 +276,7 @@ func validPolicy(p Policy) bool {
 		p.MaxSessionBytes == 25165824 && p.IncompleteUploadTTLSeconds == 86400
 }
 
-// MarkNotice persists the notice version only after its status was printed.
+// docs/operate.md#session-policy-settings
 func MarkNotice(ctx context.Context, db *store.DB, p Policy) error {
 	if p.OrgID == "" || p.NoticeVersion == "" || p.State == NotApplicable {
 		return nil

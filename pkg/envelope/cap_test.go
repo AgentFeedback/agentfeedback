@@ -44,7 +44,6 @@ func TestCapWarnings_Count(t *testing.T) {
 
 func TestCapWarnings_Bytes(t *testing.T) {
 	t.Parallel()
-	// 40 members with 2000-byte names: under the count, over the byte budget.
 	_, warnings, err := Decode([]byte(unlistedBody(40, 2000)))
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +73,6 @@ func TestCapWarnings_NoOpBelowTheBounds(t *testing.T) {
 	if out := capWarnings(nil); len(out) != 0 {
 		t.Fatalf("nil in, %+v out", out)
 	}
-	// Equal pointer and code: the message decides, so the kept set is deterministic.
 	many := make([]schema.Detail, 0, WarningsMax+5)
 	for i := WarningsMax + 4; i >= 0; i-- {
 		many = append(many, schema.Detail{Code: "duplicate_key", Pointer: "/payload/a", Message: fmt.Sprintf("m%03d", i)})

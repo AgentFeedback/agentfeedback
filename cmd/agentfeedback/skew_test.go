@@ -11,8 +11,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// newerSchemaDB creates the local database through a client command and
-// stamps it with a schema version no binary knows yet.
 func newerSchemaDB(t *testing.T) {
 	t.Helper()
 	if r := runCLI(t, "", "list"); r.code != 0 {
@@ -39,8 +37,6 @@ func newerSchemaDB(t *testing.T) {
 	}
 }
 
-// schemaTooNewLogged reports whether the client log holds an error line for
-// a database written by a newer binary.
 func schemaTooNewLogged(t *testing.T, cache string) bool {
 	t.Helper()
 	for _, l := range hookLogLines(t, cache) {
@@ -52,8 +48,6 @@ func schemaTooNewLogged(t *testing.T, cache string) bool {
 	return false
 }
 
-// TestSchemaTooNew_Command: a command that meets a newer local database fails
-// with the store's message and leaves a schema_too_new line in the client log.
 func TestSchemaTooNew_Command(t *testing.T) {
 	_, cache := isolate(t)
 	newerSchemaDB(t)
@@ -67,9 +61,6 @@ func TestSchemaTooNew_Command(t *testing.T) {
 	}
 }
 
-// TestSchemaTooNew_FlushHook: in local mode the hook opens no database, so
-// a newer one leaves it silent, exiting 0 with nothing logged; the next
-// local-mode command meets the newer schema and logs schema_too_new.
 func TestSchemaTooNew_FlushHook(t *testing.T) {
 	_, cache := isolate(t)
 	newerSchemaDB(t)
@@ -92,8 +83,6 @@ func TestSchemaTooNew_FlushHook(t *testing.T) {
 	}
 }
 
-// countSchemaTooNew counts the client-log lines for a database written by a
-// newer binary.
 func countSchemaTooNew(t *testing.T, cache string) int {
 	t.Helper()
 	n := 0
@@ -106,9 +95,6 @@ func countSchemaTooNew(t *testing.T, cache string) int {
 	return n
 }
 
-// TestSchemaTooNew_Submit: submit spools the report for the local database
-// (outcome spooled, exit 0, a stderr line asking for an upgrade, nothing
-// echoed) and logs exactly one schema_too_new line besides the spooled one.
 func TestSchemaTooNew_Submit(t *testing.T) {
 	_, cache := isolate(t)
 	newerSchemaDB(t)
@@ -131,8 +117,6 @@ func TestSchemaTooNew_Submit(t *testing.T) {
 	}
 }
 
-// TestSchemaTooNew_Doctor: doctor reports the newer database and logs one
-// schema_too_new line.
 func TestSchemaTooNew_Doctor(t *testing.T) {
 	_, cache := isolate(t)
 	newerSchemaDB(t)

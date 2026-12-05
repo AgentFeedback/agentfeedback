@@ -7,7 +7,6 @@ import (
 	"os"
 )
 
-// Size limits for metadata reads.
 const (
 	maxMetaBytes   = 1 << 20
 	maxPackedBytes = 64 << 20
@@ -15,9 +14,7 @@ const (
 
 var errNotRegular = errors.New("not a regular file")
 
-// readMeta reads a metadata file of at most limit bytes. The file must be a
-// regular file when stat'ed, so a FIFO or device never blocks the read;
-// noSymlink additionally refuses a symlink (os.Lstat).
+// docs/implementation-rules/pkg-collect.md#bounded-regular-file-reads
 func readMeta(path string, limit int64, noSymlink bool) ([]byte, error) {
 	stat := os.Stat
 	if noSymlink {

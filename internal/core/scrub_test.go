@@ -12,7 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/envelope"
 )
 
-// fakeAWS is the documented example access key id, not a credential.
 const fakeAWS = "AKIAIOSFODNN7EXAMPLE"
 
 func newScrubService(t *testing.T, on bool) *Service {
@@ -75,8 +74,6 @@ func TestCreateScrubIngest(t *testing.T) {
 func TestCreateScrubIngestSummaryTruncation(t *testing.T) {
 	t.Parallel()
 	s := newScrubService(t, true)
-	// The key straddles the 2000-byte summary limit: it is redacted before
-	// the cut, never cut into a partial secret.
 	summary := strings.Repeat("a", 1990) + " " + fakeAWS
 	res := mustCreate(t, s, `{"kind":"note","summary":"`+summary+`","payload":{}}`)
 	if res.Scrubbed["aws_access_key"] != 1 {

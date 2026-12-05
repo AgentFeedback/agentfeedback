@@ -46,8 +46,7 @@ func readJSON(t *testing.T, path string) any {
 	return v
 }
 
-// compile compiles the schema id, with every schema file in files added
-// under its own $id, so nothing is fetched.
+// docs/implementation-rules/root.md#integration-checks
 func compile(t *testing.T, id string, files ...string) *jsonschema.Schema {
 	t.Helper()
 	c := jsonschema.NewCompiler()
@@ -101,8 +100,6 @@ func TestIntegrationsSchema(t *testing.T) {
 	}
 }
 
-// adapterInstall is the install command of an adapter entry: CLI mode when
-// the harness supports it, else MCP mode.
 func adapterInstall(name string) string {
 	if ok, _ := harness.Supports(name, harness.ModeCLI); ok {
 		return "`agentfeedback install " + name + "`"
@@ -139,7 +136,6 @@ func TestIntegrationsAdapters(t *testing.T) {
 	}
 }
 
-// integrationsTable is the README table rendered from integrations.json.
 func integrationsTable(entries []integration) string {
 	esc := strings.NewReplacer("|", `\|`).Replace
 	var b strings.Builder
@@ -209,15 +205,12 @@ func oneOf(t *testing.T, where string, v any, allowed ...string) {
 	}
 }
 
-// TestIntegrationsHubArtifacts checks the files submitted to the hubs
-// against their catalogs' rules.
 func TestIntegrationsHubArtifacts(t *testing.T) {
 	t.Run("hermes-plugin-catalog", hermesCatalog)
 	t.Run("hermes-optional-mcps", hermesMCP)
 	t.Run("nanoclaw-template", nanoClaw)
 }
 
-// hermesCatalog applies the Hermes plugin catalog validator's rules.
 func hermesCatalog(t *testing.T) {
 	const path = "integrations/hermes/plugin-catalog/agentfeedback.yaml"
 	m := readYAML(t, path)
@@ -259,7 +252,6 @@ func hermesCatalog(t *testing.T) {
 	}
 }
 
-// hermesMCP applies the Hermes optional-mcps catalog's rules.
 func hermesMCP(t *testing.T) {
 	const path = "integrations/hermes/optional-mcps/agentfeedback/manifest.yaml"
 	m := readYAML(t, path)
@@ -287,9 +279,7 @@ func hermesMCP(t *testing.T) {
 	oneOf(t, path+" auth.type", auth["type"], "api_key", "oauth", "none")
 }
 
-// nanoClaw applies the NanoClaw templates repository's checks;
-// scripts/contract-check.py validates its two files against the Agent
-// Plugins schemas.
+// docs/implementation-rules/root.md#integration-checks
 func nanoClaw(t *testing.T) {
 	const dir = "integrations/nanoclaw/agentfeedback"
 	plugin, _ := readJSON(t, filepath.Join(dir, "plugin.json")).(map[string]any)

@@ -77,7 +77,8 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
   compose stacks (local build, image-based deploy) and .env.example
 - `scripts/`
   in-container.sh (runs a command in the gate toolchain image), live-harness.sh (the live Claude Code check), e2e.sh (live v1 contract suite: every openapi.yaml operation, fails on an uncovered one), gate-e2e.sh, deploy.sh, release.sh (the release step behind `just release`), eval-cluster.py (live cluster.py calibration;
-  discloses report text), playbooks.py (the playbook gate: routes through both install playbooks, the Verify condition of each step, `check`, `list`, `run`), check-docs.py (the docs gate: links, anchors, route tables, the checked writing rules), contract-check.py (the contract gate's checks, api.md examples included)
+  discloses report text), playbooks.py (the playbook gate: routes through both install playbooks, the Verify condition of each step, `check`, `list`, `run`), check-docs.py (the docs gate: links, anchors, route tables, the checked writing rules),
+  check-comments.py and commentcheck/ (the comment gate: no prose comment in a Python, shell or JavaScript program, and in a Go file), contract-check.py (the contract gate's checks, api.md examples included)
 - `references.go`
   embeds the docs, schemas, OpenAPI document and install playbooks for the docs skill, and skills/agentfeedback-triage/ for install (go:embed cannot reach the root from internal/)
 - `.goreleaser.yaml`
@@ -177,6 +178,7 @@ uv run --locked --script scripts/contract-check.py   # schemas valid 2020-12, ev
 npx --yes @redocly/cli@2.65.1 lint docs/openapi.yaml # OpenAPI lint (recommended ruleset, redocly.yaml)
 python3 conformance/reference/fixtures.py     # the fixtures alone, no dependencies
 just docs-check                               # links, anchors, the route tables and the checked writing rules of docs/README.md (scripts/check-docs.py)
+just comment-check                            # no prose comment in a program: rule 15 of docs/README.md (scripts/commentcheck for Go, scripts/check-comments.py for Python, shell and JavaScript)
 shellcheck -x -P SCRIPTDIR skills/*/scripts/*.sh tests/skill/*.sh
 shellcheck -x scripts/*.sh tests/live/*.sh     # the repository scripts, release.sh included
 python3 scripts/eval-cluster.py <export.ndjson> <labels.json> --allow-repo <remote>... [--live]   # cluster.py calibration
@@ -254,7 +256,11 @@ On macOS with Nix installed, run `nix build` and `nix run . -- version` natively
   `schemas/integrations.v1.json` describes repository data, not the API, and is exempt from the `docs/openapi.yaml` reference check.
 - **Skill directories are copied as-is into harnesses.**
   No tests or tooling inside `skills/*/`; tests live in `tests/skill/`.
-  Script comments state rules, not history: no dates, incident numbers or machine names.
+  Their scripts carry no prose comments, like every program here ([README.md](README.md#writing-docs), rule 15).
+- **The code carries no prose comments.**
+  A reason lives in the package's file under `docs/implementation-rules/`, and the code site that must keep the rule cites the section with a comment that is only the path and the anchor.
+  When you add a rule, write it there first, then cite it; when you rename a section, repoint its citations in the same commit, or `just docs-check` fails.
+  `just comment-check` fails any other comment; what it leaves alone (tool directives, a script's usage docstring, configuration files, fixtures) is listed under rule 15.
 - **The source-build context is bounded by `.dockerignore`.**
   The `source` stage of the `Dockerfile` (`just docker-build`, the local Compose stack) runs `COPY ./ ./`, so everything the context admits reaches the builder and its cache.
   Local build output, worktrees, agent-harness settings, planning directories, env files at any depth, deployment settings and databases stay out; the runtime stage copies only the binary.
@@ -318,6 +324,7 @@ The hosted package-publishing workflow and its registry smoke checks are the onl
 10. `just docs-check`: every relative link and `#anchor` in every Markdown file resolves, rendered copies included, and the `README.md` and `AGENTS.md` route tables name every document (every `.md` file under `docs/`, `docs/openapi.yaml`, both install playbooks, `llms.txt`).
     The checked writing rules of [README.md](README.md#writing-docs) hold too: the line and table-row caps, the opening, a contents table that links every section of a long doc, every doc reachable from the index, no ticket key in a file, and every doc path and anchor cited from a file resolving (`scripts/check-docs.py` and its tests).
     The files are those git tracks or would track; [README.md](README.md#writing-docs) names what each check leaves out.
+    `just comment-check` runs beside it: no Go, Python, shell or JavaScript file holds a prose comment (rule 15; `scripts/commentcheck`, `scripts/check-comments.py` and their tests).
 11. No gate changed the tree.
 
 `just ci-full` adds:

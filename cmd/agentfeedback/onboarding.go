@@ -122,8 +122,7 @@ func acquireOnboarding(ctx context.Context, c *client.OnboardingClient, choice o
 	case choice.enrol && !caps.Enrol:
 		return onboardingCredentials{}, usageErr("this server offers no enrolment-token exchange", "use --key-from-stdin with an installation key")
 	}
-	// Discover unsupported methods without local writes, but check persistence
-	// before consuming a one-time token or asking the user to approve a device.
+	// docs/implementation-rules/cmd-agentfeedback.md#init-and-server-onboarding
 	path, err := configPath(os.Getenv)
 	if err != nil {
 		return onboardingCredentials{}, err
@@ -178,7 +177,6 @@ func loginDevice(ctx context.Context, c *client.OnboardingClient, email, machine
 	if err != nil {
 		return "", err
 	}
-	// The verification URL and device code are capabilities, not terminal output.
 	fmt.Fprintf(stderr, "Check your email (%s) and approve this machine (link valid %s). Ctrl-C cancels.\n", maskedEmail(email), device.ExpiresIn)
 	ctx, cancel := context.WithTimeout(ctx, device.ExpiresIn)
 	defer cancel()
@@ -211,7 +209,6 @@ func loginDevice(ctx context.Context, c *client.OnboardingClient, email, machine
 		switch response.Code {
 		case "authorization_pending":
 		case "slow_down":
-			// Bound addition by the remaining authorization lifetime to avoid overflow.
 			if interval < device.ExpiresIn && device.ExpiresIn-interval > 5*time.Second {
 				interval += 5 * time.Second
 			} else {

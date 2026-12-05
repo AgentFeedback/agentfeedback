@@ -15,7 +15,7 @@ func captureRevision(c sessions.CaptureCandidate) string {
 	return formatRevision(c.Size)
 }
 
-// resolveRevision uses only the already loaded rows in the current push scope.
+// docs/sessions.md#push
 func resolveRevision(c *sessions.CaptureCandidate, rows []store.SessionPush) error {
 	if c.Harness != "omp" && c.Harness != "pi" {
 		return nil

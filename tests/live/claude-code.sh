@@ -1,21 +1,5 @@
 #!/usr/bin/env bash
-# Live Claude Code check, run by scripts/live-harness.sh inside the toolchain
-# image with no network. A server on loopback; then, with CLAUDE_CONFIG_DIR
-# unset and set to ~/.claude, each in a fresh HOME holding an unrelated MCP
-# entry and a settings.json with an unrelated key and Stop hook: install
-# --mcp with the server's URL writes the stdio entry running `agentfeedback
-# mcp --server <URL>` without the key (no URL configured anywhere else), `claude mcp list` connects through the relay to the
-# server, a second install changes nothing, uninstall removes only it; the
-# same with --server local; the skill and the
-# PostToolUseFailure, Stop and SessionStart hooks and the rule section in
-# CLAUDE.md install, reinstall unchanged; the SessionStart command prints the
-# guidance; the installed
-# PostToolUseFailure command, fed the same failed Bash command twice in a
-# fresh session, prints the note on the second run, and the Stop command
-# prints nothing and exits 0; uninstall restores settings.json byte for byte
-# and removes the CLAUDE.md it created.
-# Claude loading the skill or acting on the note needs a model session and is
-# not checked.
+# docs/implementation-rules/tests.md#liveclaude-codesh
 set -euo pipefail
 
 KEY=live-harness-key
@@ -36,8 +20,6 @@ for _ in $(seq 50); do
 done
 curl -fsS "$URL/ready" >/dev/null 2>&1 || fail "the server did not become ready: $(cat /tmp/server/log)"
 
-# expect <status> <agentfeedback args...>: the run's JSON result has that
-# status, or the run's output is printed.
 expect() {
   local want=$1 got
   shift
@@ -126,7 +108,7 @@ check() {
   [ -z "$out" ] || fail "$mode: the Stop hook printed: $out"
   pass "$mode: the PostToolUseFailure hook prints the note on the second failure; the Stop hook prints nothing"
 
-  # Exercise the real detached child, including ownership handoff and completion.
+  # docs/implementation-rules/tests.md#liveclaude-codesh
   export SWEEP_URL="$URL" AGENT_FEEDBACK_URL="$URL"
   agentfeedback config set sessions.quiet 10s >/dev/null
   python3 /opt/live/sweep.py
@@ -143,8 +125,6 @@ check() {
     fail "$mode: detached session push did not finish"
   local first
   first=$(cat "$started")
-  # The OSS fixture has no capture API. Restore enabled consent without changing
-  # the run records so the repeat exercises delayed delivery, not unsupported.
   python3 /opt/live/sweep.py --keep-markers
   out=$(cd /tmp && timeout 4 bash -c "$hook" <<<"$(jq -cn --arg s "$session" '{session_id: $s, cwd: "/tmp", hook_event_name: "Stop", stop_hook_active: false}')") ||
     fail "$mode: repeated Stop hook failed"

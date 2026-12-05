@@ -16,8 +16,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// Detail codes and "?name" pointers of the REST query grammar, so a tool
-// argument error reads like the matching query parameter error.
+// docs/implementation-rules/internal-mcp.md#argument-decoding
 const (
 	detailUnknown  = "unknown_field"
 	detailEmpty    = "empty"
@@ -28,7 +27,7 @@ const (
 	detailRequired = "required"
 )
 
-// Argument sets per tool, named and spelled as the REST query parameters.
+// docs/implementation-rules/internal-mcp.md#argument-decoding
 var (
 	filterArgs = []string{"kind", "schema_version", "key", "machine", "model", "project", "harness",
 		"category", "origin", "fix_status", "exclude_kind", "verdict", "processed", "redacted", "content_hash",
@@ -39,7 +38,6 @@ var (
 	schemaArgs = []string{"kind", "version"}
 )
 
-// without returns names minus drop.
 func without(names []string, drop string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == drop })
 }
@@ -58,8 +56,6 @@ func short(v string) string {
 	return strconv.Quote(v)
 }
 
-// member is one top-level member of an arguments object, its value as the
-// exact source bytes.
 type member struct {
 	name string
 	raw  json.RawMessage
@@ -67,14 +63,11 @@ type member struct {
 
 var errNotObject = &core.Problem{Status: 400, Code: core.CodeBadRequest, Message: "arguments must be a JSON object"}
 
-// isAbsent reports arguments that were not sent or sent as null.
 func isAbsent(raw json.RawMessage) bool {
 	t := bytes.TrimSpace(raw)
 	return len(t) == 0 || string(t) == "null"
 }
 
-// scan reads raw as one JSON object and returns its top-level members in
-// source order. Numbers keep their spelling.
 func scan(raw json.RawMessage) ([]member, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -107,12 +100,9 @@ func scan(raw json.RawMessage) ([]member, error) {
 	return members, nil
 }
 
-// args are a tool's decoded arguments, checked against its argument set.
 type args map[string]json.RawMessage
 
-// readArgs decodes raw strictly: absent or null is no argument; anything
-// but one object, a repeated or an unknown argument is an error. Names are
-// checked in sorted order so the reported error is deterministic.
+// docs/implementation-rules/internal-mcp.md#argument-decoding
 func readArgs(raw json.RawMessage, allowed []string) (args, error) {
 	a := args{}
 	if isAbsent(raw) {
@@ -148,7 +138,6 @@ func readArgs(raw json.RawMessage, allowed []string) (args, error) {
 	return a, nil
 }
 
-// jsonKind names the JSON type of a raw value.
 func jsonKind(raw json.RawMessage) string {
 	t := bytes.TrimSpace(raw)
 	if len(t) == 0 {
@@ -269,8 +258,6 @@ func (a args) strings(name string) ([]string, error) {
 	return out, nil
 }
 
-// filter reads the filter set list_submissions and stats share; preset,
-// when set, is the project filter.
 func (a args) filter(preset string) (core.Filter, error) {
 	var f core.Filter
 	var err error
@@ -361,10 +348,8 @@ func (a args) statsParams(preset string) (core.StatsParams, error) {
 	return p, nil
 }
 
-// withPreset returns the create body with "project": preset inserted as its
-// first member, the rest of the bytes untouched. A body that already has a
-// top-level project is refused; one that is not an object passes unchanged
-// for core to reject.
+// docs/implementation-rules/internal-mcp.md#raw-bytes-and-number-spellings
+// docs/implementation-rules/internal-mcp.md#argument-decoding
 func withPreset(raw json.RawMessage, preset string) (json.RawMessage, error) {
 	members, err := scan(raw)
 	if err != nil {

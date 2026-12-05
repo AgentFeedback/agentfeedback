@@ -12,8 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// createV2 executes the OpenCode 2 fixture store (a migrated V1 database:
-// V1's tables and session_v2 with the same session id).
 func (w *ocWorld) createV2(cwd string) {
 	w.t.Helper()
 	w.exec(fixture(w.t, filepath.Join("stores", "opencode-v2", "opencode.sql"), ocSID, cwd))
@@ -56,8 +54,6 @@ func TestOpenCodeV2List(t *testing.T) {
 	if !s.Start.Equal(time.UnixMilli(1794220000500)) || !s.End.Equal(time.UnixMilli(1794220051000)) {
 		t.Fatalf("start %v end %v", s.Start, s.End)
 	}
-	// The migrated database also has V1's tables with the same session id:
-	// the V1 reader skips it, without a problem.
 	v1 := w.listHarness(HarnessOpenCode)
 	if len(v1.Sessions) != 0 || len(v1.Stores) != 1 || len(v1.Stores[0].Problems) != 0 {
 		t.Fatalf("V1 listed a database with session_v2: %+v", v1)
@@ -117,14 +113,12 @@ func TestOpenCodeV2Parts(t *testing.T) {
 	w := newOCWorld(t)
 	w.createV2(defaultCwd)
 	w.exec(`INSERT INTO session_part VALUES ('msg_0003', '` + ocSID + `', 0, 'tool', 'c8', 1794220012000, 1794220012000, '{"type":"tool","id":"c8","name":"shell","state":{"status":"completed","input":{"command":"false"},"content":[{"type":"text","text":"x"}],"metadata":{"exit":1}}}');`)
-	// The part replaces msg_0003's embedded text item: one entry each.
 	want := ocV2FixtureCounts
 	want.ToolCalls++
 	want.ToolErrors++
 	if c := w.v2Counts(); c != want {
 		t.Fatalf("part not read: %+v", c)
 	}
-	// A streaming part cuts the log before it.
 	w.exec(`INSERT INTO session_part VALUES ('msg_0003', '` + ocSID + `', 1, 'tool', 'c9', 1794220013000, 1794220013000, '{"type":"tool","id":"c9","name":"shell","state":{"status":"streaming","input":"{\"comm"}}');`)
 	c := w.v2Counts()
 	if c.Prompts != 1 || c.ToolCalls != 2 || c.Interrupts != 0 {
@@ -153,8 +147,6 @@ INSERT INTO session_message VALUES ('m3', '` + ocSID + `', 'assistant', 3, 4000,
 	}
 }
 
-// A session moved out of a denied directory is denied: the policy sees the
-// previous directory of the fixture's location-switched row.
 func TestOpenCodeV2LocationSwitchDenied(t *testing.T) {
 	t.Parallel()
 	w := newOCWorld(t)
@@ -189,8 +181,6 @@ INSERT INTO session_message VALUES ('m1', '` + ocSID + `', 'assistant', 1, 1000,
 	}
 }
 
-// A V2 database whose stamp changes on every read is still skipped by the
-// V1 reader without a problem.
 func TestOpenCodeV1SkipsChangingV2Database(t *testing.T) {
 	w := newOCWorld(t)
 	w.createV2(defaultCwd)
@@ -211,8 +201,6 @@ func TestOpenCodeV1SkipsChangingV2Database(t *testing.T) {
 	}
 }
 
-// An assistant row that does not decode as a message counts as complete
-// with no content; later rows are still read.
 func TestOpenCodeV2UndecodableAssistant(t *testing.T) {
 	t.Parallel()
 	w := newOCWorld(t)
@@ -227,8 +215,6 @@ INSERT INTO session_message VALUES ('msg_0010', '` + ocSID + `', 'user', 10, 179
 	}
 }
 
-// A message with both embedded content and part rows counts its tool call
-// once, from the part rows.
 func TestOpenCodeV2PartsReplaceContent(t *testing.T) {
 	t.Parallel()
 	w := newOCWorld(t)
@@ -244,8 +230,6 @@ INSERT INTO session_part VALUES ('msg_0002', '` + ocSID + `', 1, 'tool', 'call_0
 	}
 }
 
-// A switch row after the point where the log stops still brings its
-// previous directory to the policy.
 func TestOpenCodeV2LocationSwitchAfterCut(t *testing.T) {
 	t.Parallel()
 	w := newOCWorld(t)

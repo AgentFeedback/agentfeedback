@@ -18,11 +18,8 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// digestPage is the first page size; a var so tests can lower it.
 var digestPage = listMaxWithPayload
 
-// digestRow is one pulled record: the raw body for the files and the fields
-// digest.md reads.
 type digestRow struct {
 	raw         json.RawMessage
 	row         row
@@ -32,10 +29,7 @@ type digestRow struct {
 	processedAt bool
 }
 
-// runDigest pulls every open submission with its payload into a directory:
-// <id>.json per row, index.json, and digest.md grouped by project then
-// category. The directory is the last stdout line; a pulled row that is
-// already processed exits 2.
+// docs/implementation-rules/cmd-agentfeedback.md#digest
 func runDigest(args []string, _ io.Reader, stdout, stderr io.Writer) (err error) {
 	fs := newFlagSet("digest")
 	mf := addModeFlags(fs)
@@ -66,8 +60,6 @@ func runDigest(args []string, _ io.Reader, stdout, stderr io.Writer) (err error)
 	if err != nil {
 		return err
 	}
-	// A directory digest made itself goes again when no digest.md was
-	// written into it.
 	written := false
 	defer func() {
 		if created && !written {
@@ -87,8 +79,6 @@ func runDigest(args []string, _ io.Reader, stdout, stderr io.Writer) (err error)
 		q.Set("limit", strconv.Itoa(limit))
 		res, err := c.Do(context.Background(), http.MethodGet, submissionsPath, q, nil)
 		if errors.Is(err, client.ErrTooLarge) && limit > 1 {
-			// Payloads can be large: halve the page and ask for the same
-			// cursor again.
 			limit /= 2
 
 			continue
@@ -139,9 +129,7 @@ func runDigest(args []string, _ io.Reader, stdout, stderr io.Writer) (err error)
 	return nil
 }
 
-// digestDir creates the output directory, mode 0700: --out when given (new
-// or empty, never a symbolic link), else <cache>/digest/<UTC
-// timestamp>-XXXXXX. created reports whether digest made it.
+// docs/implementation-rules/cmd-agentfeedback.md#digest
 func digestDir(out string) (dir string, created bool, err error) {
 	if out != "" {
 		info, err := os.Lstat(out)
@@ -185,8 +173,6 @@ func digestDir(out string) (dir string, created bool, err error) {
 	return dir, true, nil
 }
 
-// readDigestRow reads the fields digest.md needs without decoding the
-// payload into a map of values.
 func readDigestRow(raw json.RawMessage) (digestRow, error) {
 	d := digestRow{raw: raw}
 	if err := json.Unmarshal(raw, &d.row); err != nil {
@@ -219,7 +205,6 @@ func readDigestRow(raw json.RawMessage) (digestRow, error) {
 	return d, nil
 }
 
-// writeDigest writes <id>.json, index.json and digest.md into dir.
 func writeDigest(dir string, rows []digestRow, total int64, kind string) error {
 	index := make([]json.RawMessage, 0, len(rows))
 	for _, r := range rows {
@@ -237,8 +222,6 @@ func writeDigest(dir string, rows []digestRow, total int64, kind string) error {
 	return createFile(path, renderDigest(rows, total, kind))
 }
 
-// writeIndented writes raw JSON indented; json.Indent keeps every number's
-// spelling.
 func writeIndented(path string, raw []byte) error {
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, raw, "", "  "); err != nil {
@@ -249,8 +232,7 @@ func writeIndented(path string, raw []byte) error {
 	return createFile(path, buf.Bytes())
 }
 
-// createFile writes a new file, mode 0600; an existing one is never
-// followed or replaced.
+// docs/implementation-rules/cmd-agentfeedback.md#digest
 func createFile(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -268,8 +250,6 @@ func createFile(path string, data []byte) error {
 	return nil
 }
 
-// renderDigest groups by project, then category, both in name order; rows
-// oldest first; a content_hash pulled more than once is flagged on each row.
 func renderDigest(rows []digestRow, total int64, kind string) []byte {
 	repeats := map[string]int{}
 	for _, r := range rows {

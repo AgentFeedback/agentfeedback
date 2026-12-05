@@ -26,8 +26,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// sessionsSource makes accidental API access fail even if the page ignores
-// the source's error. Session status must always stay local.
+// docs/implementation-rules/internal-ui.md#tests
 type sessionsSource struct {
 	t     *testing.T
 	calls int
@@ -130,8 +129,7 @@ func sessionFixture(t *testing.T) (*store.DB, sessions.Env) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// A file in place of the archive directory yields a real store problem
-	// without relying on permission bits (tests may run as root).
+	// docs/implementation-rules/internal-ui.md#tests
 	if err := os.MkdirAll(filepath.Join(env.CodexHome, "sessions"), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -17,17 +17,13 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/schemas"
 )
 
-// Detail is one warning or error detail item: the code from the closed list
-// in conformance/warnings.json, an RFC 6901 pointer into the stored record,
-// and an advisory message.
 type Detail struct {
 	Code    string `json:"code"`
 	Pointer string `json:"pointer"`
 	Message string `json:"message"`
 }
 
-// Schema is one compiled schema node. It is immutable after init: every
-// accessor returns a copy or a pointer to another immutable node.
+// docs/implementation-rules/pkg-schema.md#strictness-at-init
 type Schema struct {
 	types         []string
 	enum          []any
@@ -47,7 +43,7 @@ type Schema struct {
 	properties    map[string]*Schema
 	additional    *Schema
 	items         *Schema
-	empty         bool // the node had no keywords at all
+	empty         bool
 }
 
 type bound struct {
@@ -55,41 +51,29 @@ type bound struct {
 	dec      decimal
 }
 
-// Types returns the JSON types the node allows; nil means any.
 func (s *Schema) Types() []string { return slices.Clone(s.types) }
 
-// Property returns the subschema of a listed member.
 func (s *Schema) Property(name string) (*Schema, bool) {
 	p, ok := s.properties[name]
 	return p, ok
 }
 
-// PropertyNames returns the listed member names, sorted.
 func (s *Schema) PropertyNames() []string {
 	return slices.Sorted(maps.Keys(s.properties))
 }
 
-// AdditionalProperties returns the subschema for unlisted members, or nil
-// when the keyword is absent or a boolean.
 func (s *Schema) AdditionalProperties() *Schema { return s.additional }
 
-// Items returns the subschema for array items, or nil.
 func (s *Schema) Items() *Schema { return s.items }
 
-// Format returns the format keyword ("date-time") or "".
 func (s *Schema) Format() string { return s.format }
 
-// MaxBytes returns x-max-bytes, or 0 when unset.
 func (s *Schema) MaxBytes() int { return s.maxBytes }
 
-// Trim reports x-trim. Normalize "token" implies trimming without it.
 func (s *Schema) Trim() bool { return s.trim }
 
-// Normalize returns x-normalize ("token") or "".
 func (s *Schema) Normalize() string { return s.normalize }
 
-// OnViolation returns x-on-violation: "warn" (the default), "truncate" or
-// "move".
 func (s *Schema) OnViolation() string {
 	if s.onViolation == "" {
 		return "warn"
@@ -97,22 +81,16 @@ func (s *Schema) OnViolation() string {
 	return s.onViolation
 }
 
-// Recommended returns x-recommended, a copy.
 func (s *Schema) Recommended() []string { return slices.Clone(s.recommended) }
 
-// UniqueBy returns x-unique-by or "".
 func (s *Schema) UniqueBy() string { return s.uniqueBy }
 
-// MinLength returns minLength when set.
 func (s *Schema) MinLength() (int, bool) { return optInt(s.minLength) }
 
-// MinItems returns minItems when set.
 func (s *Schema) MinItems() (int, bool) { return optInt(s.minItems) }
 
-// MaxItems returns maxItems when set.
 func (s *Schema) MaxItems() (int, bool) { return optInt(s.maxItems) }
 
-// MaxProperties returns maxProperties when set.
 func (s *Schema) MaxProperties() (int, bool) { return optInt(s.maxProperties) }
 
 func optInt(p *int) (int, bool) {
@@ -122,14 +100,11 @@ func optInt(p *int) (int, bool) {
 	return *p, true
 }
 
-// Entry is one line of List: a kind and the versions the server ships.
 type Entry struct {
 	Kind     string   `json:"kind"`
 	Versions []uint64 `json:"versions"`
 }
 
-// EnvelopeKind is the kind under which List and Document expose the
-// envelope schema.
 const EnvelopeKind = "envelope"
 
 type compiled struct {
@@ -152,17 +127,13 @@ func mustLoad() *registry {
 	return r
 }
 
-// Envelope returns the compiled envelope schema.
 func Envelope() *Schema { return reg.envelope.schema }
 
-// Kind returns the compiled schema of (kind, version) when the server ships it.
 func Kind(kind string, version uint64) (*Schema, bool) {
 	c, ok := reg.kinds[kind][version]
 	return c.schema, ok
 }
 
-// List returns every schema the server ships, the envelope included, sorted
-// by kind with versions ascending.
 func List() []Entry {
 	out := []Entry{{Kind: EnvelopeKind, Versions: []uint64{1}}}
 	for kind, versions := range reg.kinds {
@@ -172,8 +143,6 @@ func List() []Entry {
 	return out
 }
 
-// Document returns a copy of the schema file for (kind, version), the
-// envelope under EnvelopeKind version 1, to be served verbatim.
 func Document(kind string, version uint64) ([]byte, bool) {
 	if kind == EnvelopeKind {
 		if version != 1 {
@@ -227,8 +196,6 @@ func load(fsys fs.FS) (*registry, error) {
 
 var versionSpelling = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// parseKindFile reads <kind>.v<version>.json. The kind must already be in
-// token form and must not be the envelope's name.
 func parseKindFile(name string) (string, uint64, bool) {
 	rest, ok := strings.CutSuffix(name, ".json")
 	if !ok {
@@ -256,8 +223,7 @@ const (
 	modeEnvelope
 )
 
-// keywords is the allow-list: every keyword the shipped schemas may use.
-// Anything else is a compile error, so nothing is silently ignored.
+// docs/implementation-rules/pkg-schema.md#strictness-at-init
 var keywords = map[string]bool{
 	"$schema": true, "$id": true, "title": true, "description": true, "examples": true, "default": true,
 	"type": true, "enum": true, "minimum": true, "maximum": true,
@@ -271,8 +237,6 @@ var typeNames = map[string]bool{
 	"null": true, "boolean": true, "object": true, "array": true, "number": true, "integer": true, "string": true,
 }
 
-// compile parses one schema file and checks every node against the
-// allow-list and the value shapes the contract gives the x- keywords.
 func compile(raw []byte, m mode) (*Schema, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -293,21 +257,19 @@ func compile(raw []byte, m mode) (*Schema, error) {
 	return (&compiler{mode: m}).node(obj, "")
 }
 
-// firstDuplicateKey walks the token stream of a JSON document and returns
-// the first member name that repeats within one object. encoding/json keeps
-// the last value silently; a schema file must not rely on that.
+// docs/implementation-rules/pkg-schema.md#strictness-at-init
 func firstDuplicateKey(raw []byte) (string, bool) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	type frame struct {
-		seen      map[string]bool // nil for an array
+		seen      map[string]bool
 		expectKey bool
 	}
 	var stack []*frame
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", false // io.EOF, or a syntax error that Decode reports
+			return "", false
 		}
 		var top *frame
 		if len(stack) > 0 {
@@ -328,7 +290,7 @@ func firstDuplicateKey(raw []byte) (string, bool) {
 			}
 			top = stack[len(stack)-1]
 		} else if top != nil && top.seen != nil && top.expectKey {
-			name, _ := tok.(string) // the decoder guarantees a string here
+			name, _ := tok.(string)
 			if top.seen[name] {
 				return name, true
 			}
@@ -336,7 +298,6 @@ func firstDuplicateKey(raw []byte) (string, bool) {
 			top.expectKey = false
 			continue
 		}
-		// A value just ended; an object parent expects a member name next.
 		if top != nil && top.seen != nil {
 			top.expectKey = true
 		}

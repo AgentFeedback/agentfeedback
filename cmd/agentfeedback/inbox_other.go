@@ -2,6 +2,5 @@
 
 package main
 
-// inboxOpenFlags adds nothing where the platform has no O_NONBLOCK; the
-// same-file check after the open still refuses an entry swapped in.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 const inboxOpenFlags = 0

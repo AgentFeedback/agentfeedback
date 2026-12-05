@@ -26,14 +26,11 @@ import (
 const (
 	submitSynopsis = "submit [--local | --server URL] friction --summary S [flags] | submit [--local | --server URL] <kind> [--stdin] [--scrub] [--context-from <harness>:<id>#<span> [--ordinal N] [--allow-unknown-project]] [flags] | submit [--local | --server URL] review <run_dir> [--include-outputs] | submit [--local | --server URL] review --sweep [<base>...]; mode flags also work after the kind"
 	flushSynopsis  = "flush [--hook] [--local | --server URL]"
-	// occurredLayout is occurred_at: UTC with microseconds.
 	occurredLayout = "2006-01-02T15:04:05.000000Z"
-	// stdinMax bounds what --stdin reads: one byte over the body limit is
-	// enough to know the body is too large.
+	// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 	stdinMax = envelope.BodyLimit + 1
 )
 
-// frictionPayload maps the friction flags to their payload members.
 var frictionPayload = []struct{ flag, member string }{
 	{"category", "category"},
 	{"details", "details"},
@@ -43,18 +40,14 @@ var frictionPayload = []struct{ flag, member string }{
 	{"severity", "severity"},
 }
 
-// rawMember is one top-level member of a JSON object, its value kept as
-// the bytes it was given.
 type rawMember struct {
 	name string
 	raw  json.RawMessage
 }
 
-// rawObject is a JSON object as an ordered member list: numbers, unknown
-// members and their spellings pass through byte for byte.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 type rawObject []rawMember
 
-// parseObject reads exactly one JSON object at the token level.
 func parseObject(data []byte) (rawObject, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, errors.New("the input is empty")
@@ -89,7 +82,6 @@ func parseObject(data []byte) (rawObject, error) {
 	return out, nil
 }
 
-// isObject reports whether raw is a JSON object.
 func isObject(raw json.RawMessage) bool {
 	t := bytes.TrimLeft(raw, " \t\r\n")
 
@@ -100,7 +92,7 @@ func (o rawObject) has(name string) bool {
 	return slices.ContainsFunc(o, func(m rawMember) bool { return m.name == name })
 }
 
-// get returns the last value of name, as the server reads it.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func (o rawObject) get(name string) (json.RawMessage, bool) {
 	for i := len(o) - 1; i >= 0; i-- {
 		if o[i].name == name {
@@ -111,8 +103,7 @@ func (o rawObject) get(name string) (json.RawMessage, bool) {
 	return nil, false
 }
 
-// set replaces the first member called name and drops the later ones, or
-// appends it.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func (o rawObject) set(name string, raw json.RawMessage) rawObject {
 	out := make(rawObject, 0, len(o)+1)
 	done := false
@@ -137,7 +128,6 @@ func (o rawObject) remove(name string) rawObject {
 
 func (o rawObject) setString(name, v string) rawObject { return o.set(name, jsonString(v)) }
 
-// encode writes the object compactly around the member values as given.
 func (o rawObject) encode() []byte {
 	var buf bytes.Buffer
 	buf.WriteByte('{')
@@ -154,7 +144,6 @@ func (o rawObject) encode() []byte {
 	return buf.Bytes()
 }
 
-// jsonString encodes s as a JSON string without HTML escaping.
 func jsonString(s string) json.RawMessage {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -164,7 +153,6 @@ func jsonString(s string) json.RawMessage {
 	return bytes.TrimRight(buf.Bytes(), "\n")
 }
 
-// stringMap encodes m as an object with sorted keys.
 func stringMap(m map[string]string) rawObject {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -179,7 +167,6 @@ func stringMap(m map[string]string) rawObject {
 	return out
 }
 
-// hasBoolFlag reports whether args name the boolean flag before a "--".
 func hasBoolFlag(args []string, name string) bool {
 	for _, a := range args {
 		switch a {
@@ -193,8 +180,6 @@ func hasBoolFlag(args []string, name string) bool {
 	return false
 }
 
-// submitter carries one submit or flush run: where it prints, whether it
-// only validates, and the client once one is needed.
 type submitter struct {
 	name           string
 	stdout, stderr io.Writer
@@ -202,12 +187,10 @@ type submitter struct {
 	mode           modeFlags
 	file           fileConfig
 	decision       collect.Decision
-	dir            string // the working directory the narrowing rules saw
+	dir            string
 	c              *client.Client
 }
 
-// newSubmitter loads the config file and applies the narrowing rules to the
-// working directory; their warnings go to stderr.
 func newSubmitter(name string, dryRun bool, mf modeFlags, stdout, stderr io.Writer) (*submitter, error) {
 	s, err := loadSubmitter(name, dryRun, mf, stdout, stderr)
 	if err != nil {
@@ -224,8 +207,6 @@ func newSubmitter(name string, dryRun bool, mf modeFlags, stdout, stderr io.Writ
 	return s, nil
 }
 
-// loadSubmitter loads the config file and applies no narrowing rule: the
-// caller decides which directory they apply to.
 func loadSubmitter(name string, dryRun bool, mf modeFlags, stdout, stderr io.Writer) (*submitter, error) {
 	s := &submitter{name: name, stdout: stdout, stderr: stderr, dryRun: dryRun, mode: mf}
 	path, err := configPath(os.Getenv)
@@ -243,7 +224,6 @@ func (s *submitter) warn(msg string) {
 	fmt.Fprintf(s.stderr, "agentfeedback %s: warning: %s\n", s.name, msg)
 }
 
-// client builds the API client on first use.
 func (s *submitter) client() (*client.Client, error) {
 	if s.c == nil {
 		c, err := apiClient(os.Getenv, s.mode, s.stderr)
@@ -256,8 +236,6 @@ func (s *submitter) client() (*client.Client, error) {
 	return s.c, nil
 }
 
-// logLocal appends an outcome decided without a request to the client log;
-// a dry run logs nothing.
 func (s *submitter) logLocal(o client.Outcome) {
 	if s.dryRun {
 		return
@@ -271,8 +249,7 @@ func (s *submitter) logLocal(o client.Outcome) {
 	client.LogTo(cache, o, nowFunc(), s.stderr)
 }
 
-// logSetupFailure logs a client setup failure to the client log: a database
-// written by a newer binary as a schema_too_new line, anything else as o.
+// docs/operate.md#upgrading-and-downgrading
 func (s *submitter) logSetupFailure(o client.Outcome, err error) {
 	if !errors.Is(err, store.ErrSchemaTooNew) {
 		s.logLocal(o)
@@ -291,8 +268,6 @@ func (s *submitter) logSetupFailure(o client.Outcome, err error) {
 	logSchemaTooNew(cache, err)
 }
 
-// disabled reports the narrowing outcome when the working directory is
-// switched off, and whether it was.
 func (s *submitter) disabled() (client.Outcome, bool) {
 	if !s.decision.Disabled {
 		return client.Outcome{}, false
@@ -303,8 +278,6 @@ func (s *submitter) disabled() (client.Outcome, bool) {
 	return o, true
 }
 
-// send checks body locally and sends it, or with --dry-run prints it and its
-// local warnings. It never prints the outcome.
 func (s *submitter) send(body []byte) (client.Outcome, error) {
 	prepared, kind, key, err := client.PrepareBody(body)
 	if err != nil {
@@ -344,8 +317,7 @@ func (s *submitter) send(body []byte) (client.Outcome, error) {
 		}
 	}
 	if err != nil {
-		// The body may have come from stdin and is gone with this process:
-		// echo it for recovery, and keep the one-outcome-line contract.
+		// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 		o := client.Outcome{Outcome: client.OutcomeError, Kind: kind, Key: key, Reason: "client_setup", Message: err.Error()}
 		fmt.Fprintf(s.stderr, "agentfeedback %s: %s; the submission was NOT persisted and is echoed below for recovery\n", s.name, err)
 		_, _ = s.stderr.Write(prepared)
@@ -358,11 +330,7 @@ func (s *submitter) send(body []byte) (client.Outcome, error) {
 	return c.Submit(context.Background(), prepared), nil
 }
 
-// spoolLocal keeps a submission the local database could not take because
-// it would not open (busy, or written by a newer binary) in the spool bound
-// to the local database, and names the cause on stderr; the next local-mode
-// command whose database opens delivers it. ok is false when the data or
-// cache directory cannot be resolved: the caller then reports err as before.
+// docs/operate.md#local-mode-no-server
 func (s *submitter) spoolLocal(prepared []byte, reason, path string, err error) (client.Outcome, bool) {
 	data, derr := dataDir(os.Getenv)
 	if derr != nil {
@@ -388,8 +356,6 @@ func (s *submitter) spoolLocal(prepared []byte, reason, path string, err error) 
 	return o, true
 }
 
-// finish prints the outcome as the last stdout line and maps it to the exit
-// status.
 func finish(name string, o client.Outcome, stdout io.Writer) error {
 	if err := o.Write(stdout); err != nil {
 		return err
@@ -401,7 +367,6 @@ func finish(name string, o client.Outcome, stdout io.Writer) error {
 	return nil
 }
 
-// runSubmit dispatches submit friction, submit review and submit <kind>.
 func runSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	pos := args
 	terminated := false
@@ -427,7 +392,6 @@ func runSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	prefix := len(args) - len(pos)
 	fromStdin := !terminated && hasBoolFlag(rest, "stdin")
 	if prefix != 0 {
-		// Reparse original tokens in order so later assignments still win.
 		rest = make([]string, 0, len(args)-1)
 		rest = append(rest, args[:prefix]...)
 		rest = append(rest, pos[1:]...)
@@ -439,8 +403,6 @@ func runSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	return runEnvelope(kind, rest, stdin, stdout, stderr)
 }
 
-// runEnvelope is submit friction and submit <kind>: flags over stdin over
-// the environment and the config file over collected context.
 func runEnvelope(kind string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	friction := schema.Token(kind) == "friction"
 	fs := newFlagSet("submit " + kind)
@@ -478,10 +440,7 @@ func runEnvelope(kind string, args []string, stdin io.Reader, stdout, stderr io.
 	} else if given["ordinal"] || given["allow-unknown-project"] {
 		return usageErr("--ordinal and --allow-unknown-project apply only with --context-from", "add --context-from <harness>:<session id>#<span>, or drop them")
 	}
-	// The narrowing gate comes before anything reads or checks the input: a
-	// switched-off directory is disabled whatever stdin holds. With
-	// --context-from the gate is the session's working directory, not this
-	// process's.
+	// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 	var s *submitter
 	if from == nil {
 		s, err = newSubmitter("submit", *dryRun, *mf, stdout, stderr)
@@ -555,9 +514,6 @@ func runEnvelope(kind string, args []string, stdin io.Reader, stdout, stderr io.
 	return finish("submit", o, stdout)
 }
 
-// envelopeInput is what submit <kind> builds a body from: the kind, the
-// flags given (str and given), the --context pairs, the schema version, the
-// object read from stdin, whether to scrub, and --context-from's session.
 type envelopeInput struct {
 	kind     string
 	str      map[string]*string
@@ -569,15 +525,11 @@ type envelopeInput struct {
 	from     *sessionContext
 }
 
-// buildEnvelope builds the body: flags over stdin over the environment and
-// the config file over collected context, --context-from's members over
-// them, and scrubbing when asked, forced by --context-from or by a
-// session-scan origin. It returns the scrub warnings, already printed.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning, error) {
 	kind, str, given, ctxFlags, version, obj, from := in.kind, in.str, in.given, in.ctxFlags, in.version, in.obj, in.from
 	friction := schema.Token(kind) == "friction"
 	var err error
-	// Payload flags go into payload and drop a flat top-level spelling.
 	var payloadSet []rawMember
 	if friction {
 		for _, p := range frictionPayload {
@@ -657,7 +609,6 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 	if !obj.has("occurred_at") {
 		obj = obj.setString("occurred_at", nowFunc().UTC().Format(occurredLayout))
 	}
-	// Collected context goes under stdin's: stdin keys win.
 	if raw, ok := obj.get("context"); ok {
 		if isObject(raw) {
 			if stdinCtx, err := parseObject(raw); err == nil {
@@ -672,7 +623,6 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 	} else if len(collected.Context) > 0 {
 		obj = obj.set("context", stringMap(collected.Context).encode())
 	}
-	// --context-from's keys go over both.
 	if from != nil {
 		var ctx rawObject
 		if raw, ok := obj.get("context"); ok {
@@ -688,7 +638,6 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 		}
 		obj = obj.set("context", ctx.encode())
 	}
-	// --context goes over all of them.
 	if len(ctxFlags) > 0 {
 		var ctx rawObject
 		if raw, ok := obj.get("context"); ok {
@@ -704,8 +653,6 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 		}
 		obj = obj.set("context", ctx.encode())
 	}
-	// A body with no payload and nothing for the server to move into one
-	// gets an empty payload rather than a payload_inferred warning.
 	members := envelope.Members()
 	if !obj.has("payload") && !slices.ContainsFunc(obj, func(m rawMember) bool { return !slices.Contains(members, m.name) }) {
 		obj = obj.set("payload", json.RawMessage("{}"))
@@ -722,12 +669,10 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 	return obj, warnings, nil
 }
 
-// contextFlags are the --context key=value pairs in the order given.
 type contextFlags [][2]string
 
 func (c *contextFlags) String() string { return "" }
 
-// Set takes one key=value; the key must not be empty.
 func (c *contextFlags) Set(v string) error {
 	k, val, ok := strings.Cut(v, "=")
 	if !ok || strings.TrimSpace(k) == "" {
@@ -738,8 +683,6 @@ func (c *contextFlags) Set(v string) error {
 	return nil
 }
 
-// originSessionScan reports whether the body's context.origin is
-// session-scan, which turns scrubbing on without --scrub.
 func originSessionScan(obj rawObject) bool {
 	raw, ok := obj.get("context")
 	if !ok || !isObject(raw) {
@@ -761,9 +704,6 @@ func originSessionScan(obj rawObject) bool {
 	return strings.EqualFold(strings.TrimSpace(origin), "session-scan")
 }
 
-// scrubBody replaces known secret formats in the string values of every
-// member, duplicates and context included, in place, and returns one
-// warning per member it changed. Member names are never changed.
 func scrubBody(obj rawObject) (rawObject, []client.Warning) {
 	var warnings []client.Warning
 	out := make(rawObject, len(obj))
@@ -783,7 +723,6 @@ func scrubBody(obj rawObject) (rawObject, []client.Warning) {
 	return out, warnings
 }
 
-// scrubMessage is the warning message for c.
 func scrubMessage(c scrub.Counts) string {
 	noun := "values"
 	if c.Total() == 1 {
@@ -793,24 +732,19 @@ func scrubMessage(c scrub.Counts) string {
 	return fmt.Sprintf("redacted %d %s matching known secret formats: %s", c.Total(), noun, c)
 }
 
-// flushReport is the one line flush prints.
 type flushReport struct {
-	Flushed    int `json:"flushed"`
-	Duplicates int `json:"duplicates"`
-	Pending    int `json:"pending"`
-	Rejected   int `json:"rejected"`
-	Mismatched int `json:"mismatched"`
-	Expired    int `json:"expired"`
-	Deferred   int `json:"deferred"`
-	// OtherDestination counts the entries bound to another destination
-	// than this invocation's (a server, or the local database), left in
-	// place and named on stderr.
+	Flushed          int    `json:"flushed"`
+	Duplicates       int    `json:"duplicates"`
+	Pending          int    `json:"pending"`
+	Rejected         int    `json:"rejected"`
+	Mismatched       int    `json:"mismatched"`
+	Expired          int    `json:"expired"`
+	Deferred         int    `json:"deferred"`
 	OtherDestination int    `json:"other_destination"`
 	Stopped          string `json:"stopped,omitempty"`
 }
 
-// runFlush sends the spool's due entries once and prints the counts. The
-// flush is the start-up pass, so it skips the one every other command runs.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func runFlush(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	skipStartupPass = true
 	fs := newFlagSet("flush")
@@ -838,7 +772,6 @@ func runFlush(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	if empty, err := flushNothingLocal(*mf); err != nil {
 		return err
 	} else if empty {
-		// Nothing is due: no reason to create the local database.
 		return writeJSON(stdout, flushReport{})
 	}
 	c, err := s.client()
@@ -859,12 +792,7 @@ func runFlush(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	})
 }
 
-// flushNothingLocal reports whether this flush is in local mode with an
-// empty spool and no inbox file, in which case opening (and on a fresh
-// machine creating) the local database would be a side effect of a no-op.
-// Any entry, due or not, bound here or elsewhere, is reported by the flush
-// itself. In local mode a flush also ingests the inbox, silently, as the
-// start-up pass does.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func flushNothingLocal(mf modeFlags) (bool, error) {
 	local, err := localMode(mf)
 	if err != nil || !local {
@@ -878,41 +806,27 @@ func flushNothingLocal(mf modeFlags) (bool, error) {
 	return !client.HasEntries(data) && !inboxHasCandidates(data), nil
 }
 
-// localMode reports whether mf and the configuration select local mode.
 func localMode(mf modeFlags) (bool, error) {
 	m, err := resolveMode(mf, os.Getenv)
 
 	return m.Mode == modeLocal, err
 }
 
-// The flush --hook deadlines, both from the start of the command and under
-// the 5 s the harness allows the hook: the send stops at flushHookSend, and
-// the hook waits until flushHookDeadline for the flush to finish its
-// bookkeeping (attempts, backoff, releasing the claim) before it logs that
-// the flush ran past its deadline and returns. Variables so tests can
-// shorten them.
+// docs/operate.md#wire-the-harnesses
 var (
 	flushHookSend     = 3500 * time.Millisecond
 	flushHookDeadline = 4500 * time.Millisecond
 )
 
-// flushHookHasDue is client.HasDue; a variable so tests can slow it down.
 var flushHookHasDue = client.HasDue
 
-// flushHookFlush is the hook's Flush; a variable so tests can stretch the
-// bookkeeping a flush does after its send is cancelled.
 var flushHookFlush = func(ctx context.Context, c *client.Client) client.FlushReport { return c.Flush(ctx) }
 
-// runFlushHook is flush as a harness hook: nothing on stdout or stderr,
-// never a failing exit. An empty spool returns before the config is read;
-// any failure, the deadline included, is one error line in the client log.
 func runFlushHook(mf modeFlags) {
 	start := time.Now()
 	boundedHook(start.Add(flushHookSend), start.Add(flushHookDeadline), "flush --hook", mf)
 }
 
-// boundedHook cancels sending at sendDeadline and waits until deadline for
-// bookkeeping; a failure is one client-log error line starting with label.
 func boundedHook(sendDeadline, deadline time.Time, label string, mf modeFlags) {
 	ctx, cancel := context.WithDeadline(context.Background(), sendDeadline)
 	defer cancel()
@@ -941,13 +855,7 @@ func boundedHook(sendDeadline, deadline time.Time, label string, mf modeFlags) {
 	}
 }
 
-// flushHookBody is the work boundedHook bounds; it returns the failure to
-// log, or nil. A spool with nothing due returns before the config is read;
-// data is the data directory the spool lives in. It never ingests the
-// inbox. In local mode it does nothing: it opens no database, so it can
-// neither race the command's exit nor wait out a busy database past the
-// harness's budget, and the next local-mode command delivers the spool and
-// the inbox.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func flushHookBody(ctx context.Context, data string, mf modeFlags) error {
 	if !flushHookHasDue(data, nowFunc()) {
 		return nil

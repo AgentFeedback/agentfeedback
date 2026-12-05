@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// hasMember reports whether v holds an object member named name at any depth.
 func hasMember(v any, name string) bool {
 	switch x := v.(type) {
 	case map[string]any:
@@ -47,7 +46,6 @@ func TestWarnings_OnlyOnTheCreateResponse(t *testing.T) {
 		t.Errorf("Location = %q", loc)
 	}
 
-	// The replay returns the warnings again, beside the same submission.
 	r2 := e.do(t, http.MethodPost, "/api/v1/submissions", body, true)
 	if r2.status != http.StatusOK || r2.header.Get("Location") != "/api/v1/submissions/"+id {
 		t.Fatalf("replay = %d Location %q", r2.status, r2.header.Get("Location"))

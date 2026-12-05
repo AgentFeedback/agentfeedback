@@ -14,16 +14,11 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// coverageFile is coverage.toml: one entry per OpenAPI operation, and the
-// [local] commands that have none.
 type coverageFile struct {
 	Operations map[string]*opCoverage `toml:"operations"`
 	Local      map[string]*localEntry `toml:"local"`
 }
 
-// opCoverage is one operation: the command that calls it or the reason none
-// does, the other commands that send through it, and an entry per parameter
-// and body property.
 type opCoverage struct {
 	Command    string                    `toml:"command"`
 	Also       []string                  `toml:"also"`
@@ -32,17 +27,12 @@ type opCoverage struct {
 	Body       map[string]*fieldCoverage `toml:"body"`
 }
 
-// fieldCoverage maps one parameter or body property to a flag, a positional
-// argument, or a reason.
 type fieldCoverage struct {
 	Flag   string `toml:"flag"`
 	Arg    string `toml:"arg"`
 	Reason string `toml:"reason"`
 }
 
-// helpArgs are the arguments between a command and -h that reach the flag
-// set carrying its flags: submit friction has the generic submit flags plus
-// the friction payload flags.
 var helpArgs = map[string][]string{
 	"submit": {"friction"},
 }
@@ -75,9 +65,6 @@ func loadCoverage(t *testing.T) *coverageFile {
 	return &cov
 }
 
-// contractFields is every parameter of every location (path-item parameters
-// included) and every request-body property of every operation, by
-// operationId, plus every problem that keeps an operation from being checked.
 func contractFields(doc *openapi3.T) (map[string]struct{ params, body map[string]bool }, []string) {
 	out := map[string]struct{ params, body map[string]bool }{}
 	where := map[string]string{}
@@ -128,8 +115,6 @@ func contractFields(doc *openapi3.T) (map[string]struct{ params, body map[string
 	return out, probs
 }
 
-// coverageProblems returns every discrepancy between the contract and the
-// coverage file, in both directions, sorted.
 func coverageProblems(doc *openapi3.T, cov *coverageFile) []string {
 	contract, probs := contractFields(doc)
 	add := func(format string, args ...any) { probs = append(probs, fmt.Sprintf(format, args...)) }
@@ -182,7 +167,6 @@ func coverageProblems(doc *openapi3.T, cov *coverageFile) []string {
 	return probs
 }
 
-// isolateCLI keeps run away from the user's config file and environment.
 func isolateCLI(t *testing.T) {
 	t.Helper()
 	isolate(t)
@@ -194,8 +178,6 @@ func isolateCLI(t *testing.T) {
 	}
 }
 
-// cliProblems returns every command, flag or argument of the coverage file
-// the CLI lacks, sorted. It runs each named command with -h.
 func cliProblems(cov *coverageFile) []string {
 	var probs []string
 	add := func(format string, args ...any) { probs = append(probs, fmt.Sprintf(format, args...)) }
@@ -257,15 +239,12 @@ func cliProblems(cov *coverageFile) []string {
 	return probs
 }
 
-// localEntry is one [local] command: every flag and positional argument of
-// a subcommand without an OpenAPI operation.
 type localEntry struct {
 	Command string   `toml:"command"`
 	Flags   []string `toml:"flags"`
 	Args    []string `toml:"args"`
 }
 
-// mcpLocal is the [local] table of internal/mcp/coverage.toml.
 type mcpLocal struct {
 	Local map[string]*struct {
 		Command   string `toml:"command"`
@@ -300,9 +279,6 @@ func loadMCPLocal(t *testing.T) *mcpLocal {
 
 var helpFlagLine = regexp.MustCompile(`(?m)^\s+-([A-Za-z0-9][A-Za-z0-9-]*)(\s|$)`)
 
-// localCLIProblems returns every disagreement between the [local] entries,
-// the CLI and the [local] tools of the MCP coverage file, sorted. It runs
-// each entry's command with -h.
 func localCLIProblems(cov *coverageFile, tools *mcpLocal) []string {
 	var probs []string
 	add := func(format string, args ...any) { probs = append(probs, fmt.Sprintf(format, args...)) }

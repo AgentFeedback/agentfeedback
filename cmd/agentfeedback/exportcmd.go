@@ -14,9 +14,6 @@ import (
 	"strconv"
 )
 
-// runExport streams the export body byte for byte to stdout and checks, as
-// it goes, that the last line is a trailer whose count and sha256 match the
-// record lines.
 func runExport(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("export")
 	mf := addModeFlags(fs)
@@ -62,10 +59,8 @@ func runExport(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return copyExport(stdout, body)
 }
 
-// exportLineMax caps one export line; a var so tests can lower it.
 var exportLineMax = 64 << 20
 
-// copyExport copies an export to w and verifies its trailer.
 func copyExport(w io.Writer, r io.Reader) error {
 	each := func(line []byte) error {
 		_, err := w.Write(line)
@@ -76,17 +71,12 @@ func copyExport(w io.Writer, r io.Reader) error {
 	return walkExport(r, each, nil)
 }
 
-// walkExport reads an export line by line and verifies its trailer: each,
-// when not nil, gets every line as it arrives, and record, when not nil,
-// every record line once the line after it shows it is not the trailer.
-// Lines keep their newline and are only valid during the call. At most one
-// line (capped at exportLineMax) is held beside the one being read. An
-// error of each or record is returned as it is.
+// docs/implementation-rules/cmd-agentfeedback.md#export
 func walkExport(r io.Reader, each, record func(line []byte) error) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	sum := sha256.New()
 	var lines, records int64
-	var pending, line []byte // pending is a record unless it is the last line
+	var pending, line []byte
 	for {
 		var err error
 		line, err = readLine(br, line[:0])
@@ -141,8 +131,7 @@ func walkExport(r io.Reader, each, record func(line []byte) error) error {
 
 var errLineTooLong = errors.New("line too long")
 
-// readLine appends one line, its newline included, to buf; a line longer
-// than exportLineMax is errLineTooLong with nothing more read into buf.
+// docs/implementation-rules/cmd-agentfeedback.md#export
 func readLine(br *bufio.Reader, buf []byte) ([]byte, error) {
 	for {
 		frag, err := br.ReadSlice('\n')

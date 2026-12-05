@@ -14,12 +14,9 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// ErrCaptureChanged means the source no longer matches the selected snapshot.
 var ErrCaptureChanged = errors.New("session changed during capture")
 
-// CaptureCandidate is a complete session revision, independent of digest
-// watermarks. Cwd and Cwds are filesystem paths, not scrubbed transport metadata.
-// Refused candidates carry no transcript metadata.
+// docs/implementation-rules/internal-sessions.md#capture
 type CaptureCandidate struct {
 	Ref, Harness, SessionID, Reader string
 	State, Reason, Cwd, Head        string
@@ -32,7 +29,6 @@ type CaptureCandidate struct {
 	source                          *captureSource
 }
 
-// CaptureMeta describes the complete raw transcript returned by OpenCapture.
 type CaptureMeta struct {
 	Format     string
 	Start, End time.Time
@@ -54,8 +50,6 @@ type captureStamp struct {
 	oc   ocStamp
 }
 
-// ocCapturer is an OpenCode reader: its capture is the virtual log it
-// renders from the database, not the bytes of a file.
 type ocCapturer interface {
 	loadCapture(env Env, c candidate, raw io.Writer) (*transcript, error)
 }
@@ -111,9 +105,7 @@ func captureBase(r reader, c candidate) CaptureCandidate {
 	}
 }
 
-// CaptureCandidates enumerates only supported capture sources when refs is
-// empty. Named unsupported or missing sessions remain explicit outcomes. It
-// never writes sessions_seen or retains raw transcript bytes.
+// docs/implementation-rules/internal-sessions.md#capture
 func CaptureCandidates(ctx context.Context, db *store.DB, env Env, refs []string) ([]CaptureCandidate, error) {
 	out := []CaptureCandidate{}
 	env.ctx = ctx
@@ -196,9 +188,7 @@ func CaptureCandidates(ctx context.Context, db *store.DB, env Env, refs []string
 	return out, ctx.Err()
 }
 
-// captureEvaluate uses the digest's gate and metadata validation, then checks
-// every recorded cwd before exposing any bytes. known paths are rechecked before
-// reopening a previously selected source.
+// docs/implementation-rules/internal-sessions.md#capture
 func captureEvaluate(env Env, r reader, c candidate, known []string) CaptureCandidate {
 	out := captureBase(r, c)
 	refuse := func(state, reason string) CaptureCandidate {
@@ -293,7 +283,7 @@ func (r *captureTee) Context() context.Context {
 
 func (r *captureTee) CaptureOnly() bool { return readerCaptureOnly(r.Reader) }
 
-// captureContextReader checks cancellation even when a parser buffers ahead.
+// docs/implementation-rules/internal-sessions.md#capture
 type captureContextReader struct {
 	io.Reader
 	ctx         context.Context
@@ -317,9 +307,7 @@ func captureRefusal(c CaptureCandidate) error {
 	return &RefusedError{Ref: scrubString(c.Ref), State: c.State, Reason: scrubString(c.Reason)}
 }
 
-// OpenCapture rechecks eligibility and streams the selected complete prefix.
-// Callers must read to EOF and close successfully before sending: both
-// boundaries reject a source changed while the caller consumed its bytes.
+// docs/implementation-rules/internal-sessions.md#capture
 func OpenCapture(ctx context.Context, env Env, c CaptureCandidate) (io.ReadCloser, CaptureMeta, error) {
 	env.ctx = ctx
 	if err := CheckCapture(ctx, env, c); err != nil {
@@ -373,8 +361,7 @@ func OpenCapture(ctx context.Context, env Env, c CaptureCandidate) (io.ReadClose
 	}, c.source.meta, nil
 }
 
-// CheckCapture rechecks the selected source snapshot and every recorded
-// repository's current permission without retaining raw transcript bytes.
+// docs/implementation-rules/internal-sessions.md#capture
 func CheckCapture(ctx context.Context, env Env, c CaptureCandidate) error {
 	if err := ctx.Err(); err != nil {
 		return err

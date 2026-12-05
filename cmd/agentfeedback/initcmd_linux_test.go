@@ -12,9 +12,6 @@ import (
 	"unsafe"
 )
 
-// watchOpens watches every path (a directory with everything below it, or a
-// file) for opens and reads; the returned function reports each path that
-// saw one since.
 func watchOpens(t *testing.T, paths []string) func() []string {
 	t.Helper()
 	fd, err := syscall.InotifyInit1(syscall.IN_NONBLOCK | syscall.IN_CLOEXEC)
@@ -73,16 +70,11 @@ func watchOpens(t *testing.T, paths []string) func() []string {
 			}
 		}
 	}
-	// The walk above opened the directories it watched.
 	read()
 
 	return read
 }
 
-// TestInit_OpensNoSessionOrSecretFile runs init over a home holding session
-// logs and credentials of several harnesses, and a .env in the working
-// directory: none of them, and no directory of the session stores, is
-// opened or read.
 func TestInit_OpensNoSessionOrSecretFile(t *testing.T) {
 	e := newInstallEnv(t)
 	data := os.Getenv("XDG_DATA_HOME")
@@ -113,7 +105,6 @@ func TestInit_OpensNoSessionOrSecretFile(t *testing.T) {
 	for _, s := range secrets {
 		putFile(t, s, "token = \"throwaway\"\n", 0o600)
 	}
-	// The harnesses above count as detected by their directories.
 	e.detectHarnesses(t, ".config/opencode")
 	seen := watchOpens(t, append(watched, secrets...))
 
@@ -125,7 +116,6 @@ func TestInit_OpensNoSessionOrSecretFile(t *testing.T) {
 	if s := seen(); len(s) > 0 {
 		t.Fatalf("init opened or read %q", s)
 	}
-	// The watch itself sees a read.
 	if _, err := os.ReadFile(secrets[0]); err != nil {
 		t.Fatal(err)
 	}

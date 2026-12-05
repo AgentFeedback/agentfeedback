@@ -33,14 +33,8 @@ const (
 	sessionsSkillsSynopsis     = "sessions skills [--project PATH]... [--global] [--json]"
 )
 
-// sessionsSubcommands are the subcommands of sessions, in help order.
 var sessionsSubcommands = []string{"list", "digest", "transcript", "mark", "status", "push", "skills"}
 
-// sessionsEnvFrom is the internal/sessions environment: the home directory,
-// the harnesses' store directories (each an absolute environment variable,
-// else its default under the home directory; Claude Code's as install
-// resolves it), $OPENCODE_DB as set, the harnesses' skill directories as
-// install resolves them and the config file's [collect] table.
 func sessionsEnvFrom(getenv func(string) string, file fileConfig) (sessions.Env, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -50,8 +44,6 @@ func sessionsEnvFrom(getenv func(string) string, file fileConfig) (sessions.Env,
 	return sessionsEnvOf(getenv, home, file), nil
 }
 
-// sessionsEnvOf resolves the sessions environment for home; a relative
-// directory variable is ignored.
 func sessionsEnvOf(getenv func(string) string, home string, file fileConfig) sessions.Env {
 	dir := func(name string, fallback ...string) string {
 		if d := getenv(name); d != "" && filepath.IsAbs(d) {
@@ -102,7 +94,6 @@ func sessionsEnvOf(getenv func(string) string, home string, file fileConfig) ses
 	}
 }
 
-// sessionsEnv loads the config file and builds the sessions environment.
 func sessionsEnv(getenv func(string) string) (sessions.Env, error) {
 	path, err := configPath(getenv)
 	if err != nil {
@@ -116,8 +107,7 @@ func sessionsEnv(getenv func(string) string) (sessions.Env, error) {
 	return sessionsEnvFrom(getenv, file)
 }
 
-// openSessionsDB opens the data-directory database, whatever the mode:
-// session state is local and never sent to a server. No start-up pass runs.
+// docs/implementation-rules/cmd-agentfeedback.md#sessions-commands
 func openSessionsDB(ctx context.Context, getenv func(string) string, stderr io.Writer) (*store.DB, error) {
 	if localTarget == nil {
 		path, err := localDBPath(getenv)
@@ -134,8 +124,6 @@ func openSessionsDB(ctx context.Context, getenv func(string) string, stderr io.W
 	return localTarget.DB(), nil
 }
 
-// sessionsService answers the sessions commands and the stdio session tools
-// over one database and environment.
 type sessionsService struct {
 	db  *store.DB
 	env sessions.Env
@@ -154,7 +142,6 @@ func newSessionsService(ctx context.Context, getenv func(string) string, stderr 
 	return &sessionsService{db: db, env: env}, nil
 }
 
-// sinceTime parses a --since value: RFC 3339 or relative.
 func sinceTime(v string) (time.Time, error) {
 	if v == "" {
 		return time.Time{}, nil
@@ -167,7 +154,6 @@ func sinceTime(v string) (time.Time, error) {
 	return time.Parse(time.RFC3339Nano, s)
 }
 
-// knownHarness refuses a harness without a session reader.
 func knownHarness(h string) error {
 	h = harness.CanonicalName(h)
 	if h == "" {
@@ -201,9 +187,6 @@ func checkOutcome(o string) error {
 	return fmt.Errorf("outcome %q: want filed, nothing or skipped", o)
 }
 
-// The mcp.Sessions methods: argument errors come back as validation
-// problems, anything else as an internal error.
-
 func (s *sessionsService) List(ctx context.Context, a mcp.SessionsListArgs) ([]byte, error) {
 	if err := knownHarness(a.Harness); err != nil {
 		return nil, mcp.InvalidArgument("harness", err.Error())
@@ -212,8 +195,7 @@ func (s *sessionsService) List(ctx context.Context, a mcp.SessionsListArgs) ([]b
 	if err != nil {
 		return nil, mcp.InvalidArgument("since", err.Error())
 	}
-	// The server's working directory is not the caller's: a relative path
-	// would name another project.
+	// docs/implementation-rules/cmd-agentfeedback.md#sessions-commands
 	for _, p := range a.Projects {
 		if !filepath.IsAbs(p) {
 			return nil, mcp.InvalidArgument("projects", fmt.Sprintf("project %q is not an absolute path", p))
@@ -245,8 +227,6 @@ func (s *sessionsService) Digest(ctx context.Context, a mcp.SessionsDigestArgs) 
 	return json.Marshal(out)
 }
 
-// Transcript answers sessions_transcript: refs only, read-only, so the
-// database is not opened.
 func (s *sessionsService) Transcript(ctx context.Context, a mcp.SessionsTranscriptArgs) ([]byte, error) {
 	if err := checkRefs(a.Refs); err != nil {
 		return nil, mcp.InvalidArgument("refs", err.Error())
@@ -259,7 +239,6 @@ func (s *sessionsService) Transcript(ctx context.Context, a mcp.SessionsTranscri
 	return json.Marshal(out)
 }
 
-// markResult is what sessions mark prints with --json and the tool answers.
 type markResult struct {
 	Marked  []string `json:"marked"`
 	Outcome string   `json:"outcome"`
@@ -291,7 +270,6 @@ func (s *sessionsService) Mark(ctx context.Context, a mcp.SessionsMarkArgs) ([]b
 	return json.Marshal(markResult{Marked: a.Refs, Outcome: a.Outcome, UIDs: uids})
 }
 
-// runSessions dispatches the sessions subcommands.
 func runSessions(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return errArgs("sessions", sessionsSynopsis)
@@ -374,8 +352,7 @@ func runSessionsList(args []string, stdout, stderr io.Writer) error {
 		pushed, err = capture.PushedRevisions(context.Background(), svc.db, policy)
 	}
 	if err != nil {
-		// Local discovery does not depend on a usable upload destination.
-		// Keep the optional column empty, but never hide its lookup failure.
+		// docs/implementation-rules/cmd-agentfeedback.md#sessions-commands
 		fmt.Fprintln(stderr, "agentfeedback: pushed revisions unavailable; run agentfeedback doctor")
 	}
 	if *asJSON {
@@ -409,8 +386,6 @@ func runSessionsList(args []string, stdout, stderr io.Writer) error {
 	return tw.Flush()
 }
 
-// absPaths makes each --project value absolute against the working
-// directory.
 func absPaths(paths []string) ([]string, error) {
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {
@@ -474,9 +449,6 @@ func runSessionsSkills(args []string, stdout, stderr io.Writer) error {
 	return tw.Flush()
 }
 
-// storeNotes names on stderr a store that is not fully readable, and one
-// that is absent only when its harness was asked for by name: most
-// machines run few of the harnesses with a reader.
 func storeNotes(stores []sessions.Store, named bool, stderr io.Writer) {
 	for _, st := range stores {
 		if st.State != sessions.StorePresent && (named || st.State != sessions.StateAbsent) {
@@ -560,7 +532,6 @@ func runSessionsDigest(args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintf(stderr, "agentfeedback sessions digest: %s: %s: %s\n", e.Ref, e.State, e.Message)
 		}
 	}
-	// Refs were named and none could be digested: that is a failure.
 	if len(out.Sessions) == 0 && len(out.Errors) > 0 {
 		return exitStatus(1)
 	}
@@ -568,8 +539,6 @@ func runSessionsDigest(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// printDigest is the human form of a digest: the notice first, then each
-// session's events.
 func printDigest(w io.Writer, out sessions.DigestOutput) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n(detector version %s)\n", out.Notice, out.DetectorVersion)
@@ -627,9 +596,7 @@ func printDigest(w io.Writer, out sessions.DigestOutput) error {
 	return err
 }
 
-// runSessionsTranscript prints the transcripts of the named sessions. It
-// reads the session logs and the config file only: no database is opened,
-// so no watermark or state changes.
+// docs/sessions.md#commands
 func runSessionsTranscript(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("sessions transcript")
 	allowUnknown := fs.Bool("allow-unknown-project", false, "also show sessions that record no working directory")
@@ -669,7 +636,6 @@ func runSessionsTranscript(args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintf(stderr, "agentfeedback sessions transcript: %s: %s: %s\n", e.Ref, e.State, e.Message)
 		}
 	}
-	// Refs were named and none could be shown: that is a failure.
 	if len(out.Sessions) == 0 && len(out.Errors) > 0 {
 		return exitStatus(1)
 	}
@@ -677,8 +643,6 @@ func runSessionsTranscript(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// printTranscript is the human form of transcripts: the notice first, then
-// each session's header, rules and entries.
 func printTranscript(w io.Writer, out sessions.TranscriptOutput) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n", out.Notice)
@@ -908,7 +872,6 @@ func runSessionsStatus(args []string, stdout, stderr io.Writer) error {
 	return errors.Join(err, policyErr)
 }
 
-// errSessions words a failure of internal/sessions.
 func errSessions(err error) error {
 	var ue *userError
 	if errors.As(err, &ue) {

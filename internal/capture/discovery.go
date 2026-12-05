@@ -19,8 +19,7 @@ import (
 )
 
 func discover(ctx context.Context, c *client.Client, p Policy, clock func() time.Time) (Policy, error) {
-	// Authenticate the policy request first. Public discovery lacking a route
-	// must never hide a key that cannot read the policy (401/403).
+	// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 	resp, err := c.Do(ctx, http.MethodGet, policyPath, nil, nil)
 	if err != nil {
 		return classifyFailure(p, err, "policy", clock())
@@ -88,8 +87,7 @@ func classifyFailure(p Policy, err error, operation string, receivedAt time.Time
 		case http.StatusTooManyRequests:
 			p.State, p.RetryAt = Suspended, retryTime(apiErr.RetryAfter, receivedAt)
 		default:
-			// Do not echo the response body, Location, request id or error
-			// message: servers and proxies can include credentials there.
+			// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 			return p, fmt.Errorf("sessions: %s request failed (HTTP %d)", operation, apiErr.Status)
 		}
 
@@ -118,9 +116,7 @@ func jsonContentType(value string) bool {
 		(strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json")))
 }
 
-// decodeObject rejects non-objects, trailing values and duplicate member names.
-// Decoder errors are deliberately not surfaced: JSON syntax errors may quote
-// bytes from an untrusted response that contain credentials.
+// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 func decodeObject(raw []byte) (map[string]json.RawMessage, error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	token, err := d.Token()
@@ -219,7 +215,8 @@ func decodePolicy(raw []byte, p Policy) (Policy, error) {
 
 		return p, errors.New("sessions: policy identity, notice version or upload bounds are invalid or unsupported")
 	}
-	id, _ := uuid.Parse(p.OrgID) // validPolicy checked the canonical UUID form.
+	// docs/implementation-rules/internal-capture.md#discovery-and-error-text
+	id, _ := uuid.Parse(p.OrgID)
 	p.OrgID = id.String()
 	p.State = Disabled
 	if p.Enabled {

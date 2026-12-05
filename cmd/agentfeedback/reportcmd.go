@@ -23,11 +23,8 @@ const (
 	reportRenderSynopsis = "report render <report.json>|- [--out FILE] [--open]"
 )
 
-// reportSubcommands are the subcommands of report, in help order.
 var reportSubcommands = []string{"check", "render"}
 
-// openFile shows a written page in the default browser; tests replace it so
-// no browser starts.
 var openFile = startOpener
 
 func runReport(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -48,8 +45,6 @@ func runReport(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	return usageErr(fmt.Sprintf("unknown report subcommand %q", args[0]), "use agentfeedback "+reportSynopsis)
 }
 
-// checkOutput is report check --json: scores is null when the report is
-// invalid, problems empty when it is valid.
 type checkOutput struct {
 	Valid    bool              `json:"valid"`
 	Problems []checkup.Problem `json:"problems"`
@@ -153,8 +148,7 @@ func runReportRender(args []string, stdin io.Reader, stdout, stderr io.Writer) e
 		return err
 	}
 	if *open {
-		// An absolute path never starts with - and never reads as a URI
-		// scheme to the opener.
+		// docs/implementation-rules/cmd-agentfeedback.md#report
 		abs, err := filepath.Abs(path)
 		if err == nil {
 			err = openFile(abs)
@@ -167,9 +161,6 @@ func runReportRender(args []string, stdin io.Reader, stdout, stderr io.Writer) e
 	return nil
 }
 
-// readReport reads the report at name, or stdin for -, and checks it. A file
-// that cannot be read is an error; a report that is not valid comes back as
-// its problems.
 func readReport(name string, stdin io.Reader) (checkup.Report, []checkup.Problem, error) {
 	var raw []byte
 	var err error
@@ -228,7 +219,6 @@ func printScores(w io.Writer, s checkup.Scores) error {
 	return nil
 }
 
-// sameFile reports whether a and b name one existing file.
 func sameFile(a, b string) bool {
 	sa, err := os.Stat(a)
 	if err != nil {
@@ -239,20 +229,12 @@ func sameFile(a, b string) bool {
 	return err == nil && os.SameFile(sa, sb)
 }
 
-// writePrivateFile writes data, 0600, through a synced temporary file in the
-// same directory, so a reader never sees half a page, and returns the path
-// written. With replace the file is renamed over path. Without it an
-// existing file is never touched: the file is linked into place, which fails
-// on an existing name, and the next free name path-2, path-3, ... (before
-// the extension) is tried.
 func writePrivateFile(path string, data []byte, replace bool) (string, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return path, err
 	}
 	tmpName := tmp.Name()
-	// After a link the temporary name is a second name for the file, after a
-	// rename it no longer exists: either way it goes.
 	defer func() { _ = os.Remove(tmpName) }()
 	_, werr := tmp.Write(data)
 	if err := errors.Join(werr, tmp.Chmod(0o600), tmp.Sync()); err != nil {
@@ -280,7 +262,6 @@ func writePrivateFile(path string, data []byte, replace bool) (string, error) {
 	}
 }
 
-// startOpener starts the platform's opener on path and does not wait for it.
 func startOpener(path string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {

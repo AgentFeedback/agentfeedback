@@ -17,20 +17,14 @@ var (
 	errTranscriptUTF8  = errors.New("transcript is not UTF-8")
 )
 
-// These boundaries mirror scrub.String's only cross-line rules. Private-key
-// bodies are discarded incrementally; incomplete bearer/assignment prefixes
-// stay on their original line until their value arrives.
+// docs/implementation-rules/internal-capture.md#envelope-and-parts
 var (
 	privateBegin      = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
 	privateEnd        = regexp.MustCompile(`-----END [A-Z0-9 ]*PRIVATE KEY-----`)
 	scrubContinuation = regexp.MustCompile(`(?i)(?:\bbearer\s+|["']?[A-Za-z0-9_.-]*(?:password|passwd|client_secret|secret|auth_token|token|api[_-]?key|access_key|private_key)["']?\s*(?:[:=]\s*)?)$`)
 )
 
-// scrubTranscript retains at most the scrubbed envelope plus the current
-// record and unfinished cross-line prefix. Source records use the same
-// record-sized buffering as session parsing; total raw source size is uncapped.
-// JSON strings are decoded before text rules, so escaped credentials cannot
-// bypass scrubbing. Nothing is written to disk.
+// docs/sessions.md#push
 func scrubTranscript(r io.Reader, limit int) (string, scrub.Counts, error) {
 	counts := scrub.Counts{}
 	var output strings.Builder

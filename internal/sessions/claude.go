@@ -12,10 +12,8 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// HarnessClaudeCode is the registry name of Claude Code.
 const HarnessClaudeCode = "claude-code"
 
-// claudeReader reads Claude Code's JSONL session logs.
 type claudeReader struct{}
 
 func init() { register(claudeReader{}) }
@@ -27,10 +25,6 @@ func (claudeReader) location(env Env) string {
 	return filepath.Join(env.ClaudeConfigDir, "projects")
 }
 
-// candidates lists <projects>/<dir>/<id>.jsonl from directory entries alone;
-// no session file is opened. A project directory that cannot be listed, or
-// a session file whose entry cannot be read, is reported in problems and
-// its sessions are not listed.
 func (r claudeReader) candidates(env Env) ([]candidate, []problem, error) {
 	if err := env.context().Err(); err != nil {
 		return nil, nil, err
@@ -82,8 +76,6 @@ func (r claudeReader) candidates(env Env) ([]candidate, []problem, error) {
 	return out, problems, nil
 }
 
-// encodeProject is Claude Code's project directory name for a path: every
-// byte outside [A-Za-z0-9] becomes '-'.
 func encodeProject(p string) string {
 	b := []byte(p)
 	for i, c := range b {
@@ -95,9 +87,6 @@ func encodeProject(p string) string {
 	return string(b)
 }
 
-// encodedWithin reports whether the encoded directory name dir is the
-// encoded form of base or lies beneath it; fold compares without case. A
-// filesystem root contains every directory.
 func encodedWithin(dir, base string, fold bool) bool {
 	c := filepath.Clean(base)
 	if filepath.Dir(c) == c {
@@ -111,10 +100,6 @@ func encodedWithin(dir, base string, fold bool) bool {
 	return dir == e || strings.HasPrefix(dir, e+"-")
 }
 
-// withinAny reports whether the encoded directory name dir lies within one
-// of paths, each taken as written and, when it differs, with its symbolic
-// links resolved: Claude Code records the cwd as its process saw it. fold
-// compares without case.
 func withinAny(dir string, paths []string, fold bool) bool {
 	for _, p := range paths {
 		if encodedWithin(dir, p, fold) {
@@ -128,7 +113,6 @@ func withinAny(dir string, paths []string, fold bool) bool {
 	return false
 }
 
-// gate applies the user policy to the project directory name.
 func (claudeReader) gate(env Env, c candidate) (state, reason string) {
 	if env.Policy.Disabled {
 		return StateDisabled, collect.ReasonDisabled
@@ -157,9 +141,6 @@ type ccLine struct {
 	Attachment    json.RawMessage `json:"attachment"`
 }
 
-// ccAttachment is an attachment line's payload: the instruction files
-// Claude Code loaded (type instructions) and the skills it listed to the
-// model (type skill_listing).
 type ccAttachment struct {
 	Type  string `json:"type"`
 	Files []struct {
@@ -186,20 +167,11 @@ type ccItem struct {
 	IsError   bool            `json:"is_error"`
 }
 
-// ccSkillTool is the tool Claude Code runs a skill with, input
-// {"skill": "<name>"}.
 const ccSkillTool = "Skill"
 
-// ccCommandName is the marker of a slash command the user typed; a user who
-// invokes a skill as /<name> leaves only the command tags. Claude Code
-// writes <command-message> before or after <command-name> depending on the
-// release, so a text counts when it starts with a command tag of either
-// kind, and a command named mid-sentence does not.
+// docs/implementation-rules/internal-sessions.md#claude-code-slash-commands
 var ccCommandName = regexp.MustCompile(`<command-name>/([^<\s]+)</command-name>`)
 
-// addCommandSkill records the slash command of a user text made of command
-// tags as a skill use; matching against the skill inventory drops commands
-// that are not skills.
 func (t *transcript) addCommandSkill(text, span string, offset int64) {
 	if !strings.HasPrefix(strings.TrimSpace(text), "<command-") {
 		return
@@ -219,7 +191,6 @@ func (r claudeReader) load(env Env, c candidate) (*transcript, error) {
 	return loadFile(env, c, r.parse)
 }
 
-// parse reads the complete lines of r into a transcript.
 func (claudeReader) parse(r io.Reader) (*transcript, error) {
 	t := &transcript{captureOnly: readerCaptureOnly(r)}
 	calls := map[string]*call{}
@@ -231,12 +202,9 @@ func (claudeReader) parse(r io.Reader) (*transcript, error) {
 	return t, nil
 }
 
-// addLine adds the entry of one line and reports whether it parsed.
 func (t *transcript) addLine(offset int64, body []byte, calls map[string]*call) bool {
 	var l ccLine
 	if err := json.Unmarshal(body, &l); err != nil {
-		// A member of an unexpected type: keep the line if its type is
-		// still a string.
 		var minimal struct {
 			Type json.RawMessage `json:"type"`
 		}
@@ -381,8 +349,6 @@ func userTextKind(s string) string {
 	return kindPrompt
 }
 
-// toolInterrupted reads toolUseResult.interrupted; the member may also be a
-// string or null.
 func toolInterrupted(raw json.RawMessage) bool {
 	var r struct {
 		Interrupted bool `json:"interrupted"`
@@ -391,8 +357,6 @@ func toolInterrupted(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &r) == nil && r.Interrupted
 }
 
-// resultText is a tool_result's content: a string, or the text items of an
-// array joined by newlines.
 func resultText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {

@@ -150,7 +150,6 @@ func TestStream_NoOverallTimeout(t *testing.T) {
 		t.Fatalf("stream %q %q %v", data, rid, err)
 	}
 
-	// The caller's client keeps its timeout.
 	if _, err := e.c.Do(context.Background(), http.MethodGet, "/x", nil, nil); err == nil {
 		t.Fatal("Do ignored the overall timeout")
 	}

@@ -13,7 +13,6 @@ import (
 	"testing"
 )
 
-// failingServer answers every request with 500 and counts them.
 func failingServer(t *testing.T) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var n atomic.Int64
@@ -125,9 +124,6 @@ func TestMode_ConfiguredURLIsUsed(t *testing.T) {
 	}
 }
 
-// TestMode_FlushLocal: flush in local mode delivers the entries bound to the
-// local database and leaves one bound to a server in place, named with the
-// command that sends it; the hook does the same silently.
 func TestMode_FlushLocal(t *testing.T) {
 	isolate(t)
 	data := dataRoot(t)
@@ -175,9 +171,7 @@ func TestMode_MigrateLocalSourceDryRun(t *testing.T) {
 	}
 }
 
-// TestMode_InstallRefusesLocalBesideEnvURL: install --server local is refused
-// when AGENT_FEEDBACK_URL names a server, since every command would still
-// resolve that server; install never records a server the commands ignore.
+// docs/implementation-rules/cmd-agentfeedback.md#install
 func TestMode_InstallRefusesLocalBesideEnvURL(t *testing.T) {
 	isolate(t)
 	t.Setenv("HOME", t.TempDir())
@@ -188,12 +182,9 @@ func TestMode_InstallRefusesLocalBesideEnvURL(t *testing.T) {
 	}
 }
 
-// TestMode_SubmitWhenLocalDatabaseCannotOpen: a local database that cannot be
-// opened ends in the error outcome with the body echoed, never a bare error.
 func TestMode_SubmitWhenLocalDatabaseCannotOpen(t *testing.T) {
 	isolate(t)
 	data := os.Getenv("XDG_DATA_HOME")
-	// The data directory's parent is a file, so nothing under it can be created.
 	writeFile(t, filepath.Join(data, "agentfeedback"), "not a directory", 0o600)
 	r := runCLI(t, "", "submit", "friction", "--summary", "lost?")
 	o := outcome(t, r)
@@ -205,8 +196,6 @@ func TestMode_SubmitWhenLocalDatabaseCannotOpen(t *testing.T) {
 	}
 }
 
-// TestMode_DoctorFlagConflicts: --init takes --url only; --url with --local
-// names the right flag.
 func TestMode_DoctorFlagConflicts(t *testing.T) {
 	isolate(t)
 	r := runCLI(t, "k", "doctor", "--init", "--url", "http://a", "--key-from-stdin", "--local")

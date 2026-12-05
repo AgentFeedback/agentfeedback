@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// catalogue lists every user-facing error constructor with sample arguments;
-// a new constructor is added here so its message is checked.
+// docs/implementation-rules/cmd-agentfeedback.md#errors-and-exit-codes
 var catalogue = map[string]error{
 	"errModeBoth":                 errModeBoth(),
 	"errLocalOpen":                errLocalOpen("/tmp/x.db", errors.New("bad")),

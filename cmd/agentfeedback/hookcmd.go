@@ -19,66 +19,43 @@ import (
 
 const hookSynopsis = "hook <harness> <event>"
 
-// hookStdinMax is the most of a hook payload read; the rest is discarded.
 const hookStdinMax = 1 << 20
 
-// The hook's own deadlines, measured from its start: reading stdin, and
-// the detect part (config, prune, the session file). The remote flush at
-// the end of a turn keeps its own, also measured from the start. Variables
-// so tests can shorten them.
 var (
 	hookStdinWait  = time.Second
 	hookDetectWait = 1500 * time.Millisecond
 )
 
-// hookWriteMargin is how much earlier than the detect deadline the session
-// file may last be written, so the detect part never writes it after the
-// hook stopped waiting for it.
+// docs/implementation-rules/cmd-agentfeedback.md#hook
 const hookWriteMargin = 100 * time.Millisecond
 
-// exitStatus is a command's exit status when it printed what it had to and
-// the status is not a failure: run prints nothing for it.
 type exitStatus int
 
 func (e exitStatus) Error() string { return "exit status " + strconv.Itoa(int(e)) }
 func (e exitStatus) Unwrap() error { return errReported }
 
-// lastRun is the file a hook writes on every run, for doctor.
 type lastRun struct {
 	TS          string `json:"ts"`
 	Event       string `json:"event"`
 	SessionsDir string `json:"sessions_dir,omitempty"`
 }
 
-// hookLastRunPath is <cache>/hooks/<harness>.json.
 func hookLastRunPath(cache, name string) string {
-	// Keep the V1 cache readable across the public harness rename.
+	// docs/implementation-rules/cmd-agentfeedback.md#hook
 	if name == "opencode-v1" {
 		name = "opencode"
 	}
 	return filepath.Join(cache, "hooks", name+".json")
 }
 
-// hookSpawnErrorPath is the file an OpenCode, omp or pi plugin writes when
-// it cannot start the hook.
 func hookSpawnErrorPath(cache, name string) string {
-	// Previously installed V1 plugins still write this physical path.
+	// docs/implementation-rules/cmd-agentfeedback.md#hook
 	if name == "opencode-v1" {
 		name = "opencode"
 	}
 	return filepath.Join(cache, "hooks", name+".spawn-error.json")
 }
 
-// runHook is the harness hook: it reads the event's payload from stdin,
-// counts tool failures per session and, when a threshold is crossed and the
-// harness can show it, prints a short note in the harness's output format.
-// At the end of a turn in remote mode it then sends the spool's due
-// entries, as flush --hook does. It never prints to stderr and always exits
-// 0, except for Copilot's note, which exits 2 as Copilot requires; any
-// failure is one error line in the client log. Stdin that does not end
-// within a second counts as no payload, and the detect part that does not
-// finish within 1.5 s of the start gives no note; the end of a turn still
-// flushes.
 func runHook(args []string, stdin io.Reader, stdout, _ io.Writer) error {
 	start := time.Now()
 	skipStartupPass = true
@@ -132,8 +109,7 @@ func runHook(args []string, stdin io.Reader, stdout, _ io.Writer) error {
 		} else if m.Mode == modeRemote {
 			sendWait, flushWait, sweepWait := flushHookSend, flushHookDeadline, flushHookDeadline
 			if name == "cline" {
-				// The plugin's two-second subprocess budget must leave time
-				// for cancelled-send bookkeeping and the capture trigger.
+				// docs/operate.md#wire-the-harnesses
 				sendWait = min(sendWait, time.Second)
 				flushWait = min(flushWait, 1500*time.Millisecond)
 				sweepWait = min(sweepWait, 1800*time.Millisecond)
@@ -147,7 +123,7 @@ func runHook(args []string, stdin io.Reader, stdout, _ io.Writer) error {
 		status int
 	}
 	deadline := start.Add(hookDetectWait)
-	// Once the hook stops waiting, the detect part logs nothing more.
+	// docs/implementation-rules/cmd-agentfeedback.md#hook
 	var abandoned atomic.Bool
 	detectFail := func(err error) {
 		if !abandoned.Load() {
@@ -184,15 +160,10 @@ func runHook(args []string, stdin io.Reader, stdout, _ io.Writer) error {
 	return nil
 }
 
-// drain discards what is left on stdin without waiting for it.
 func drain(stdin io.Reader) {
 	go func() { _, _ = io.Copy(io.Discard, stdin) }()
 }
 
-// hookDetect applies the event to the session's counters and returns the
-// hook's output and exit status. The session file's lock is tried until
-// deadline, which also bounds writing it. A user config that cannot be
-// read gives no note; counting goes on.
 func hookDetect(cache, name, event string, ev detect.Event, deadline time.Time, fail func(error)) ([]byte, int) {
 	now := nowFunc()
 	if err := detect.Prune(cache, now, client.FiledDir(cache)); err != nil {
@@ -223,8 +194,7 @@ func hookDetect(cache, name, event string, ev detect.Event, deadline time.Time, 
 	err := detect.Update(cache, name, ev.SessionID, deadline, func(st *detect.State) {
 		if name == "cursor" {
 			home, _ := os.UserHomeDir()
-			// Every new payload replaces the mapping, including clearing an
-			// old one when transcripts are disabled or the new path is unsafe.
+			// docs/implementation-rules/cmd-agentfeedback.md#hook
 			st.Cursor = hookCursorSession(home, ev.Cursor)
 		}
 		dec = detect.Decide(st, detect.Input{
@@ -246,8 +216,7 @@ func hookDetect(cache, name, event string, ev detect.Event, deadline time.Time, 
 	return detect.Render(name, event, detect.Text(name, ev.SessionID, dec.Facts))
 }
 
-// hookCursorSession validates only path strings; it never stats, opens or
-// resolves the transcript. The reader separately rejects symlinked paths.
+// docs/sessions.md#cursor
 func hookCursorSession(home string, session detect.CursorSession) *detect.CursorSession {
 	if session.ConversationID == "" || strings.ContainsAny(session.ConversationID, `/\#`) ||
 		session.ConversationID == "." || session.ConversationID == ".." || !filepath.IsAbs(home) ||
@@ -278,8 +247,6 @@ func hookCursorSession(home string, session detect.CursorSession) *detect.Cursor
 	return &session
 }
 
-// writeLastRun records the hook's run for doctor: owner-only, written by
-// rename.
 func writeLastRun(cache, name, event string, now time.Time) error {
 	if len(event) > 64 {
 		event = event[:64]
@@ -320,10 +287,7 @@ func writeLastRun(cache, name, event string, now time.Time) error {
 	return nil
 }
 
-// filedInSession reports whether the session filed a friction report: the
-// client leaves a marker when it logs one submitted, found a duplicate,
-// spooled or flushed. The hook checks both the raw id and the id its note
-// shows.
+// docs/implementation-rules/cmd-agentfeedback.md#hook
 func filedInSession(cache, sessionID string) bool {
 	_, err := os.Stat(client.FiledMarkerPath(cache, sessionID))
 

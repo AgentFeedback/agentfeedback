@@ -17,29 +17,21 @@ import (
 const (
 	backoffBase = 30 * time.Second
 	backoffCap  = time.Hour
-	// retryAfterCap bounds a server's Retry-After; only the exponential
-	// part is capped at backoffCap.
+	// docs/implementation-rules/pkg-client.md#retry-table
 	retryAfterCap = 24 * time.Hour
 )
 
-// action is what the retry table says to do with one answer.
 type action int
 
 const (
-	// actAccept: the server stored it (201) or already had it (200).
 	actAccept action = iota
-	// actRetry: keep it in the spool and retry after a backoff.
 	actRetry
-	// actHold: keep it in the spool with no backoff; a setting is wrong
-	// (the key or the URL), so a flush pass stops here.
+	// docs/implementation-rules/pkg-client.md#retry-table
 	actHold
-	// actMismatch: the key already names a different submission (409).
 	actMismatch
-	// actReject: the server refuses it for good (any other 4xx).
 	actReject
 )
 
-// result is one classified send.
 type result struct {
 	action     action
 	reason     string
@@ -53,8 +45,6 @@ type result struct {
 	response   []byte
 }
 
-// createResponse is the 2xx body, kept raw where it is only compared or
-// relayed.
 type createResponse struct {
 	Submission *struct {
 		ID   json.RawMessage `json:"id"`
@@ -64,31 +54,13 @@ type createResponse struct {
 	Warnings []json.RawMessage `json:"warnings"`
 }
 
-// problem is the error body of every 4xx and 5xx.
 type problem struct {
 	Message   string            `json:"message"`
 	RequestID string            `json:"request_id"`
 	Details   []json.RawMessage `json:"details"`
 }
 
-// send POSTs body once and classifies the answer by the retry table:
-//
-//	transport error (dial, reset, timeout)   spool, backoff    network | timeout
-//	408, 429, 500, 502, 503, 504, other 5xx  spool, backoff    server_<code> | rate_limited
-//	401                                      spool, no backoff unauthorized
-//	3xx, 404                                 spool, no backoff wrong_url
-//	409                                      nowhere           mismatch
-//	other 4xx                                rejected/         rejected
-//	200/201 naming the expected kind and key delivered
-//	any other 2xx, an unreadable body, or a
-//	body over 48 MiB                         spool, backoff    malformed_response
-//
-// The expected kind and key are PrepareBody's (schema.Token and
-// schema.Trim), compared exactly. Backoff is 30 s doubled per send, capped
-// at 1 h, or the server's Retry-After when longer, capped at 24 h.
-//
-// The notes for a person (warnings, a refused key, a wrong URL, a refusal)
-// go to stderr here, so Submit and Flush say the same thing.
+// docs/implementation-rules/pkg-client.md#retry-table
 func (c *Client) send(ctx context.Context, body []byte, kind, key string) result {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -154,17 +126,13 @@ func (c *Client) send(ctx context.Context, body []byte, kind, key string) result
 			fmt.Fprintf(c.stderr, "%s\n", d)
 		}
 	default:
-		// 1xx cannot reach here through net/http; anything else unknown is
-		// treated like a malformed answer.
 		res.action, res.reason = actRetry, "malformed_response"
 	}
 
 	return res
 }
 
-// classifyAccepted accepts a 2xx only when it is 200 or 201 and names a
-// positive id, exactly the expected kind and exactly the expected key; then
-// it relays the warnings.
+// docs/implementation-rules/pkg-client.md#retry-table
 func (c *Client) classifyAccepted(res result, raw []byte, kind, key string) result {
 	res.action, res.reason = actRetry, "malformed_response"
 	if res.status != http.StatusOK && res.status != http.StatusCreated {
@@ -193,8 +161,7 @@ func (c *Client) classifyAccepted(res result, raw []byte, kind, key string) resu
 	return res
 }
 
-// backoff is how long to wait after attempts sends: 30 s doubled per send,
-// at most one hour, or Retry-After when longer, at most 24 hours.
+// docs/implementation-rules/pkg-client.md#retry-table
 func backoff(attempts int, retryAfter time.Duration) time.Duration {
 	d := backoffCap
 	if attempts < 1 {
@@ -207,8 +174,7 @@ func backoff(attempts int, retryAfter time.Duration) time.Duration {
 	return max(d, min(retryAfter, retryAfterCap))
 }
 
-// parseRetryAfter reads delta-seconds or an HTTP-date relative to now; a
-// negative or unreadable value is zero, and the result is at most 24 hours.
+// docs/implementation-rules/pkg-client.md#retry-table
 func parseRetryAfter(v string, now time.Time) time.Duration {
 	v = strings.TrimSpace(v)
 	if v == "" {

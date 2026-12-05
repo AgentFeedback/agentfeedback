@@ -17,15 +17,13 @@ import (
 var assets embed.FS
 
 var (
-	pageCSS  = mustAsset("assets/page.css")
+	pageCSS = mustAsset("assets/page.css")
+	// docs/implementation-rules/internal-report.md#share-card-script
 	cardJS   = mustAsset("assets/card.js")
 	pageTmpl = template.Must(template.New("page.html").ParseFS(assets, "assets/page.html"))
 )
 
-// mustAsset reads an asset with its line ends normalised to LF. The page
-// inlines these exact bytes and the CSP hashes them; a browser hashes the
-// element's text after HTML parsing has turned CR LF and CR into LF, so a
-// CR left in by a CRLF checkout would make the hash refuse the asset.
+// docs/implementation-rules/internal-report.md#page-assets-and-the-csp-hash
 func mustAsset(name string) string {
 	b, err := assets.ReadFile(name)
 	if err != nil {
@@ -37,7 +35,6 @@ func mustAsset(name string) string {
 
 func lf(s string) string { return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s) }
 
-// rubricTitles are the rubric names as the page and the card show them.
 var rubricTitles = map[string]string{
 	"efficiency":           "Efficiency",
 	"code_quality":         "Code quality",
@@ -64,7 +61,6 @@ type page struct {
 	Card           card
 }
 
-// pageScope shows counts, harnesses and the window only: no project path.
 type pageScope struct {
 	Projects  int
 	Harnesses []string
@@ -86,7 +82,6 @@ type labelCount struct {
 	Count int
 }
 
-// pageFinding shows how many sessions back a finding, never their refs.
 type pageFinding struct {
 	Text     string
 	Sessions int
@@ -100,7 +95,6 @@ type pageSuggestion struct {
 	Diff     string
 }
 
-// card is the share card's data, embedded as JSON for the page's script.
 type card struct {
 	Grade    string       `json:"grade"`
 	Score    *string      `json:"score"`
@@ -113,16 +107,10 @@ type cardRubric struct {
 	Score *float64 `json:"score"`
 }
 
-// Render writes the page of a valid report: one HTML file with its styles
-// and script inline, the grade computed by Grade, every string from the
-// report scrubbed of known secret formats and escaped by html/template. The
-// page shows no session ref and no project path; a finding's text is shown
-// as written.
 func Render(w io.Writer, r Report) error {
 	s := Grade(r)
 	p := page{
-		// The hashes admit exactly the inline style and script; default-src
-		// 'none' leaves the page no way to load or send anything.
+		// docs/security.md#the-client-on-a-machine
 		CSP: "default-src 'none'; style-src " + hash(pageCSS) + "; script-src " + hash(cardJS) +
 			"; base-uri 'none'; form-action 'none'",
 		CSS:          template.CSS(pageCSS),

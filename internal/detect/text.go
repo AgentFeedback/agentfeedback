@@ -12,7 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/scrub"
 )
 
-// MaxText is the size every note stays under, in bytes.
 const MaxText = 600
 
 const (
@@ -23,9 +22,6 @@ const (
 
 var safeID = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// excerpt is a command fit for the note: known secret formats redacted,
-// control characters dropped, whitespace runs collapsed, at most 80 bytes
-// with an ellipsis when cut.
 func excerpt(command string) string {
 	s, _ := scrub.String(command)
 	s = strings.Map(func(r rune) rune {
@@ -40,8 +36,6 @@ func excerpt(command string) string {
 	return truncate(s, maxExcerpt)
 }
 
-// truncate cuts s to at most n bytes on a rune boundary, ending in an
-// ellipsis when it cut.
 func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -66,7 +60,6 @@ func times(n int) string {
 	return fmt.Sprintf("%d times", n)
 }
 
-// facts words f, with the command excerpt when withCommand.
 func (f Facts) words(withCommand bool) string {
 	span := " in this session"
 	if f.SinceLast {
@@ -101,8 +94,7 @@ func oneLine(s string) string {
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 }
 
-// shellWord is s as one shell word: as is when it holds only
-// [A-Za-z0-9._-], else single-quoted with each ' written as '\”.
+// docs/implementation-rules/internal-detect.md#note-text
 func shellWord(s string) string {
 	if safeID.MatchString(s) {
 		return s
@@ -111,8 +103,7 @@ func shellWord(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// CleanSessionID is a session id as the note shows it: control characters
-// and Unicode format characters (category Cf) dropped.
+// docs/implementation-rules/internal-detect.md#note-text
 func CleanSessionID(id string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
@@ -123,11 +114,7 @@ func CleanSessionID(id string) string {
 	}, id)
 }
 
-// Text is the note for a session of the harness. The session_id context
-// carries every non-empty id of at most 128 bytes, cleaned by
-// CleanSessionID and shell-quoted when needed. When the note would reach
-// MaxText bytes the command excerpt is left out first, then the session_id
-// context.
+// docs/implementation-rules/internal-detect.md#note-text
 func Text(harness, sessionID string, f Facts) string {
 	ctx := " --context origin=hook-nudge"
 	sid := ""
@@ -161,9 +148,6 @@ func Text(harness, sessionID string, f Facts) string {
 	return t
 }
 
-// Render is the hook's output for a note at the harness's event: what goes
-// on stdout and the exit status. An empty text is no note: nothing on
-// stdout and exit 0.
 func Render(harness, event, text string) ([]byte, int) {
 	if text == "" {
 		return nil, 0

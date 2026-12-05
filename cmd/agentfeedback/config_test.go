@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// isolateServerEnv clears every variable loadConfig reads.
 func isolateServerEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{

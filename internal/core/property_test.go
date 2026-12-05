@@ -8,8 +8,7 @@ import (
 	"time"
 )
 
-// TestStatsAgreeWithList seeds a varied dataset and checks, for many random
-// filters, that the stats and the list count the same rows.
+// docs/implementation-rules/internal-core.md#filters
 func TestStatsAgreeWithList(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

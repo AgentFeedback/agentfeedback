@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// Fixtures are built from repeated characters so no real credential, and
-// nothing a secret scanner would take for one, is in the source.
+// docs/implementation-rules/pkg-scrub.md#test-fixtures
 var (
 	fakeJWT    = "eyJhbGciOi." + strings.Repeat("b", 12) + "." + strings.Repeat("c", 12)
 	fakeAWS    = "AKIAIOSFODNN7EXAMPLE"

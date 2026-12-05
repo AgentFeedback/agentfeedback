@@ -13,7 +13,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/skillgen"
 )
 
-// listStatus is one harness as install --list --json reports it.
 func listStatus(t *testing.T, name string) map[string]any {
 	t.Helper()
 	r := runCLI(t, "", "install", "--list", "--json")
@@ -31,8 +30,6 @@ func listStatus(t *testing.T, name string) map[string]any {
 	return nil
 }
 
-// forget removes every record of file from the install manifest, as an
-// install interrupted between writing the file and recording it leaves it.
 func forget(t *testing.T, e installEnv, file string) {
 	t.Helper()
 	mpath := filepath.Join(e.home, ".config", "agentfeedback", "install.json")
@@ -66,9 +63,6 @@ func recordsFile(m harness.Manifest, file string) bool {
 	return false
 }
 
-// A skill a skills CLI installed (SKILL.md and scripts/install.sh, no
-// manifest record) is left byte for byte; init wires the rest and reports
-// the skill external, and uninstall leaves it.
 func TestInit_SkillFromSkillsCLIIsExternal(t *testing.T) {
 	e := newInstallEnv(t)
 	e.detectHarnesses(t, ".claude")
@@ -110,8 +104,6 @@ func TestInit_SkillFromSkillsCLIIsExternal(t *testing.T) {
 	}
 }
 
-// A Claude Code plugin install provides the skill: install writes none,
-// removes the copy an earlier install wrote, and never touches the plugin.
 func TestInstall_ClaudePluginSkill(t *testing.T) {
 	e := newInstallEnv(t)
 	e.seed(t)
@@ -147,8 +139,6 @@ func TestInstall_ClaudePluginSkill(t *testing.T) {
 
 }
 
-// init on a machine whose skill comes from the Claude Code plugin writes
-// none and reports it external; uninstall leaves the plugin.
 func TestInit_ClaudePluginSkill(t *testing.T) {
 	e := newInstallEnv(t)
 	e.detectHarnesses(t, ".claude")
@@ -169,8 +159,6 @@ func TestInit_ClaudePluginSkill(t *testing.T) {
 	sameTree(t, "plugin after uninstall", snapshot(t, plugins), want)
 }
 
-// A Codex plugin enabled in config.toml provides the skill; a disabled one
-// does not.
 func TestInstall_CodexPluginSkill(t *testing.T) {
 	for _, tt := range []struct {
 		name, table, want string
@@ -211,8 +199,6 @@ func TestInstall_CodexPluginSkill(t *testing.T) {
 	}
 }
 
-// A plugin registry that does not parse, or lists no usable entry, lists
-// no plugin: install proceeds and writes the skill.
 func TestInstall_UnreadablePluginRegistry(t *testing.T) {
 	for _, tt := range []struct{ name, claude, codex string }{
 		{"unparsable", `{"plugins": {"agentfeedback@x": [`, "[plugins.\"agentfeedback@x\"\nenabled = \n"},
@@ -238,10 +224,6 @@ func TestInstall_UnreadablePluginRegistry(t *testing.T) {
 	}
 }
 
-// A file install would write, found with exactly its bytes and
-// no manifest record (an install interrupted before its manifest write),
-// is recorded as install's own and removed by uninstall; one with other
-// bytes beneath a recorded skill directory is still refused.
 func TestInstall_AdoptsIdenticalFiles(t *testing.T) {
 	t.Run("unrecorded skill directory", func(t *testing.T) {
 		e := newInstallEnv(t)
@@ -313,12 +295,9 @@ func TestInstall_AdoptsIdenticalFiles(t *testing.T) {
 				t.Fatal("the adopted file changed")
 			}
 
-			// Other bytes, unrecorded, are still refused.
 			forget(t, e, path)
 			putFile(t, path, "edited\n", 0o644)
 			r, out := installRun(t, args...)
-			// The skill directory holds that one file, so with it
-			// unrecorded the directory itself is the one refused.
 			msg := fmt.Sprint(out["message"])
 			if r.code != 1 || !(strings.HasPrefix(msg, path+" already holds") || strings.HasPrefix(msg, filepath.Dir(path)+" already holds")) {
 				t.Fatalf("a different file was not refused: %+v", r)
@@ -340,8 +319,6 @@ func TestInstall_AdoptsIdenticalFiles(t *testing.T) {
 	}
 }
 
-// A Claude Code plugin disabled in settings.json, or installed for a
-// project only, does not provide the skill: install writes it.
 func TestInstall_ClaudePluginNotCounted(t *testing.T) {
 	for _, tt := range []struct{ name, scope, settings string }{
 		{"disabled", "user", `{"enabledPlugins": {"agentfeedback@agentfeedback": false}}`},
@@ -362,7 +339,6 @@ func TestInstall_ClaudePluginNotCounted(t *testing.T) {
 			}
 		})
 	}
-	// Enabled in settings.json, or absent from it, the user-scope plugin counts.
 	e := newInstallEnv(t)
 	e.seed(t)
 	putFile(t, filepath.Join(e.home, ".claude", "plugins", "installed_plugins.json"),
@@ -372,9 +348,6 @@ func TestInstall_ClaudePluginNotCounted(t *testing.T) {
 	}
 }
 
-// A skill directory adopted whole, into which the same run writes files in
-// new subdirectories, leaves no directory behind after uninstall, whatever
-// order its directories were recorded in.
 func TestUninstall_AdoptedDirWithNestedNewDirs(t *testing.T) {
 	e := newInstallEnv(t)
 	e.seed(t)

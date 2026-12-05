@@ -36,8 +36,6 @@ TABLE = """# Repo
 
 
 class Repo:
-    """A fixture repository: files written under a temporary root."""
-
     def __init__(self, files: dict[str, str]):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
@@ -168,6 +166,26 @@ class RouteTableTest(unittest.TestCase):
             'AGENTS.md: route table "Route by task" does not name docs/sub/deep.md',
             'AGENTS.md: route table "Route by task" does not name llms.txt',
         ])
+
+    def test_directory_with_a_readme_is_named_by_it(self):
+        repo = Repo({"docs/README.md": "# Index\n", "docs/rules/README.md": "# Rules\n", "docs/rules/a.md": "# A\n",
+                     "docs/rules/deep/b.md": "# B\n"})
+        self.addCleanup(repo.close)
+        self.assertEqual(repo.check(), [
+            "docs/rules/README.md: does not link to docs/rules/a.md; the route tables name the directory by this file, "
+            "so it lists every doc beside it",
+            'README.md: route table "Start here" does not name docs/README.md',
+            'README.md: route table "Start here" does not name docs/rules/README.md',
+            'README.md: route table "Start here" does not name docs/rules/deep/b.md',
+            'AGENTS.md: route table "Route by task" does not name docs/README.md',
+            'AGENTS.md: route table "Route by task" does not name docs/rules/README.md',
+            'AGENTS.md: route table "Route by task" does not name docs/rules/deep/b.md',
+        ])
+
+    def test_directory_readme_that_links_its_docs(self):
+        repo = Repo({"docs/rules/README.md": "# Rules\n\n[a](a.md)\n", "docs/rules/a.md": "# A\n"})
+        self.addCleanup(repo.close)
+        self.assertEqual([p for p in repo.check() if "does not link" in p], [])
 
     def test_missing_table(self):
         repo = Repo({"AGENTS.md": "# Agents\n\n## Route by task\n\nNo table.\n"})
@@ -459,9 +477,16 @@ class PointerTest(unittest.TestCase):
 
     def test_exempt_files(self):
         gone = "docs/gone.md\n"
-        files = {"a_test.go": gone, "tests/t.py": gone, "pkg/x/testdata/f.json": gone, "conformance/f.json": gone,
+        files = {"a_test.go": 'x := "' + gone.strip() + '"\n', "tests/t.py": gone, "pkg/x/testdata/f.json": gone, "conformance/f.json": gone,
                  "plugins/p.md": gone, ".agents/skills/s/SKILL.md": gone, "skills/agentfeedback-docs/r.md": gone}
         self.assertEqual(self.pointers(files), ([], 0))
+
+    def test_pointer_comment_in_a_test_is_read(self):
+        files = {"a_test.go": "// docs/gone.md#x\n\t// docs/api.md#gone\n// docs/api.md#create-a-row\n// see docs/gone.md#x\n",
+                 "tests/t.py": "# docs/gone.md#x\nx = 'docs/gone.md#x'  # docs/gone.md#x\n"}
+        problems, count = self.pointers(files)
+        self.assertEqual([p.split(": ")[0] for p in problems], ["a_test.go:1", "a_test.go:2", "tests/t.py:1"])
+        self.assertEqual(count, 4)
 
     def test_release_notes_exempt_from_first_version_heading(self):
         text = "# Releases\n\ndocs/gone.md\n\n## v2.0.0\n\ndocs/also-gone.md\n"

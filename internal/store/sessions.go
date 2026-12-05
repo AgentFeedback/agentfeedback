@@ -8,19 +8,15 @@ import (
 	"fmt"
 )
 
-// ErrNotDigested is returned by MarkSession when the session has no row or
-// its row was never digested: only a digested session can be marked, since
-// marking copies the digest watermark.
+// docs/sessions.md#watermark
 var ErrNotDigested = errors.New("session not digested")
 
-// SessionSeen is one sessions_seen row. Nullable columns are nil (integers)
-// or "" (text) when NULL; Refs is the stored JSON array, nil when NULL.
 type SessionSeen struct {
 	Harness        string
 	SessionID      string
 	Path           string
-	Mtime          int64 // unix nanoseconds of the file at the last digest
-	Size           int64 // bytes of complete lines the last digest covered
+	Mtime          int64
+	Size           int64
 	Head           string
 	DigestedAt     *int64
 	ProcessedAt    *int64
@@ -31,7 +27,6 @@ type SessionSeen struct {
 	Refs           json.RawMessage
 }
 
-// SessionDigest is the watermark one digest records.
 type SessionDigest struct {
 	Harness    string
 	SessionID  string
@@ -45,7 +40,7 @@ type SessionDigest struct {
 const sessionColumns = `harness, session_id, path, mtime, size, head, digested_at, processed_at,
 	processed_size, processed_mtime, processed_head, outcome, refs`
 
-// The statements below are package-level so the plan test explains them.
+// docs/implementation-rules/internal-store.md#query-plans
 const (
 	sqlGetSession   = `SELECT ` + sessionColumns + ` FROM sessions_seen WHERE harness = ? AND session_id = ?`
 	sqlListSessions = `SELECT ` + sessionColumns + ` FROM sessions_seen WHERE harness = ? ORDER BY session_id`
@@ -78,8 +73,6 @@ func scanSessionSeen(row scanner) (SessionSeen, error) {
 	return s, nil
 }
 
-// GetSession returns the row of (harness, sessionID); ok is false when there
-// is none.
 func GetSession(ctx context.Context, q Querier, harness, sessionID string) (s SessionSeen, ok bool, err error) {
 	s, err = scanSessionSeen(q.QueryRowContext(ctx, sqlGetSession, harness, sessionID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -92,7 +85,6 @@ func GetSession(ctx context.Context, q Querier, harness, sessionID string) (s Se
 	return s, true, nil
 }
 
-// ListSessions returns every row of harness, by session id.
 func ListSessions(ctx context.Context, q Querier, harness string) ([]SessionSeen, error) {
 	rows, err := q.QueryContext(ctx, sqlListSessions, harness)
 	if err != nil {
@@ -115,8 +107,6 @@ func ListSessions(ctx context.Context, q Querier, harness string) ([]SessionSeen
 	return out, nil
 }
 
-// UpsertSessionDigest records a digest watermark: path, mtime, size, head and
-// digested_at. The processed_* columns, outcome and refs are left alone.
 func UpsertSessionDigest(ctx context.Context, q Querier, d SessionDigest) error {
 	if _, err := q.ExecContext(ctx, sqlUpsertDigest, d.Harness, d.SessionID, d.Path, d.Mtime, d.Size, d.Head, d.DigestedAt); err != nil {
 		return fmt.Errorf("record digest of %s:%s: %w", d.Harness, d.SessionID, err)
@@ -125,9 +115,6 @@ func UpsertSessionDigest(ctx context.Context, q Querier, d SessionDigest) error 
 	return nil
 }
 
-// MarkSession copies the digest watermark into the processed_* columns and
-// sets processed_at, outcome and refs (a JSON array; nil stores []). It
-// returns ErrNotDigested when the session has no row or was never digested.
 func MarkSession(ctx context.Context, q Querier, harness, sessionID string, processedAt int64, outcome string, refs json.RawMessage) error {
 	if refs == nil {
 		refs = json.RawMessage(`[]`)
@@ -147,7 +134,6 @@ func MarkSession(ctx context.Context, q Querier, harness, sessionID string, proc
 	return nil
 }
 
-// TriageState returns the value under key; ok is false when there is none.
 func TriageState(ctx context.Context, q Querier, key string) (value string, ok bool, err error) {
 	err = q.QueryRowContext(ctx, sqlGetTriageState, key).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -160,7 +146,6 @@ func TriageState(ctx context.Context, q Querier, key string) (value string, ok b
 	return value, true, nil
 }
 
-// SetTriageState writes value under key, replacing any previous value.
 func SetTriageState(ctx context.Context, q Querier, key, value string) error {
 	if _, err := q.ExecContext(ctx, sqlSetTriageState, key, value); err != nil {
 		return fmt.Errorf("set triage state %s: %w", key, err)

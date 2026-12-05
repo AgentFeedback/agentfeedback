@@ -24,10 +24,9 @@ import (
 const testKey = "test-key"
 
 type env struct {
-	srv *httptest.Server
-	svc *core.Service
-	reg *prometheus.Registry
-	// lastID is the X-Request-Id of the last response the SDK client got.
+	srv    *httptest.Server
+	svc    *core.Service
+	reg    *prometheus.Registry
 	lastID atomic.Value
 }
 
@@ -36,7 +35,6 @@ func (e *env) lastRequestID() string {
 	return id
 }
 
-// newEnv serves the real api.Handler over a fresh temporary database.
 func newEnv(t *testing.T, cfg api.Config, opts ...core.Option) *env {
 	t.Helper()
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "mcp.db"))
@@ -51,8 +49,6 @@ func newEnv(t *testing.T, cfg api.Config, opts ...core.Option) *env {
 	return &env{srv: srv, svc: svc, reg: cfg.Registry}
 }
 
-// keyTransport adds the API key to every request and records each
-// response's X-Request-Id.
 type keyTransport struct {
 	header, value string
 	last          *atomic.Value
@@ -68,8 +64,6 @@ func (k keyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, err
 }
 
-// connect opens an SDK client session on path; version "" is the latest
-// protocol.
 func (e *env) connect(t *testing.T, path, version string) *sdk.ClientSession {
 	t.Helper()
 	client := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
@@ -89,9 +83,7 @@ func (e *env) connect(t *testing.T, path, version string) *sdk.ClientSession {
 	return cs
 }
 
-// call calls a tool and returns its text content, the exact JSON the
-// server wrote; the structured content must hold the same value (the SDK
-// client decodes it into float64 numbers, so it is compared as such).
+// docs/implementation-rules/internal-mcp.md#raw-bytes-and-number-spellings
 func call(t *testing.T, cs *sdk.ClientSession, name string, args any) (json.RawMessage, bool) {
 	t.Helper()
 	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
@@ -149,8 +141,6 @@ func (e *env) do(t *testing.T, method, path string, body []byte, header map[stri
 
 var authed = map[string]string{"Authorization": "Bearer " + testKey}
 
-// normalize decodes JSON for comparison, dropping request_id, which differs
-// per request.
 func normalize(t *testing.T, b []byte) any {
 	t.Helper()
 	dec := json.NewDecoder(bytes.NewReader(b))

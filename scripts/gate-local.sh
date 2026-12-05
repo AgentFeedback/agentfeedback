@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Run the client commands in local mode: no url configured, every command
-# in-process against the data-directory database of a temporary XDG tree, no
-# server process. Part of `just ci-full`; needs bin/agentfeedback from `just build`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,8 +13,6 @@ mkdir -p "$workdir/home" "$workdir/xdg-config" "$workdir/xdg-cache" "$DATA"
 fail() { echo "gate-local: $*" >&2; exit 1; }
 pass() { echo "PASS  $*"; }
 
-# af runs the binary from an empty environment: none of the caller's variables,
-# its own HOME and isolated config, cache and data directories.
 af() {
   env -i PATH="$PATH" HOME="$workdir/home" \
     XDG_CONFIG_HOME="$workdir/xdg-config" XDG_CACHE_HOME="$workdir/xdg-cache" \
@@ -26,7 +21,7 @@ af() {
 }
 
 out=$(af doctor --json) || fail "doctor --json failed: $out"
-# shellcheck disable=SC2016 # $data is a jq variable
+# shellcheck disable=SC2016
 jq -e --arg data "$DATA/" '.mode == "local" and (.database.path | startswith($data)) and (.database.path | endswith("/agentfeedback/agentfeedback.db")) and (.database.exists == false)' >/dev/null <<<"$out" ||
   fail "doctor --json: not local mode on the data-directory database: $out"
 pass "doctor reports local mode on the data-directory database"
@@ -79,8 +74,6 @@ jq -e '.flushed == 0 and .pending == 0 and .other_destination == 0' >/dev/null <
   fail "flush in local mode: unexpected report $out"
 pass "flush in local mode reports an empty spool"
 
-# The file inbox: an envelope file dropped by a writer without the binary is
-# filed by the next command, with origin inbox, and moved to done/.
 inbox="$DATA/agentfeedback/inbox"
 (umask 077 && mkdir -p "$inbox")
 printf '%s' '{"kind": "friction", "key": "gate-local-inbox", "summary": "from the inbox"}' >"$inbox/.gate.tmp"
@@ -97,7 +90,7 @@ jq -e '.ingested == 0 and .pending == 0 and .rejected == 0' >/dev/null <<<"$out"
   fail "ingest after the start-up pass: unexpected report $out"
 pass "an inbox file is filed by the next command with origin inbox and moved to done/"
 
-# Modes are checked where the stat command speaks GNU; macOS stat has no -c.
+# docs/implementation-rules/scripts.md#gate-localsh
 if stat -c %a "$DATA/agentfeedback" >/dev/null 2>&1; then
   dirmode=$(stat -c %a "$DATA/agentfeedback")
   dbmode=$(stat -c %a "$DATA/agentfeedback/agentfeedback.db")

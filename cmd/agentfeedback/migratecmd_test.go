@@ -22,8 +22,6 @@ const (
 	targetKey = "dst-key-c42f8e6130"
 )
 
-// migratePair starts the source, which the client is pointed at, and the
-// target, each with its own distinctive key; call isolate first.
 func migratePair(t *testing.T) (src, dst *live) {
 	t.Helper()
 	src = newLive(t, sourceKey)
@@ -34,15 +32,12 @@ func migratePair(t *testing.T) (src, dst *live) {
 	return src, dst
 }
 
-// migrate runs migrate against dst with the target key on stdin.
 func migrate(t *testing.T, dst *live, args ...string) result {
 	t.Helper()
 
 	return runCLI(t, targetKey+"\n", append([]string{"migrate", "--to", dst.srv.URL, "--to-key-from-stdin"}, args...)...)
 }
 
-// exported is a server's export: its record lines in order and each record's
-// members by uid.
 func exported(t *testing.T, l *live) (lines []string, byUID map[string]map[string]json.RawMessage) {
 	t.Helper()
 	status, raw := l.call(t, http.MethodGet, "/api/v1/export", "")
@@ -64,8 +59,6 @@ func exported(t *testing.T, l *live) (lines []string, byUID map[string]map[strin
 	return lines, byUID
 }
 
-// sameRecords fails unless every source record is on the target under its
-// uid with the same content_hash, payload bytes and stored fields.
 func sameRecords(t *testing.T, src, dst *live, want int) {
 	t.Helper()
 	_, from := exported(t, src)
@@ -86,7 +79,6 @@ func sameRecords(t *testing.T, src, dst *live, want int) {
 	}
 }
 
-// outcome decodes the last stdout line.
 func outcome(t *testing.T, r result) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -145,7 +137,7 @@ func TestMigrate_ChunksUnderTheCap(t *testing.T) {
 	}
 	old := migrateChunkMax
 	t.Cleanup(func() { migrateChunkMax = old })
-	migrateChunkMax = len(importHeader) + longest + trailerLen(1) // one record per chunk
+	migrateChunkMax = len(importHeader) + longest + trailerLen(1)
 
 	r := migrate(t, dst)
 	if r.code != 0 || lastLine(r.stdout) != `{"outcome":"migrated","sent":4,"imported":4,"skipped":0,"conflicts":0,"excluded":0}` {
@@ -162,7 +154,6 @@ func TestMigrate_ChunksUnderTheCap(t *testing.T) {
 	}
 	sameRecords(t, src, dst, 4)
 
-	// A record that alone exceeds the cap stops the run and names its uid.
 	var first struct {
 		UID string `json:"uid"`
 	}
@@ -202,8 +193,6 @@ func TestMigrate_LimitIsATotalAndPagesAfterTheLastID(t *testing.T) {
 	}
 }
 
-// recorder is a RoundTripper for the target that logs every request and
-// passes it on, unless answer is set and returns a response.
 type recorder struct {
 	mu     sync.Mutex
 	reqs   []*http.Request
@@ -224,7 +213,6 @@ func (rec *recorder) RoundTrip(r *http.Request) (*http.Response, error) {
 	return rec.next.RoundTrip(r)
 }
 
-// recordTarget installs a recorder around the target's transport.
 func recordTarget(t *testing.T, answer func(*http.Request) *http.Response) *recorder {
 	t.Helper()
 	rec := &recorder{answer: answer}
@@ -484,7 +472,6 @@ func mustJSON(t *testing.T, v any) []byte {
 	return raw
 }
 
-// fakeSource serves body as the source's export and points the client at it.
 func fakeSource(t *testing.T, body string) {
 	t.Helper()
 	stub(t, func(w http.ResponseWriter, r *http.Request) {
@@ -497,8 +484,6 @@ func fakeSource(t *testing.T, body string) {
 	})
 }
 
-// exportPage builds an export body from record lines; sum overrides the
-// trailer's sha256 when not empty.
 func exportPage(lines []string, sum string) string {
 	var records strings.Builder
 	for _, l := range lines {
@@ -513,7 +498,6 @@ func exportPage(lines []string, sum string) string {
 		`{"export_complete":true,"count":` + strconv.Itoa(len(lines)) + `,"sha256":"` + sum + `"}` + "\n"
 }
 
-// imports counts the target's import requests.
 func imports(l *live) int {
 	n := 0
 	for _, req := range l.requests() {
@@ -536,7 +520,7 @@ func TestMigrate_PageVerifiedBeforeAnythingIsSent(t *testing.T) {
 	}
 	old := migrateChunkMax
 	t.Cleanup(func() { migrateChunkMax = old })
-	migrateChunkMax = len(importHeader) + longest + trailerLen(1) // one record per chunk
+	migrateChunkMax = len(importHeader) + longest + trailerLen(1)
 	fakeSource(t, exportPage(lines, strings.Repeat("0", 64)))
 
 	r := migrate(t, dst)
@@ -561,7 +545,6 @@ func TestMigrate_IDsMustAdvance(t *testing.T) {
 	}
 }
 
-// roundTripFunc is a RoundTripper from a function.
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -647,10 +630,7 @@ func TestMigrate_ImportCountsMustAddUp(t *testing.T) {
 	}
 }
 
-// The project has one domain (agentfeedback.dev): the cloud alias
-// and the served contract's first server must name its API host, so a future
-// edit cannot point a released binary at a retired or wrong host and pass
-// every test that compares against the constant.
+// docs/implementation-rules/cmd-agentfeedback.md#migrate
 func TestCloudURL_IsTheProjectHost(t *testing.T) {
 	const want = "https://api.agentfeedback.dev"
 	if cloudURL != want {

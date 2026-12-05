@@ -12,8 +12,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/harness"
 )
 
-// runConfigMenu shares one reader with install so an answer already buffered
-// after a menu selection remains available to install's destination prompt.
+// docs/implementation-rules/cmd-agentfeedback.md#config-menu
 func runConfigMenu(stdin io.Reader, stdout, stderr io.Writer) error {
 	in := bufio.NewReader(stdin)
 	keys := configEditableKeys()
@@ -86,7 +85,6 @@ func runConfigMenu(stdin io.Reader, stdout, stderr io.Writer) error {
 		if name == "" {
 			continue
 		}
-		// Do not pass flags, multiple targets, or 'all' to the wiring commands.
 		if !harness.Known(name) {
 			if _, err := fmt.Fprintln(stderr, "Choose exactly one known harness name from the listing; all is not allowed."); err != nil {
 				return err
@@ -120,8 +118,7 @@ func printConfigMenu(stdout io.Writer, keys []string) error {
 	return err
 }
 
-// A final unterminated answer is usable, but an empty EOF is not an empty
-// answer: in particular, it must never clear a list or choose a harness.
+// docs/implementation-rules/cmd-agentfeedback.md#config-menu
 func readConfigMenuLine(in *bufio.Reader) (string, bool, error) {
 	line, err := in.ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {

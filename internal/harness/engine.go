@@ -20,46 +20,33 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// BackupSuffix is appended to a user file's name for the copy taken before
-// install first changes it.
 const BackupSuffix = ".agentfeedback-backup"
 
-// claudeTimeout bounds every claude mcp command.
 const claudeTimeout = 30 * time.Second
 
-// Item is one thing install added, as the manifest records it.
 type Item struct {
-	Kind string `json:"kind"`
-	Role string `json:"role"`
-	File string `json:"file,omitempty"`
-	// Path and Key locate a JSON member; Path alone an array for an element.
-	Path  []string        `json:"path,omitempty"`
-	Key   string          `json:"key,omitempty"`
-	Value json.RawMessage `json:"value,omitempty"`
-	// Text is the exact text a TOML block or an instruction section
-	// inserted, with the line breaks put before it.
-	Text string `json:"text,omitempty"`
-	// SHA256 is the content written for a whole file.
-	SHA256 string `json:"sha256,omitempty"`
-	// CreatedFrom is how many Path segments existed before install.
-	CreatedFrom int `json:"created_from,omitempty"`
-	// Args is the claude command that added an MCP entry, and URL the url
-	// that entry points at, or Stdio the command and arguments it runs.
-	Args  []string `json:"args,omitempty"`
-	URL   string   `json:"url,omitempty"`
-	Stdio []string `json:"stdio,omitempty"`
+	Kind        string          `json:"kind"`
+	Role        string          `json:"role"`
+	File        string          `json:"file,omitempty"`
+	Path        []string        `json:"path,omitempty"`
+	Key         string          `json:"key,omitempty"`
+	Value       json.RawMessage `json:"value,omitempty"`
+	Text        string          `json:"text,omitempty"`
+	SHA256      string          `json:"sha256,omitempty"`
+	CreatedFrom int             `json:"created_from,omitempty"`
+	Args        []string        `json:"args,omitempty"`
+	URL         string          `json:"url,omitempty"`
+	Stdio       []string        `json:"stdio,omitempty"`
 
 	content []byte
 }
 
-// same reports whether two items add the same thing.
 func (a Item) same(b Item) bool {
 	return a.Kind == b.Kind && a.Role == b.Role && a.File == b.File && slices.Equal(a.Path, b.Path) &&
 		a.Key == b.Key && bytes.Equal(a.Value, b.Value) && a.bare() == b.bare() &&
 		a.SHA256 == b.SHA256 && slices.Equal(a.Args, b.Args) && a.URL == b.URL && slices.Equal(a.Stdio, b.Stdio)
 }
 
-// bare is the item's text without the line breaks install put before it.
 func (a Item) bare() string {
 	if a.Kind == KindManagedSection {
 		return strings.TrimLeft(a.Text, "\n")
@@ -68,22 +55,15 @@ func (a Item) bare() string {
 	return strings.TrimPrefix(a.Text, "\n")
 }
 
-// HarnessRecord is one wired harness in the manifest.
 type HarnessRecord struct {
 	Mode     string `json:"mode"`
 	Reminder bool   `json:"reminder"`
 	Docs     bool   `json:"docs"`
 	Triage   bool   `json:"triage"`
-	// Binary is the agentfeedback binary the CLI-mode hooks or the stdio MCP
-	// entry of this harness run; empty for a URL MCP entry and for records
-	// written before it was kept.
-	Binary string `json:"binary,omitempty"`
-	Items  []Item `json:"items"`
+	Binary   string `json:"binary,omitempty"`
+	Items    []Item `json:"items"`
 }
 
-// FileRecord is one file install changed or created. Diverged marks a file
-// that someone else changed between two installs; uninstall then never
-// restores its backup or deletes it.
 type FileRecord struct {
 	Created      bool   `json:"created"`
 	Backup       string `json:"backup"`
@@ -92,16 +72,10 @@ type FileRecord struct {
 	Diverged     bool   `json:"diverged,omitempty"`
 }
 
-// Manifest is install.json.
 type Manifest struct {
-	Version int    `json:"version"`
-	Server  string `json:"server"`
-	Binary  string `json:"binary"`
-	// CodexHome, ClaudeConfigDir, GeminiCLIHome (Gemini CLI's .gemini
-	// directory) and CopilotHome are the locations the run resolved, so a later run under
-	// another environment still finds what it wrote.
-	// ClaudeConfigDirSet records whether CLAUDE_CONFIG_DIR was set, which
-	// decides where .claude.json lives even when the directory is ~/.claude.
+	Version            int                       `json:"version"`
+	Server             string                    `json:"server"`
+	Binary             string                    `json:"binary"`
 	CodexHome          string                    `json:"codex_home,omitempty"`
 	ClaudeConfigDir    string                    `json:"claude_config_dir,omitempty"`
 	ClaudeConfigDirSet bool                      `json:"claude_config_dir_set,omitempty"`
@@ -136,7 +110,6 @@ func (m *Manifest) encode() []byte {
 	return append(data, '\n')
 }
 
-// LoadManifest reads the manifest; a missing one is an empty manifest.
 func LoadManifest(path string) (m *Manifest, raw []byte, err error) {
 	raw, err = os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -164,8 +137,7 @@ func LoadManifest(path string) (m *Manifest, raw []byte, err error) {
 	}
 	if old := m.Harnesses["opencode"]; old != nil {
 		if current := m.Harnesses["opencode-v1"]; current != nil {
-			// Preserve both records' ownership; refuse conflicting metadata
-			// rather than silently dropping either record.
+			// docs/implementation-rules/internal-harness.md#manifest-compatibility
 			if old.Mode != current.Mode || old.Binary != current.Binary || old.Reminder != current.Reminder || old.Docs != current.Docs || old.Triage != current.Triage {
 				return nil, nil, &Refusal{Problem: "conflicting opencode and opencode-v1 install records", Next: "restore a manifest with one OpenCode V1 record"}
 			}
@@ -183,8 +155,6 @@ func LoadManifest(path string) (m *Manifest, raw []byte, err error) {
 		}
 		delete(m.Harnesses, "opencode")
 	}
-	// A record written before records carried their own binary runs the
-	// manifest-wide one as loaded, before a later run overwrites it.
 	for _, rec := range m.Harnesses {
 		if rec != nil && rec.Mode == ModeCLI && rec.Binary == "" {
 			rec.Binary = m.Binary
@@ -194,19 +164,10 @@ func LoadManifest(path string) (m *Manifest, raw []byte, err error) {
 	return m, raw, nil
 }
 
-// Refusal is a run stopped with the next step. Most refusals come from
-// planning, before anything is written. Two come while applying: claude mcp
-// add-json reporting the name as taken (claude steps run first, so only the
-// run's first manifest write and earlier claude commands precede it, such
-// as the remove of a server change, which runs [remove, add-json]), and a
-// file that changed under the run, which can follow writes of earlier
-// steps or files of the same run. The outcome's changed then lists what
-// was written.
 type Refusal struct{ Problem, Next string }
 
 func (r *Refusal) Error() string { return r.Problem + "; " + r.Next + "." }
 
-// FileError is a file install could not read, parse or write.
 type FileError struct {
 	Path string
 	Err  error
@@ -215,8 +176,6 @@ type FileError struct {
 func (e *FileError) Error() string { return e.Path + ": " + e.Err.Error() }
 func (e *FileError) Unwrap() error { return e.Err }
 
-// editErr is err from reading or editing path: a refusal stays one, a
-// duplicate key becomes one, anything else is a FileError.
 func editErr(path string, err error) error {
 	var dup *DuplicateKeyError
 	var r *Refusal
@@ -239,30 +198,21 @@ func sha(b []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-// fileState is one file as read at planning time and as the plan leaves it.
 type fileState struct {
-	path    string
-	exists  bool
-	orig    []byte
-	mode    fs.FileMode
-	cur     []byte
-	present bool
-	// target is the file a symbolic link at path resolves to; reads and
-	// writes go to it, and path stays the file's identity.
-	target string
-	// planned marks a file read by plan.load; only those are checked for a
-	// link that appeared during the run (the manifest is not).
-	planned bool
-	// planned on finalize
+	path         string
+	exists       bool
+	orig         []byte
+	mode         fs.FileMode
+	cur          []byte
+	present      bool
+	target       string
+	planned      bool
 	backupNew    bool
 	backupDelete string
 	owner        string
-	// adopted marks a file install found in place with exactly the bytes
-	// it would write and records as its own, without writing it.
-	adopted bool
+	adopted      bool
 }
 
-// dest is the file written: the link's target, or path itself.
 func (f *fileState) dest() string {
 	if f.target != "" {
 		return f.target
@@ -277,21 +227,19 @@ func (f *fileState) changed() bool {
 
 type step struct {
 	name   string
-	first  [][]string // claude commands, run before the files are written
+	first  [][]string
 	files  []string
-	record *HarnessRecord // nil: the harness is removed
+	record *HarnessRecord
 }
 
 type plan struct {
 	env   Env
-	man   *Manifest // the manifest as the plan leaves it
+	man   *Manifest
 	files map[string]*fileState
-	owned map[string]bool // files recorded in the manifest before the run
+	owned map[string]bool
 	steps []*step
 	notes map[string][]string
-	kept  []string // backups left in place because a file changed since
-	// adopt maps an unrecorded skill directory install takes over whole
-	// (see adoptableDir) to its directories, recorded as created by install.
+	kept  []string
 	adopt map[string][]string
 }
 
@@ -340,8 +288,6 @@ func (p *plan) load(path string) (*fileState, error) {
 	return f, nil
 }
 
-// loadLinked reads the configuration file a symbolic link at f.path points
-// to; a dangling link and a target that is not a regular file are refused.
 func (p *plan) loadLinked(f *fileState) error {
 	target, err := filepath.EvalSymlinks(f.path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -368,15 +314,12 @@ func (p *plan) loadLinked(f *fileState) error {
 	return nil
 }
 
-// isLink reports whether path is a symbolic link.
 func isLink(path string) bool {
 	info, err := os.Lstat(path)
 
 	return err == nil && info.Mode()&fs.ModeSymlink != 0
 }
 
-// symlinkRefusal refuses a symbolic link: a linked skill is removed, a
-// linked configuration file is wired by hand or replaced by its target.
 func (p *plan) symlinkRefusal(path string) error {
 	next := "wire this harness by hand from the table in docs/operate.md, or replace the link with the file it points to"
 	switch filepath.Base(path) {
@@ -404,7 +347,6 @@ func foreign(path, what string) error {
 	}
 }
 
-// present reports whether item is in place in the planned state.
 func (p *plan) present(it Item) (bool, error) {
 	if it.Kind == KindClaudeMCP {
 		known, entry, exists := p.claudeEntry()
@@ -444,19 +386,15 @@ func (p *plan) present(it Item) (bool, error) {
 	return false, nil
 }
 
-// claudeRemoveArgs removes the Claude Code user-scope entry install added.
 var claudeRemoveArgs = []string{"mcp", "remove", "agentfeedback", "--scope", "user"}
 
-// claudeMCP is what identifies a Claude Code MCP entry: its url, or the
-// command and arguments of a stdio entry.
 type claudeMCP struct {
 	URL     string   `json:"url"`
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
 }
 
-// is reports whether the entry is the one item added; an item recorded
-// without a url or a command (an older manifest) matches any entry.
+// docs/implementation-rules/internal-harness.md#manifest-compatibility
 func (c claudeMCP) is(it Item) bool {
 	switch {
 	case it.URL != "":
@@ -468,7 +406,6 @@ func (c claudeMCP) is(it Item) bool {
 	return true
 }
 
-// describe is how the entry is named in a message.
 func (c claudeMCP) describe() string {
 	switch {
 	case c.URL != "":
@@ -480,10 +417,7 @@ func (c claudeMCP) describe() string {
 	return "has neither a url nor a command"
 }
 
-// claudeEntry reads the user-scope agentfeedback entry from Claude Code's
-// .claude.json without changing it. known is false when the file cannot be
-// read or parsed; then the entry is assumed to be as the manifest records
-// it.
+// docs/implementation-rules/internal-harness.md#run-ordering
 func (p *plan) claudeEntry() (known bool, entry claudeMCP, exists bool) {
 	data, err := os.ReadFile(p.env.claudeJSON())
 	if err != nil {
@@ -501,14 +435,9 @@ func (p *plan) claudeEntry() (known bool, entry claudeMCP, exists bool) {
 	return true, entry, true
 }
 
-// claudeManual is the note for a Claude Code entry uninstall could not
-// remove.
 const claudeManual = "remove the Claude Code MCP entry by hand with claude mcp remove agentfeedback --scope user"
 
-// claudeForeign refuses before anything is written when the user-scope MCP
-// servers in Claude Code's .claude.json already name agentfeedback. The file is only
-// read: Claude Code owns it. claude mcp add-json reporting the name as taken
-// stays the fallback for a file this check cannot read.
+// docs/implementation-rules/internal-harness.md#run-ordering
 func (p *plan) claudeForeign() error {
 	if known, _, _ := p.claudeEntry(); !known {
 		return nil
@@ -528,8 +457,6 @@ func (p *plan) claudeForeign() error {
 	return nil
 }
 
-// remove takes item out of the planned state. During install a whole file
-// changed since it was written is refused; uninstall leaves it in place.
 func (p *plan) remove(s *step, it Item, uninstall bool) error {
 	if it.Kind == KindClaudeMCP {
 		known, entry, exists := p.claudeEntry()
@@ -562,8 +489,7 @@ func (p *plan) remove(s *step, it Item, uninstall bool) error {
 				return nil
 			}
 		}
-		// Removals are planned before additions, so a replaced entry is
-		// removed before its successor is added.
+		// docs/implementation-rules/internal-harness.md#run-ordering
 		s.first = append(s.first, claudeRemoveArgs)
 
 		return nil
@@ -662,9 +588,6 @@ func (p *plan) remove(s *step, it Item, uninstall bool) error {
 	return nil
 }
 
-// sharedSection reports whether a harness other than name records a
-// section in file: two harnesses can share one global instruction file, and
-// the section stays until the last of them is removed.
 func (p *plan) sharedSection(name, file string) bool {
 	for _, h := range sortedKeys(p.man.Harnesses) {
 		if h == name || p.man.Harnesses[h] == nil {
@@ -678,9 +601,6 @@ func (p *plan) sharedSection(name, file string) bool {
 	return false
 }
 
-// removeSection takes the marked section out of f, edited or not: the
-// markers are install's. A file whose sections cannot be told apart is
-// refused during install and left as it is by uninstall.
 func (p *plan) removeSection(s *step, f *fileState, it Item, uninstall bool) error {
 	out, found, err := RemoveSection(it.File, f.cur, it.Text)
 	var se *SectionError
@@ -707,8 +627,6 @@ func sectionRefusal(se *SectionError) error {
 	return &Refusal{Problem: se.Error(), Next: "leave at most one agentfeedback section with both its markers, then run agentfeedback install again"}
 }
 
-// recordedSep is the line breaks a recorded section in file was inserted
-// after, so a section replaced in place keeps them for its removal.
 func (p *plan) recordedSep(file string) string {
 	for _, h := range sortedKeys(p.man.Harnesses) {
 		if p.man.Harnesses[h] == nil {
@@ -724,8 +642,6 @@ func (p *plan) recordedSep(file string) string {
 	return ""
 }
 
-// memberChanged reports whether the member it recorded holds a value other
-// than the one install wrote; a missing member is not changed.
 func memberChanged(doc []byte, it Item) (bool, error) {
 	v, err := GetMember(doc, it.Path, it.Key)
 	if err != nil || v == nil {
@@ -743,8 +659,6 @@ func memberChanged(doc []byte, it Item) (bool, error) {
 	return !bytes.Equal(got, want), nil
 }
 
-// add puts item into the planned state, refusing one that is already there
-// without a manifest record.
 func (p *plan) add(s *step, it *Item) error {
 	if it.Kind == KindClaudeMCP {
 		if _, err := p.env.LookPath("claude"); err != nil {
@@ -780,9 +694,6 @@ func (p *plan) add(s *step, it *Item) error {
 			return foreign(dir, what)
 		}
 		if f.present && !p.owned[it.File] {
-			// A file install did not record but holds exactly what it
-			// would write, such as one an interrupted run wrote before
-			// its manifest write, is recorded as written by install.
 			if !adoptable(f, *it) {
 				return foreign(it.File, what)
 			}
@@ -796,8 +707,6 @@ func (p *plan) add(s *step, it *Item) error {
 
 		return nil
 	case KindManagedSection:
-		// A section already in the file, recorded or not, edited or not, is
-		// replaced in place; an identical one is left untouched.
 		doc := f.cur
 		if !f.present {
 			doc = nil
@@ -883,9 +792,6 @@ func (p *plan) add(s *step, it *Item) error {
 	return nil
 }
 
-// skillRoot is the skill directory holding file: the entry of the harness's
-// skills directory that file lies beneath (agentfeedback for SKILL.md,
-// agentfeedback-docs for the docs skill's files).
 func (p *plan) skillRoot(harness, file string) string {
 	for _, skills := range p.env.skillDirs(harness) {
 		rel, err := filepath.Rel(skills, file)
@@ -900,8 +806,6 @@ func (p *plan) skillRoot(harness, file string) string {
 	return filepath.Dir(file)
 }
 
-// skillRootOf is the skill directory path is or lies beneath: the entry of
-// any harness's skills directory holding it, or "" outside every one.
 func (e Env) skillRootOf(path string) string {
 	sep := string(filepath.Separator)
 	for _, a := range registry {
@@ -917,8 +821,6 @@ func (e Env) skillRootOf(path string) string {
 	return ""
 }
 
-// symlinkedAncestor is the first symbolic link among file's directories,
-// from its parent up to and including its skill root, or "".
 func (e Env) symlinkedAncestor(file string) string {
 	root := e.skillRootOf(file)
 	if root == "" {
@@ -934,13 +836,10 @@ func (e Env) symlinkedAncestor(file string) string {
 	}
 }
 
-// adoptable reports whether f, a regular file as found, holds exactly the
-// whole-file item's content.
 func adoptable(f *fileState, it Item) bool {
 	return f.exists && f.present && f.target == "" && bytes.Equal(f.orig, f.cur) && bytes.Equal(f.cur, it.content)
 }
 
-// ownsBelow reports whether the manifest records a file beneath dir.
 func (p *plan) ownsBelow(dir string) bool {
 	for f := range p.owned {
 		if strings.HasPrefix(f, dir+string(filepath.Separator)) {
@@ -951,8 +850,6 @@ func (p *plan) ownsBelow(dir string) bool {
 	return false
 }
 
-// externalNow reports whether dir exists while the manifest records no file
-// beneath it, neither before the run nor as the plan leaves it.
 func (p *plan) externalNow(dir string) bool {
 	if _, err := os.Lstat(dir); err != nil || p.ownsBelow(dir) {
 		return false
@@ -968,8 +865,6 @@ func (p *plan) externalNow(dir string) bool {
 	return !slices.Contains(p.man.DirsCreated, dir)
 }
 
-// ourEmptyDir reports whether dir is an empty directory the manifest
-// records as created by install, such as one left by an interrupted run.
 func (p *plan) ourEmptyDir(dir string) bool {
 	if !slices.Contains(p.man.DirsCreated, dir) {
 		return false
@@ -992,8 +887,6 @@ func newPlan(env Env, man *Manifest) *plan {
 	return p
 }
 
-// install reconciles one harness: recorded items that are still wanted and
-// in place stay, the others are removed first, the missing ones are added.
 func (p *plan) install(name string, o Options) error {
 	s := &step{name: name}
 	p.steps = append(p.steps, s)
@@ -1014,8 +907,7 @@ func (p *plan) install(name string, o Options) error {
 					return err
 				}
 			}
-			// A recorded whole file changed since install is refused even
-			// when it is still wanted.
+			// docs/operate.md#wire-the-harnesses
 			if ok && (it.Kind == KindSkillFile || it.Kind == KindPluginFile) {
 				if f, _ := p.load(it.File); sha(f.cur) != it.SHA256 {
 					return p.remove(s, it, false)
@@ -1036,8 +928,6 @@ func (p *plan) install(name string, o Options) error {
 
 				continue
 			}
-			// A section the run still wants in the same file is replaced in
-			// place by add, so it keeps its position.
 			if it.Kind == KindManagedSection && slices.ContainsFunc(d.items, func(w Item) bool { return w.Kind == KindManagedSection && w.File == it.File }) {
 				continue
 			}
@@ -1079,13 +969,11 @@ func (p *plan) uninstall(name string) error {
 			return err
 		}
 	}
-	// Every file the harness recorded is settled, even one whose entries
-	// are all gone already, so no file record or backup outlives them.
+	// docs/implementation-rules/internal-harness.md#run-ordering
 	for _, it := range old.Items {
 		if it.File == "" || p.man.Files[it.File] == nil {
 			continue
 		}
-		// A file reached through a link is left in place and forgotten.
 		if (it.Kind == KindSkillFile && p.env.symlinkedAncestor(it.File) != "") || (it.Kind == KindPluginFile && isLink(it.File)) {
 			delete(p.man.Files, it.File)
 
@@ -1102,10 +990,6 @@ func (p *plan) uninstall(name string) error {
 	return nil
 }
 
-// finalize settles every touched file: a file left without items goes back
-// to its backup (or away, when install created it) if nobody changed it
-// since; otherwise it keeps the surgical result and its backup. A file
-// that keeps items gets its record, and a backup before its first change.
 func (p *plan) finalize() error {
 	paths := make([]string, 0, len(p.files))
 	for path, f := range p.files {
@@ -1136,16 +1020,12 @@ func (p *plan) finalize() error {
 		}
 		fresh := rec == nil
 		if fresh {
-			// An adopted file counts as created by install: uninstall
-			// removes it, and there is nothing to back up.
 			rec = &FileRecord{Created: !f.exists || f.adopted}
 			if f.exists && !f.adopted {
 				rec.Backup = path + BackupSuffix
 				rec.BackupSHA256 = sha(f.orig)
 				f.backupNew = true
 				if _, err := os.Lstat(rec.Backup); err == nil {
-					// A backup equal to the file is the leftover of an
-					// interrupted run: it is taken over as the backup.
 					data, rerr := os.ReadFile(rec.Backup)
 					if rerr != nil || !bytes.Equal(data, f.orig) {
 						return &Refusal{
@@ -1160,8 +1040,7 @@ func (p *plan) finalize() error {
 		} else if f.exists && sha(f.orig) != rec.SHA256After && f.changed() {
 			rec.Diverged = true
 		}
-		// A run that leaves the file as it found it keeps the recorded
-		// hash, so a later edit outside the section still reads as one.
+		// docs/implementation-rules/internal-harness.md#run-ordering
 		if fresh || f.changed() {
 			rec.SHA256After = sha(f.cur)
 		}
@@ -1170,10 +1049,6 @@ func (p *plan) finalize() error {
 	return nil
 }
 
-// settle plans a file that keeps no item: back to its backup, or away when
-// install created it, if nobody changed it since install. A diverged or
-// changed file, or one whose backup is missing or not the one install took,
-// keeps the surgical result; a backup left in place is listed.
 func (p *plan) settle(f *fileState, rec *FileRecord) error {
 	owner := f.owner
 	if !f.exists || sha(f.orig) != rec.SHA256After || rec.Diverged {
@@ -1208,8 +1083,6 @@ func (p *plan) settle(f *fileState, rec *FileRecord) error {
 	return nil
 }
 
-// keepBackup leaves a file's backup in place and lists it, unless the file
-// as planned is byte for byte the backup: then the backup is deleted.
 func (p *plan) keepBackup(f *fileState, rec *FileRecord) {
 	if rec.Backup == "" {
 		return
@@ -1224,7 +1097,6 @@ func (p *plan) keepBackup(f *fileState, rec *FileRecord) {
 	}
 }
 
-// Request is one install or uninstall run.
 type Request struct {
 	Harnesses []string
 	Options   Options
@@ -1232,33 +1104,24 @@ type Request struct {
 	DryRun    bool
 }
 
-// HarnessStatus is one harness as a run leaves it.
 type HarnessStatus struct {
-	Name     string `json:"name"`
-	Detected string `json:"detected,omitempty"`
-	Mode     string `json:"mode"`
-	Skill    string `json:"skill"`
-	MCP      string `json:"mcp"`
-	Hook     string `json:"hook"`
-	Reminder string `json:"reminder"`
-	Docs     string `json:"docs"`
-	// Triage is the agentfeedback-triage skill; external when a skill
-	// directory holds one install did not write.
-	Triage string `json:"triage"`
-	// Rule is the section in the global instruction file.
-	Rule string `json:"rule"`
-	// Binary is the agentfeedback binary a CLI-mode harness's hooks or its
-	// stdio MCP entry run, and BinaryVersion its version when Env.Version is
-	// set.
-	Binary        string `json:"binary,omitempty"`
-	BinaryVersion string `json:"binary_version,omitempty"`
-	// Verification is the adapter's verification record; set by Status.
-	Verification *Verified `json:"verification,omitempty"`
-	Notes        []string  `json:"notes,omitempty"`
-	Problems     []string  `json:"problems,omitempty"`
+	Name          string    `json:"name"`
+	Detected      string    `json:"detected,omitempty"`
+	Mode          string    `json:"mode"`
+	Skill         string    `json:"skill"`
+	MCP           string    `json:"mcp"`
+	Hook          string    `json:"hook"`
+	Reminder      string    `json:"reminder"`
+	Docs          string    `json:"docs"`
+	Triage        string    `json:"triage"`
+	Rule          string    `json:"rule"`
+	Binary        string    `json:"binary,omitempty"`
+	BinaryVersion string    `json:"binary_version,omitempty"`
+	Verification  *Verified `json:"verification,omitempty"`
+	Notes         []string  `json:"notes,omitempty"`
+	Problems      []string  `json:"problems,omitempty"`
 }
 
-// Result is what a run did, or with DryRun would do.
 type Result struct {
 	Status    string
 	Harnesses []HarnessStatus
@@ -1267,13 +1130,11 @@ type Result struct {
 	Commands  []string
 }
 
-// Run plans every harness first, so a refusal writes nothing, then applies
-// harness by harness. The caller holds Lock for the whole run.
 func (e Env) Run(req Request) (Result, error) {
 	wanted := make([]string, 0, len(req.Harnesses))
 	for _, name := range req.Harnesses {
 		name = CanonicalName(name)
-		// Check before recorded homes can mask a relative environment override.
+		// docs/implementation-rules/internal-harness.md#run-ordering
 		if !req.Uninstall {
 			var key string
 			switch name {
@@ -1319,8 +1180,7 @@ func (e Env) Run(req Request) (Result, error) {
 		if req.Uninstall {
 			err = p.uninstall(name)
 		} else {
-			// OpenCode V1 and V2 share one directory and one plugin file:
-			// installing one variant replaces the other's recorded wiring.
+			// docs/implementation-rules/internal-harness.md#skill-directories-and-status
 			if other := openCodeOther(name); other != "" && p.man.Harnesses[other] != nil {
 				if err := p.uninstall(other); err != nil {
 					return Result{}, err
@@ -1340,9 +1200,6 @@ func (e Env) Run(req Request) (Result, error) {
 	if err := p.finalize(); err != nil {
 		return Result{}, err
 	}
-	// The replaced variant's notes (an entry left in place, a missing
-	// backup) show on the harness the run reports; finalize adds some, so
-	// they are moved after it.
 	for name, other := range replaced {
 		p.notes[name] = append(p.notes[name], p.notes[other]...)
 	}
@@ -1389,8 +1246,6 @@ func (e Env) Run(req Request) (Result, error) {
 
 	w := &written{}
 	if err := e.apply(p, man.clone(), mpath, req, w); err != nil {
-		// A run that had no manifest and stopped before changing anything
-		// else (a claude refusal) leaves none behind.
 		if raw == nil && w.manifest && len(w.changed) == 0 && len(w.backups) == 0 {
 			if os.Remove(mpath) == nil {
 				w.manifest = false
@@ -1412,7 +1267,6 @@ func (e Env) Run(req Request) (Result, error) {
 	return res, nil
 }
 
-// openCodeOther is the other OpenCode variant of name, or "".
 func openCodeOther(name string) string {
 	switch name {
 	case "opencode-v1":
@@ -1424,24 +1278,20 @@ func openCodeOther(name string) string {
 	return ""
 }
 
-// order moves the steps that run claude commands first, so their refusal
-// comes before any file of the run is written.
+// docs/implementation-rules/internal-harness.md#run-ordering
 func (p *plan) order() {
 	sort.SliceStable(p.steps, func(i, j int) bool {
 		return len(p.steps[i].first) > 0 && len(p.steps[j].first) == 0
 	})
 }
 
-// written is what apply actually changed, for the outcome of a failed run.
 type written struct {
 	changed   []string
 	backups   []string
 	manifest  bool
-	firstDirs []string // directories the run's first manifest write created
+	firstDirs []string
 }
 
-// ClaudeCommand is the claude command line with args, quoted for a POSIX
-// shell where an argument needs it.
 func ClaudeCommand(args []string) string {
 	return "claude " + strings.Join(quoteArgs(args), " ")
 }
@@ -1458,9 +1308,6 @@ func quoteArgs(args []string) []string {
 	return out
 }
 
-// runClaude runs claude against the configuration install uses:
-// CLAUDE_CONFIG_DIR is set to its directory when it was set, even to
-// ~/.claude, and unset otherwise.
 func (e Env) runClaude(args []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), claudeTimeout)
 	defer cancel()
@@ -1472,12 +1319,6 @@ func (e Env) runClaude(args []string) ([]byte, error) {
 	return e.Exec(ctx, map[string]string{"CLAUDE_CONFIG_DIR": dir}, "claude", args...)
 }
 
-// apply carries out the plan step by step and keeps the manifest equal to
-// what is on disk: each claude command and each file is followed at once by
-// a manifest write recording exactly that change. A failed write therefore
-// leaves a manifest that matches the disk, and the next run finishes or
-// replaces what this one started. The harness record's final mode and
-// reminder (or its removal) are written after the step's last file.
 func (e Env) apply(p *plan, applied *Manifest, mpath string, req Request, w *written) error {
 	commit := func() error {
 		p.env.recordLocations(applied)
@@ -1500,10 +1341,6 @@ func (e Env) apply(p *plan, applied *Manifest, mpath string, req Request, w *wri
 
 		return err
 	}
-	// The first write of the run records its server and binary with every
-	// existing record unchanged; when it fails, nothing is written. Every
-	// write records the locations of the harnesses it still holds, so an
-	// interrupted uninstall keeps the location its retry needs.
 	if !req.Uninstall {
 		applied.Server, applied.Binary = p.man.Server, p.man.Binary
 	}
@@ -1541,8 +1378,6 @@ func (e Env) apply(p *plan, applied *Manifest, mpath string, req Request, w *wri
 				added = append(added, it)
 			}
 		}
-		// update drops the removed items drop matches and adds the added
-		// ones add matches, then writes the manifest.
 		update := func(drop, add func(Item) bool) error {
 			for _, it := range removed {
 				if drop(it) {
@@ -1598,8 +1433,6 @@ func (e Env) apply(p *plan, applied *Manifest, mpath string, req Request, w *wri
 				backup = path + BackupSuffix
 				w.backups = append(w.backups, backup)
 			}
-			// fail drops the backup this run wrote for a file it then could
-			// not write.
 			fail := func(err error) error {
 				if backup != "" && os.Remove(backup) == nil {
 					w.backups = slices.DeleteFunc(w.backups, func(b string) bool { return b == backup })
@@ -1642,8 +1475,6 @@ func (e Env) apply(p *plan, applied *Manifest, mpath string, req Request, w *wri
 			} else {
 				delete(applied.Files, path)
 			}
-			// The directories of a skill directory adopted whole are
-			// recorded as install's, so uninstall removes them once empty.
 			if f.adopted {
 				for _, d := range p.adopt[p.env.skillRootOf(path)] {
 					if !slices.Contains(applied.DirsCreated, d) {
@@ -1668,9 +1499,7 @@ func (e Env) apply(p *plan, applied *Manifest, mpath string, req Request, w *wri
 			return err
 		}
 	}
-	// Directories install created and that are now empty go, deepest first
-	// whatever order they were recorded in (an adopted skill directory's
-	// are recorded after the ones a run creates beneath it).
+	// docs/implementation-rules/internal-harness.md#run-ordering
 	deepest := slices.Clone(applied.DirsCreated)
 	sort.SliceStable(deepest, func(i, j int) bool {
 		return strings.Count(deepest[i], string(filepath.Separator)) > strings.Count(deepest[j], string(filepath.Separator))
@@ -1699,8 +1528,6 @@ func (e Env) apply(p *plan, applied *Manifest, mpath string, req Request, w *wri
 	return nil
 }
 
-// writeFirst writes the manifest before anything else of the run, creating
-// its directory and recording the directories it created.
 func writeFirst(path string, m *Manifest) error {
 	created, err := writeManifest(path, m)
 	m.DirsCreated = append(m.DirsCreated, created...)
@@ -1711,8 +1538,6 @@ func writeFirst(path string, m *Manifest) error {
 	return err
 }
 
-// writeManifest writes m to path and returns the directories it created
-// for it; m itself is not changed.
 func writeManifest(path string, m *Manifest) ([]string, error) {
 	created, err := mkdirs(filepath.Dir(path), 0o700)
 	if err != nil {
@@ -1730,8 +1555,6 @@ func writeManifest(path string, m *Manifest) ([]string, error) {
 	return created, syncDir(filepath.Dir(path))
 }
 
-// syncDir makes a rename in dir durable; a variable so tests can see it
-// called.
 var syncDir = func(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {
@@ -1748,8 +1571,6 @@ var syncDir = func(dir string) error {
 	return nil
 }
 
-// mkdirs creates dir and its missing parents and returns the ones it
-// created, shallowest first.
 func mkdirs(dir string, perm fs.FileMode) ([]string, error) {
 	var missing []string
 	for d := dir; ; d = filepath.Dir(d) {
@@ -1774,7 +1595,6 @@ func mkdirs(dir string, perm fs.FileMode) ([]string, error) {
 
 func changedSince(f *fileState) error {
 	changed := &Refusal{Problem: f.path + " changed while installing", Next: "run agentfeedback install or uninstall again"}
-	// A link retargeted, or a file replaced by a link, is a change too.
 	if f.target != "" {
 		if t, err := filepath.EvalSymlinks(f.path); err != nil || t != f.target {
 			return changed
@@ -1794,10 +1614,6 @@ func changedSince(f *fileState) error {
 	return nil
 }
 
-// writeAtomic writes f.cur through a temporary file in the same directory,
-// keeping f.mode, and refuses when the file changed since it was read. A
-// linked file is written in its target's directory and renamed onto the
-// target, so the link stays.
 func writeAtomic(f *fileState) error {
 	dest := f.dest()
 	tmp, err := os.CreateTemp(filepath.Dir(dest), "."+filepath.Base(dest)+"-*")
@@ -1832,8 +1648,6 @@ func writeAtomic(f *fileState) error {
 	return syncDir(filepath.Dir(dest))
 }
 
-// beforeRename, when set, runs just before writeAtomic's final check; tests
-// use it to change a file under the run.
 var beforeRename func(path string)
 
 func removeChecked(f *fileState) error {
@@ -1847,8 +1661,6 @@ func removeChecked(f *fileState) error {
 	return nil
 }
 
-// writeExclusive creates path with data and mode and syncs it; an existing
-// name is an error.
 func writeExclusive(path string, data []byte, mode fs.FileMode) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
@@ -1885,8 +1697,6 @@ func (p *plan) statuses(namesWanted []string) []HarnessStatus {
 
 func (p *plan) status(name string) (hs HarnessStatus) {
 	hs = HarnessStatus{Name: name, Mode: "-", Skill: "-", MCP: "-", Hook: "-", Reminder: "-", Docs: "-", Triage: "-", Rule: "-"}
-	// A skill install did not write and would not take over, or one a
-	// plugin provides, reads as external.
 	defer func() {
 		if hs.Skill == "-" && p.env.pluginSkill(name) {
 			hs.Skill = "external"
@@ -1899,7 +1709,7 @@ func (p *plan) status(name string) (hs HarnessStatus) {
 				}
 				want, err := treeWant(root)
 				if err != nil {
-					// An unknown status is not reported as external.
+					// docs/implementation-rules/internal-harness.md#skill-directories-and-status
 					hs.Notes = append(hs.Notes, "cannot tell whether "+root+" is install's: "+err.Error())
 
 					continue
@@ -1915,10 +1725,6 @@ func (p *plan) status(name string) (hs HarnessStatus) {
 		return hs
 	}
 	hs.Mode = rec.Mode
-	// A wired MCP entry reads as its kind, taken from the recorded item: the
-	// record's Binary lags behind the items while a switch between a URL and
-	// a stdio entry is partly applied. Without CLI-mode hooks or a stdio
-	// entry no binary runs.
 	if rec.Mode == ModeCLI {
 		hs.Binary = rec.Binary
 	}
@@ -1950,10 +1756,6 @@ func (p *plan) status(name string) (hs HarnessStatus) {
 	return hs
 }
 
-// stdioCommand reports whether the MCP item records a stdio entry, and
-// the command that entry runs when the item says. A Claude item carries
-// Stdio; a JSON member or TOML block of a stdio entry has a command, which
-// no URL entry has.
 func stdioCommand(it Item) (string, bool) {
 	switch it.Kind {
 	case KindClaudeMCP:
@@ -1994,8 +1796,6 @@ func stdioCommand(it Item) (string, bool) {
 	return "", false
 }
 
-// Status reports every known harness from the manifest and the files on
-// disk; it writes nothing.
 func (e Env) Status() ([]HarnessStatus, error) {
 	man, _, err := LoadManifest(e.ManifestPath())
 	if err != nil {
@@ -2008,7 +1808,7 @@ func (e Env) Status() ([]HarnessStatus, error) {
 	for i := range out {
 		out[i].Detected = e.Detect(out[i].Name)
 		if out[i].Name == "opencode-v1" && e.OpenCodeMajor() == 2 {
-			// Keyed on the record: opencode-v2 writes the same plugin file.
+			// docs/implementation-rules/internal-harness.md#skill-directories-and-status
 			if man.Harnesses["opencode-v1"] != nil {
 				out[i].Problems = append(out[i].Problems, "OpenCode 2 does not run the installed opencode-v1 plugin; run agentfeedback install opencode-v2, which replaces it")
 			}
@@ -2038,7 +1838,6 @@ func (e Env) Status() ([]HarnessStatus, error) {
 	return out, nil
 }
 
-// Recorded lists the harnesses the manifest records, in registry order.
 func (e Env) Recorded() ([]string, error) {
 	man, _, err := LoadManifest(e.ManifestPath())
 	if err != nil {
@@ -2054,7 +1853,6 @@ func (e Env) Recorded() ([]string, error) {
 	return out, nil
 }
 
-// Server is the server the manifest records, or "".
 func (e Env) Server() (string, error) {
 	man, _, err := LoadManifest(e.ManifestPath())
 	if err != nil {
@@ -2064,9 +1862,6 @@ func (e Env) Server() (string, error) {
 	return man.Server, nil
 }
 
-// LegacyHooks lists, in registry order, the harnesses whose recorded hook
-// still runs flush --hook, the entry installs wired before agentfeedback
-// hook; a reinstall replaces it.
 func (e Env) LegacyHooks() ([]string, error) {
 	man, _, err := LoadManifest(e.ManifestPath())
 	if err != nil {

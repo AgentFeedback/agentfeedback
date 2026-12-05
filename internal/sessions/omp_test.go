@@ -19,7 +19,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// These are synthetic public-schema fixtures, not copied private transcripts.
 func ompJSON(t *testing.T, value any) string {
 	t.Helper()
 	b, err := json.Marshal(value)
@@ -332,7 +331,6 @@ func TestOMPNonregularPaths(t *testing.T) {
 	if _, _, err := (ompReader{}).candidates(env); err == nil {
 		t.Fatal("symlinked root accepted")
 	}
-	// The configured root itself can be regular, but no ancestor may be a symlink.
 	env.OMPSessionsDir = filepath.Join(parent, "alias", "project")
 	if _, _, err := (ompReader{}).candidates(env); err == nil {
 		t.Fatal("symlinked ancestor accepted")
@@ -511,7 +509,6 @@ func TestOMPEndToEndAndCapture(t *testing.T) {
 	if key != Key(HarnessOMP, "e2e", out.Sessions[0].Events[0].Span, 0, DetectorVersion) {
 		t.Fatal("rescan changed idempotency key")
 	}
-	// The full-revision rule is local to omp; generic append-only semantics remain.
 	x := &transcript{head: "unchanged", size: 20}
 	old := int64(10)
 	now := time.Now().UnixMilli()

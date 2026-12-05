@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// TestUpdate_LockedGivesUp: a lock another holder keeps makes Update give
-// up at the deadline without counting.
 func TestUpdate_LockedGivesUp(t *testing.T) {
 	cache := t.TempDir()
 	path := StatePath(cache, "pi", "s")

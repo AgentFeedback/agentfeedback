@@ -136,7 +136,6 @@ func asAPIError(err error, target **client.APIError) bool {
 	return ok
 }
 
-// handlerTransport is a transport over any handler, for the failure paths.
 func handlerTransport(h http.Handler) http.RoundTripper {
 	t := &Target{handler: h}
 
@@ -171,7 +170,6 @@ func TestTransportCancellation(t *testing.T) {
 	stall := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 		_, _ = w.Write([]byte("head"))
-		// The second write blocks until the reader goes away.
 		_, err := w.Write([]byte("tail"))
 		if err == nil {
 			t.Error("the write after cancellation succeeded")
@@ -194,8 +192,6 @@ func TestTransportCancellation(t *testing.T) {
 	if _, err := io.ReadAll(resp.Body); err == nil || !strings.Contains(err.Error(), "context canceled") {
 		t.Fatalf("read after cancel: %v", err)
 	}
-	// Close returns once the handler is gone; with no database it has nothing
-	// else to close.
 	target.wg.Wait()
 
 	closed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -213,9 +209,7 @@ func TestTransportCancellation(t *testing.T) {
 	_ = resp.Body.Close()
 }
 
-// TestOpenCreatesOwnerOnly: a database Open creates is 0600 with its -wal
-// and -shm files after the first write, in a 0700 directory; a database
-// that already exists keeps the mode it had (doctor reports it).
+// docs/implementation-rules/internal-localmode.md#database-file-modes
 func TestOpenCreatesOwnerOnly(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("file modes are not meaningful on Windows")

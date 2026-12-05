@@ -26,7 +26,7 @@ To **use** AgentFeedback, read the [README](README.md): the binary, `agentfeedba
 
 | Task | Go to |
 |---|---|
-| Change service or client code | [`docs/develop.md`](docs/develop.md): layout, commands, invisible rules, verification |
+| Change service or client code | [`docs/develop.md`](docs/develop.md): layout, commands, invisible rules, verification; then the package's file in [`docs/implementation-rules/`](docs/implementation-rules/README.md): its rules and their reasons, which the code cites and does not repeat |
 | Change the API | [`docs/openapi.yaml`](docs/openapi.yaml), `schemas/` and `conformance/` are the contract, [`docs/api.md`](docs/api.md) its narrative; six artifacts move in one commit (see develop.md) |
 | Change a skill or its scripts | `internal/skillgen/source/` or `skills/<name>/scripts/`, then the skill gates in [`docs/develop.md`](docs/develop.md#verification-before-you-are-done); [`docs/recipes/http-curl.md`](docs/recipes/http-curl.md) and [`docs/recipes/http-powershell.md`](docs/recipes/http-powershell.md) are generated from the same source |
 | Change the session readers | [`docs/sessions.md`](docs/sessions.md) |
@@ -40,6 +40,7 @@ To **use** AgentFeedback, read the [README](README.md): the binary, `agentfeedba
 ## Before you change anything
 
 Read [`docs/develop.md`](docs/develop.md): the commands, the rules that are not visible in the code, and the verification gates live there and only there.
+The code carries no prose comments: a comment that is only a doc path and an anchor cites the section that holds the reason, and `just comment-check` fails any other comment ([rule 15](docs/README.md#writing-docs)).
 Every delivered change lands in a `vMAJOR.MINOR.PATCH` release, which a maintainer cuts when they decide ([`docs/releases.md`](docs/releases.md)).
 
 ## Reading the docs and their history

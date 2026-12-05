@@ -11,9 +11,6 @@ import (
 
 const primeSynopsis = "prime [--format text|cursor] [--full]"
 
-// runPrime prints the submission guidance a session starts with: the short
-// form that points at the skill, or with --full the whole guidance; as text,
-// or with --format cursor as the JSON Cursor's sessionStart hook reads.
 func runPrime(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("prime")
 	format := fs.String("format", "text", "text, or cursor for the JSON object Cursor's sessionStart hook reads")

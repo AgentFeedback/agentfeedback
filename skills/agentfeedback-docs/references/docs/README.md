@@ -19,6 +19,7 @@ Read it when you look for a doc, and before you write or change one.
 | [develop.md](develop.md) | You change the service, the client, a skill or a gate: layout, commands, the rules the code does not show, verification |
 | [releases.md](releases.md) | You cut, verify or recover a release, or need the notes of a version |
 | [integrations/clawhub.md](integrations/clawhub.md), [integrations/hermes.md](integrations/hermes.md), [integrations/nanoclaw.md](integrations/nanoclaw.md) | You submit AgentFeedback to that platform's catalog |
+| `docs/implementation-rules/README.md` | You change a package or a script: its rules that the code does not show, each with its reason, one file per package |
 | `README.md` | You meet the project: what it is, how to start, where to get it, the integrations |
 | `AGENTS.md` | You are an agent about to change this repository; it is the only instruction file |
 | `conformance/README.md` | You implement or change what a server does with bodies, identity, exports and imports |
@@ -51,7 +52,8 @@ Their numbers are stable: a gate message and a review cite "rule 6".
 5. **Links resolve and every doc is reachable from this index** (*checked*, anchors included).
    The route tables of `README.md` and `AGENTS.md` name every `.md` file under `docs/` too, the generated recipes included.
    A row of this index that names a file that is gone fails the gate.
-   In this index a doc outside `docs/` and the install playbooks is named by its path in a code span, which the gate reads as a link, because the index is copied into the docs skill and a link out of the copied set would not resolve there.
+   In this index a doc that is not copied into the docs skill (one outside `docs/` and the install playbooks, or under `docs/implementation-rules/`) is named by its path in a code span, which the gate reads as a link, because the index is copied into that skill and a link out of the copied set would not resolve there.
+   A directory under `docs/` with its own `README.md` is named in the route tables by that file alone, and that file links to every doc beside it.
    - *Why:* an unreachable doc does not exist for an agent that starts here; a broken anchor sends it to the top of a long file.
 6. **Every read is small** (*checked*: the caps, and that a long doc has a contents table with a row for every section).
    - **One sentence per line, at most 400 characters.**
@@ -70,7 +72,7 @@ Their numbers are stable: a gate message and a review cite "rule 6".
    Renaming a cited heading, or moving a doc, repoints every citation in the same commit.
    - *Why:* released binaries, catalog listings and `llms.txt` cite these paths and anchors, so a doc moves only for a strong reason.
    - *Note:* the gate reads the files git tracks or would track, and leaves out four kinds.
-     Tests and their fixtures may name a doc that does not exist.
+     A test's strings may name a doc that does not exist, so in a test only a pointer comment is read; fixtures under `testdata/` are not read.
      Generated and vendored files are changed at their source.
      The conformance data is a contract of its own, though `conformance/README.md` is read.
      The per-version notes of [releases.md](releases.md) describe the tree at their tag.
@@ -107,8 +109,20 @@ Their numbers are stable: a gate message and a review cite "rule 6".
     A doc names no host, account or private path of whoever wrote it.
     - *Why:* the docs ship in the binary and are read on every machine.
     - *Checked:* no.
+15. **No prose comments in code** (*checked* by `just comment-check`).
+    A program file holds code, the lines a tool reads, and doc pointers: a comment that is nothing but the comment mark, a space, and the path of a doc with an anchor, such as `// docs/implementation-rules/internal-store.md#binding-json`.
+    `just docs-check` resolves every pointer, in tests too.
+    What the code does goes into names, types and tests; why it must be so goes into the package's file under `docs/implementation-rules/`, and the code site that must keep the rule cites the section.
+    - **Programs** are Go (tests included), Python, shell and JavaScript.
+      In Python a module's docstring is the script's usage text and stays; a function's or a class's docstring is a comment.
+    - **Lines a tool reads** stay, in their exact form with no prose after them: a shebang, a license line, `//go:` and `//nolint` directives, a `// Output:` block of a Go example, a cgo preamble, `# shellcheck`, `# noqa`, a PEP 723 script block.
+      A script's usage text is what its `--help` prints, never a header comment.
+    - **The Go and Python checks use the languages' own parsers; the shell and JavaScript checks are hand scanners**, whose known limits are in the usage text of `scripts/check-comments.py`.
+    - **Not read:** configuration (YAML, TOML, the justfile, Dockerfiles, Nix, ignore files), fixtures under `testdata/`, the conformance kit, generated and vendored files.
+      Program text held in a string, such as the plugin files `internal/harness` writes into a harness, is data: its comments are for whoever opens that file, far from this repository.
+    - *Why:* a comment is a second home for a fact that no gate reads, so it goes stale beside the code that changed; a reason in a doc is found by a search, read in one section, and checked by rule 7 when it is cited.
 
-When the gate reads a doc wrongly, the gate is wrong: fix `scripts/check-docs.py` and add the case to `tests/docs/test_check_docs.py`; never change correct content to pass.
+When a gate reads a doc or a program wrongly, the gate is wrong: fix it (`scripts/check-docs.py`, `scripts/check-comments.py`, `scripts/commentcheck/`) and add the case to its tests; never change correct content to pass.
 
 ### Style
 
@@ -125,7 +139,7 @@ When the gate reads a doc wrongly, the gate is wrong: fix `scripts/check-docs.py
 |---|---|
 | How to run, wire, configure, back up or migrate | A section of [operate.md](operate.md) |
 | What a route does, with an example | [openapi.yaml](openapi.yaml) first, then [api.md](api.md); the six-artifact rule of [develop.md](develop.md#rules-that-are-not-visible-in-the-code) |
-| A rule the code must keep that the code does not show | [develop.md](develop.md#rules-that-are-not-visible-in-the-code) |
+| A rule the code must keep that the code does not show | The package's file under `docs/implementation-rules/`; a rule that spans packages, in [develop.md](develop.md#rules-that-are-not-visible-in-the-code) |
 | What the client collects, reads or writes | [security.md](security.md) |
 | What changed in a release | The version's notes in [releases.md](releases.md) |
 | How to submit to a new catalog | A new file under `docs/integrations/`, with a row here and in both route tables |

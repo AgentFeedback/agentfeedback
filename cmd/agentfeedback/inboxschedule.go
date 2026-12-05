@@ -21,8 +21,7 @@ const (
 	inboxLock   = ".cursor.lock"
 )
 
-// Keep the lock inode stable while cursor publication replaces its own inode.
-// The lock covers the pass, so an older invocation cannot overwrite newer progress.
+// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 func lockInbox(ctx context.Context, root *os.Root) (*os.File, error) {
 	f, err := root.OpenFile(inboxLock, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrExist) {
@@ -103,14 +102,13 @@ func orderInbox(names []string, cursor string) {
 	if found {
 		start++
 	}
-	// Rotate in place, including when the previous candidate was removed.
 	slices.Reverse(names[:start])
 	slices.Reverse(names[start:])
 	slices.Reverse(names)
 }
 
 func writeInboxCursor(root *os.Root, name string) error {
-	// File names need not be UTF-8 on Unix; JSON byte encoding preserves them.
+	// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 	body, err := json.Marshal([]byte(name))
 	if err != nil {
 		return err
@@ -138,8 +136,6 @@ func writeInboxCursor(root *os.Root, name string) error {
 	if err = root.Rename(tmp, inboxCursor); err != nil {
 		return err
 	}
-	// Windows cannot flush a read-only directory handle. The file itself was
-	// synced before rename; a power loss may replay an older cursor there.
 	if runtime.GOOS == "windows" {
 		return nil
 	}

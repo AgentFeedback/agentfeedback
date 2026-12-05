@@ -17,9 +17,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/skillgen"
 )
 
-// ToolErrorBody is the Error body of err as a tool result carries it, over
-// either MCP transport: a *core.Problem 1:1, anything else a logged internal
-// error. The request id is the one attached to ctx.
 func ToolErrorBody(ctx context.Context, err error) []byte {
 	body := errorBody{Error: codeInternal, Message: "internal error", RequestID: RequestIDFromContext(ctx)}
 	var p *core.Problem
@@ -35,12 +32,7 @@ func ToolErrorBody(ctx context.Context, err error) []byte {
 	return b
 }
 
-// handleMCP serves /mcp (preset false) and /mcp/{project} (preset true).
-// The key is checked before anything else, so an unauthenticated caller
-// learns nothing about methods or the transport. Then the preset is
-// normalised, the body is read under the create body limit, and the MCP
-// transport answers; its plain-text errors are rewritten into the Error
-// shape, while its JSON-RPC errors pass through for MCP clients to parse.
+// docs/implementation-rules/internal-api.md#mcp
 func (s *Server) handleMCP(preset bool) http.Handler {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		project := ""
@@ -78,14 +70,10 @@ func mcpTooLarge(w http.ResponseWriter, r *http.Request) {
 		"MCP request body over "+strconv.Itoa(mcp.RequestLimit)+" bytes (the create body limit plus 65536 bytes for the JSON-RPC message)", nil)
 }
 
-// maxDerivedBase is the longest request-derived base URL used; a longer
-// Host renders the placeholder, so client input cannot grow the server
-// cache or the instructions without bound.
+// docs/implementation-rules/internal-api.md#mcp
 const maxDerivedBase = 256
 
-// mcpErrorWriter holds back a response of status 400 or more whose
-// Content-Type is not application/json (the transport's plain-text errors),
-// so finish can answer it in the Error shape instead.
+// docs/implementation-rules/internal-api.md#mcp
 type mcpErrorWriter struct {
 	rw          http.ResponseWriter
 	wroteHeader bool
@@ -122,15 +110,13 @@ func (m *mcpErrorWriter) Write(b []byte) (int, error) {
 	return m.rw.Write(b)
 }
 
-// Flush lets the transport stream server-sent events; a held error is
-// never flushed.
+// docs/implementation-rules/internal-api.md#mcp
 func (m *mcpErrorWriter) Flush() {
 	if m.held == 0 {
 		_ = http.NewResponseController(m.rw).Flush()
 	}
 }
 
-// finish answers a held transport error in the Error shape.
 func (m *mcpErrorWriter) finish(r *http.Request) {
 	if m.held == 0 {
 		return
@@ -158,10 +144,7 @@ func (m *mcpErrorWriter) finish(r *http.Request) {
 	}
 }
 
-// baseURL is the server's base URL for rendered guidance: PUBLIC_URL when
-// configured, else the request's scheme and Host; derived reports the
-// latter. A Host that does not normalise yields "", which renders the
-// placeholder.
+// docs/implementation-rules/internal-api.md#mcp
 func (s *Server) baseURL(r *http.Request) (base string, derived bool) {
 	if s.publicURL != "" {
 		return s.publicURL, false
@@ -177,7 +160,6 @@ func (s *Server) baseURL(r *http.Request) (base string, derived bool) {
 	return base, true
 }
 
-// skillFormats are the forms GET /skill serves.
 var skillFormats = []string{skillgen.FormSkillMD, skillgen.FormAgentsMD, skillgen.FormPrompt}
 
 func (s *Server) handleSkill(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +189,6 @@ func (s *Server) handleSkill(w http.ResponseWriter, r *http.Request) {
 	writeRaw(w, http.StatusOK, "text/markdown; charset=utf-8", body)
 }
 
-// discovery is the document GET /.well-known/agentfeedback.json serves.
 type discovery struct {
 	Service    string        `json:"service"`
 	Version    string        `json:"version"`
@@ -225,7 +206,7 @@ type discoveryAuth struct {
 }
 
 func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
-	// The contract lists no 400 here, so the query string is ignored.
+	// docs/implementation-rules/internal-api.md#routing-and-route-errors
 	writeJSON(w, r, http.StatusOK, discovery{
 		Service:    "agentfeedback",
 		Version:    s.svc.Meta().ServiceVersion,

@@ -10,9 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Windows byte-range locks are not inherited. Instead, ownership is the open
-// file object's write-sharing denial, which remains effective until both the
-// parent and inherited child handles close. Never delete or replace this file.
+// docs/implementation-rules/internal-capture.md#automatic-sweep
 func openSweepLock(path string) (*os.File, bool, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -52,10 +50,7 @@ func detachSweep(cmd *exec.Cmd, lock *os.File) (string, error) {
 }
 
 func acceptSweepLock(lock *os.File) error {
-	// A readable handle to this inode is not ownership: FILE_SHARE_READ lets
-	// ordinary readers inspect metadata while the writer owns the lock. An
-	// unchanged-size truncate verifies write access, which no second open can
-	// obtain while the inherited write-sharing denial is alive.
+	// docs/implementation-rules/internal-capture.md#automatic-sweep
 	info, err := lock.Stat()
 	if err != nil {
 		return err

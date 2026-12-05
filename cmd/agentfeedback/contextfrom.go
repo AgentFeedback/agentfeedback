@@ -13,12 +13,9 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// sessionContext is submit --context-from: one entry (span) of a session
-// log is the source of the submission's key, occurred_at, harness, model,
-// project and context. The process's working directory and environment are
-// never read for it.
+// docs/sessions.md#filing-from-a-digest
 type sessionContext struct {
-	ref          string // <harness>:<session id>
+	ref          string
 	span         string
 	ordinal      int
 	allowUnknown bool
@@ -26,11 +23,8 @@ type sessionContext struct {
 	project      string
 }
 
-// contextFromOwned are the flags --context-from replaces.
 var contextFromOwned = []string{"key", "project", "harness", "model"}
 
-// locateContext checks the --context-from command line; resolve reads the
-// session once the config file is loaded.
 func locateContext(value string, ordinal int, allowUnknown bool, given map[string]bool) (*sessionContext, error) {
 	for _, f := range contextFromOwned {
 		if given[f] {
@@ -53,8 +47,7 @@ func locateContext(value string, ordinal int, allowUnknown bool, given map[strin
 	return &sessionContext{ref: ref, span: span, ordinal: ordinal, allowUnknown: allowUnknown}, nil
 }
 
-// resolve re-reads the session under the user's policy and points the
-// submitter's narrowing decision at the session's working directory.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func (c *sessionContext) resolve(s *submitter) error {
 	env, err := sessionsEnvFrom(os.Getenv, s.file)
 	if err != nil {
@@ -104,10 +97,7 @@ func refusedState(e *sessions.RefusedError) string {
 	return e.State
 }
 
-// collect gathers the project and machine groups in the session's working
-// directory when it still exists, with an empty environment: nothing of the
-// process filing the submission enters it. A working directory that is gone
-// gives its base name as the project and nothing else.
+// docs/sessions.md#filing-from-a-digest
 func (c *sessionContext) collect(s *submitter, nonCode map[string]string) collect.Result {
 	drop := append(slices.Clone(s.file.Context.Drop), s.decision.Drop...)
 	if c.facts.CwdExists {
@@ -136,8 +126,7 @@ func (c *sessionContext) collect(s *submitter, nonCode map[string]string) collec
 	return r
 }
 
-// apply sets the members the session owns over what stdin gave; model comes
-// from the session alone and is omitted when it records none.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-and-flush
 func (c *sessionContext) apply(obj rawObject) rawObject {
 	h, id, _ := sessions.ParseRef(c.ref)
 	obj = obj.setString("key", sessions.Key(h, id, c.span, c.ordinal, sessions.DetectorVersion))
@@ -155,8 +144,6 @@ func (c *sessionContext) apply(obj rawObject) rawObject {
 	return obj
 }
 
-// context is the provenance --context-from adds over the collected and the
-// stdin context; --context flags still go over it.
 func (c *sessionContext) context() map[string]string {
 	return map[string]string{
 		"origin": "session-scan", "detector": c.facts.Detector,

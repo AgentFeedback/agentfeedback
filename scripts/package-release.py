@@ -28,12 +28,8 @@ def release_version(tag):
     return tag[1:]
 
 
+# docs/implementation-rules/scripts.md#package-releasepy
 def verified_archives(tag, archives):
-    """Return {(release_os, release_arch): archive_bytes} after verifying all six.
-
-    No archive is opened until every expected archive matches SHA256SUMS.
-    Consumers (including other distribution formats) can safely reuse these bytes.
-    """
     version = release_version(tag)
     archives = Path(archives)
     expected = {
@@ -64,7 +60,6 @@ def verified_archives(tag, archives):
 
 
 def archive_binary(os_name, payload):
-    """Read the unique regular root binary without extracting archive paths."""
     binary = "agentfeedback.exe" if os_name == "windows" else "agentfeedback"
     if os_name == "windows":
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
@@ -73,7 +68,7 @@ def archive_binary(os_name, payload):
                 raise ValueError(f"archive must contain exactly one root {binary}")
             member = members[0]
             mode = member.external_attr >> 16
-            # DOS ZIP files commonly omit Unix file type bits entirely.
+            # docs/implementation-rules/scripts.md#package-releasepy
             if member.is_dir() or (mode & 0o170000) not in (0, 0o100000):
                 raise ValueError(f"nonregular binary member: {binary}")
             return archive.read(member)
@@ -90,7 +85,7 @@ def archive_binary(os_name, payload):
 def generate_npm(tag, archives, output):
     version = release_version(tag)
     verified = verified_archives(tag, archives)
-    # Validate every binary before writing any output package.
+    # docs/implementation-rules/scripts.md#package-releasepy
     binaries = {platform: archive_binary(platform[0], data) for platform, data in verified.items()}
     output = Path(output)
     templates = Path(__file__).parent / "npm"
@@ -141,7 +136,7 @@ def generate_npm(tag, archives, output):
 WHEEL_PLATFORMS = {
     ("linux", "amd64"): "manylinux_2_17_x86_64.musllinux_1_2_x86_64",
     ("linux", "arm64"): "manylinux_2_17_aarch64.musllinux_1_2_aarch64",
-    # Go 1.27 requires macOS 13; do not advertise older Python compatibility.
+    # docs/implementation-rules/scripts.md#package-releasepy
     ("darwin", "amd64"): "macosx_13_0_x86_64",
     ("darwin", "arm64"): "macosx_13_0_arm64",
     ("windows", "amd64"): "win_amd64",

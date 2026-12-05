@@ -20,19 +20,13 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/mcp"
 )
 
-// coverageFile is coverage.toml: the transports that serve the tools, and
-// one entry per OpenAPI operation.
 type coverageFile struct {
-	Transports map[string]string      `toml:"transports"`
-	Operations map[string]*opCoverage `toml:"operations"`
-	Local      map[string]*localTool  `toml:"local"`
-	// LocalArguments are arguments of shared tools served on stdio only.
-	LocalArguments map[string]*localTool `toml:"local_arguments"`
+	Transports     map[string]string      `toml:"transports"`
+	Operations     map[string]*opCoverage `toml:"operations"`
+	Local          map[string]*localTool  `toml:"local"`
+	LocalArguments map[string]*localTool  `toml:"local_arguments"`
 }
 
-// localTool is one [local] tool: served on stdio only, mirroring a CLI
-// command, with every argument mapped to a flag or a positional argument,
-// and the flags of the command no argument sets, each with its reason.
 type localTool struct {
 	Command   string               `toml:"command"`
 	Arguments map[string]*localArg `toml:"arguments"`
@@ -44,11 +38,8 @@ type localArg struct {
 	Arg  string `toml:"arg"`
 }
 
-// transports are the keys of coverage.toml's [transports] table.
 var transports = []string{"http", "stdio"}
 
-// opCoverage is one operation: the tool that calls it or the reason none
-// does, and an entry per parameter and body property.
 type opCoverage struct {
 	Tool       string                    `toml:"tool"`
 	Reason     string                    `toml:"reason"`
@@ -56,8 +47,6 @@ type opCoverage struct {
 	Body       map[string]*fieldCoverage `toml:"body"`
 }
 
-// fieldCoverage maps one parameter or body property to a tool argument or a
-// reason.
 type fieldCoverage struct {
 	Argument string `toml:"argument"`
 	Reason   string `toml:"reason"`
@@ -91,9 +80,6 @@ func loadCoverage(t *testing.T) *coverageFile {
 
 type fields struct{ params, body map[string]bool }
 
-// contractFields is every parameter of every location (path-item parameters
-// included) and every request-body property of every operation, by
-// operationId, plus every problem that keeps an operation from being checked.
 func contractFields(doc *openapi3.T) (map[string]fields, []string) {
 	out := map[string]fields{}
 	where := map[string]string{}
@@ -140,8 +126,6 @@ func contractFields(doc *openapi3.T) (map[string]fields, []string) {
 	return out, probs
 }
 
-// coverageProblems returns every discrepancy between the contract and the
-// coverage file, in both directions, sorted.
 func coverageProblems(doc *openapi3.T, cov *coverageFile) []string {
 	contract, probs := contractFields(doc)
 	add := func(format string, args ...any) { probs = append(probs, fmt.Sprintf(format, args...)) }
@@ -185,7 +169,6 @@ func coverageProblems(doc *openapi3.T, cov *coverageFile) []string {
 	return probs
 }
 
-// registered is the input-schema properties of every tool a server lists.
 type registered map[string]map[string]any
 
 func listTools(t *testing.T, e *env, path string) registered {
@@ -201,8 +184,6 @@ func listTools(t *testing.T, e *env, path string) registered {
 	return out
 }
 
-// toolProblems returns every tool or argument of the coverage file the
-// server lacks, sorted.
 func toolProblems(cov *coverageFile, tools registered) []string {
 	var probs []string
 	for id, oc := range cov.Operations {
@@ -248,11 +229,6 @@ func TestCoverage_ToolsAndArgumentsExist(t *testing.T) {
 	}
 }
 
-// localProblems returns every disagreement between the [local] table and
-// the tools the two transports register (stdio and http, by name), sorted:
-// stdio must register exactly the http tools plus the [local] tools, the
-// shared ones identically, each [local] tool with exactly its listed
-// arguments, and http none of them.
 func localProblems(cov *coverageFile, stdio, http map[string]string, stdioProps registered) []string {
 	var probs []string
 	add := func(format string, args ...any) { probs = append(probs, fmt.Sprintf(format, args...)) }
@@ -355,8 +331,6 @@ func localProblems(cov *coverageFile, stdio, http map[string]string, stdioProps 
 	return probs
 }
 
-// normalTool is the tools/list entry body, re-encoded with sorted keys,
-// without the input-schema properties args.
 func normalTool(body string, args []string) string {
 	var v map[string]any
 	if err := json.Unmarshal([]byte(body), &v); err != nil {
@@ -376,8 +350,6 @@ func normalTool(body string, args []string) string {
 	return string(b)
 }
 
-// hasArg reports whether the tools/list entry body has the input-schema
-// property arg.
 func hasArg(body, arg string) bool {
 	var v struct {
 		InputSchema struct {
@@ -391,7 +363,6 @@ func hasArg(body, arg string) bool {
 	return ok
 }
 
-// stdioProps is the input-schema properties of every tool stdio lists.
 func stdioProps(t *testing.T, cs *sdk.ClientSession) registered {
 	t.Helper()
 	res, err := cs.ListTools(context.Background(), nil)
@@ -405,9 +376,6 @@ func stdioProps(t *testing.T, cs *sdk.ClientSession) registered {
 	return out
 }
 
-// TestCoverage_TransportsServeTheSameTools: coverage.toml lists exactly the
-// transports; stdio serves the /mcp tools, identically, plus exactly the
-// [local] tools with their listed arguments; /mcp serves no [local] tool.
 func TestCoverage_TransportsServeTheSameTools(t *testing.T) {
 	cov := loadCoverage(t)
 	var keys []string

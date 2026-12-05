@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// sessionWith labels every rubric of a session through pick, which gets the
-// rubric and returns its label.
 func sessionWith(pick func(rb Rubric) string, skills ...string) Session {
 	l := func(name string) Label {
 		for _, rb := range Rubrics {
@@ -45,8 +43,6 @@ func TestGrade_AllBestIsA(t *testing.T) {
 }
 
 func TestGrade_Thresholds(t *testing.T) {
-	// efficiency, code_quality and procedure_compliance best, verbosity at
-	// the given label: 0.30 + 0.25 + 0.25 + 0.20 * score.
 	tests := []struct {
 		verbosity string
 		want      string

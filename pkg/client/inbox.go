@@ -6,30 +6,17 @@ import (
 	"path/filepath"
 )
 
-// InboxDir is the file inbox under the data directory: one envelope per
-// *.json file, written by an agent that cannot run the binary and ingested
-// by the CLI.
 func InboxDir(data string) string { return filepath.Join(data, "inbox") }
 
-// Delivery is the result of one Deliver.
 type Delivery struct {
-	// Outcome is submitted, duplicate, mismatch or rejected, or error when
-	// the body was not delivered and may be later (Retry or Hold).
 	Outcome Outcome
-	// Retry: the destination did not take it now (busy database, network,
-	// rate limit, 5xx); the same body may succeed later.
-	Retry bool
-	// Hold: a setting is wrong (the key or the URL); nothing else will be
-	// delivered until it is fixed.
-	Hold bool
-	// Problem is the destination's error body of a refusal, as received, cut
-	// at 64 KiB as in a rejected/ entry.
+	Retry   bool
+	Hold    bool
+	// docs/implementation-rules/pkg-client.md#inbox-delivery
 	Problem []byte
 }
 
-// Deliver sends body once, as Submit does, and keeps nothing: no spool
-// entry, no rejected/ file, no client log line and no note on stderr. The
-// caller owns the body and decides where it goes after the answer.
+// docs/implementation-rules/pkg-client.md#inbox-delivery
 func (c *Client) Deliver(ctx context.Context, body []byte) Delivery {
 	prepared, kind, key, err := PrepareBody(body)
 	if err != nil {

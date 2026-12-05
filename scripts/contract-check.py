@@ -54,13 +54,11 @@ from referencing.jsonschema import DRAFT202012
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_FILES = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "schemas").rglob("*.json"))
-# Describe repository or local data, not the API: exempt from the openapi.yaml reference check.
+# docs/implementation-rules/scripts.md#contract-checkpy
 REPOSITORY_DATA_SCHEMAS = {"schemas/checkup-report.v1.json", "schemas/integrations.v1.json"}
 OPENAPI = ROOT / "docs" / "openapi.yaml"
 OPENAPI_URI = "file:///docs/openapi.yaml"
 
-# JSON Schema 2020-12 keywords (core, applicator, validation, meta-data,
-# format-annotation, content, unevaluated vocabularies) plus the custom ones.
 JSON_SCHEMA_KEYWORDS = {
     "$schema", "$id", "$ref", "$anchor", "$dynamicRef", "$dynamicAnchor", "$vocabulary", "$comment", "$defs",
     "allOf", "anyOf", "oneOf", "not", "if", "then", "else", "dependentSchemas", "prefixItems", "items", "contains",
@@ -79,7 +77,6 @@ X_KEYWORDS = {
     "x-unique-by": lambda v: isinstance(v, str) and v != "key",
     "x-on-violation": lambda v: v in ("warn", "truncate", "move"),
 }
-# Positions whose values are schemas, for the keyword walk.
 _SCHEMA_MAP_KEYWORDS = {"properties", "patternProperties", "$defs", "dependentSchemas"}
 _SCHEMA_KEYWORDS = {"additionalProperties", "items", "contains", "propertyNames", "not", "if", "then", "else",
                     "unevaluatedItems", "unevaluatedProperties", "contentSchema"}
@@ -97,7 +94,6 @@ def load_json(path: Path):
 
 
 def walk_schema(schema, where: str, on_schema) -> None:
-    """Call on_schema(subschema, where) for every schema object."""
     if isinstance(schema, bool):
         return
     if not isinstance(schema, dict):
@@ -165,8 +161,6 @@ def pointer_escape(token: str) -> str:
 
 
 def validate_openapi_examples(doc: dict, registry: Registry) -> int:
-    """Validate every example/examples[].value in the OpenAPI document against
-    the schema of its media type, and every example on a schema object."""
     count = 0
 
     def check(example, pointer: str, where: str) -> None:
@@ -214,7 +208,6 @@ def validate_openapi_examples(doc: dict, registry: Registry) -> int:
 
 
 def _pointer_of(where: str) -> str:
-    """walk_schema builds paths with raw names; turn one into a JSON Pointer."""
     parts = where.split("/")[1:]
     return "/" + "/".join(pointer_escape(part) for part in parts)
 
@@ -288,9 +281,8 @@ _MARKER_FORMS = ("`<!-- example: <operationId> -->`, `<!-- example: <operationId
                  "or `<!-- example: <operationId> response <status> -->`")
 
 
+# docs/implementation-rules/scripts.md#contract-checkpy
 def _fence_open(line: str):
-    """The opening-fence match, or None. A backtick fence whose info string
-    contains a backtick is not a fence (CommonMark; as check-docs.py)."""
     m = _FENCE.match(line)
     if m and m.group(1)[0] == "`" and "`" in m.group(2):
         return None
@@ -298,8 +290,6 @@ def _fence_open(line: str):
 
 
 def _deref(doc: dict, node, pointer: str, where: str):
-    """Follow local $refs (#/...) on an OpenAPI object; return it and its
-    pointer, or (None, None) after fail() when a target does not exist."""
     while isinstance(node, dict) and isinstance(node.get("$ref"), str) and node["$ref"].startswith("#/"):
         ref = node["$ref"]
         pointer = ref[1:]
@@ -314,8 +304,6 @@ def _deref(doc: dict, node, pointer: str, where: str):
 
 
 def check_api_examples(doc: dict, registry: Registry, text: str, name: str) -> int:
-    """Check the example markers in text (the Markdown file shown as name);
-    return the validated count."""
     ops: dict[str, tuple[dict, str]] = {}
     for path, item in (doc.get("paths") or {}).items():
         for method, op in item.items():
@@ -418,8 +406,7 @@ AGENT_PLUGINS = ROOT / "internal" / "skillgen" / "testdata" / "agent-plugins" / 
 
 
 def check_agent_plugin() -> None:
-    # Here, not in Go: the plugin schema's name pattern has a lookahead, which Go's regexp lacks.
-    # The bundle with the golden mcp.json its server render adds, and the NanoClaw template.
+    # docs/implementation-rules/scripts.md#contract-checkpy
     bundles = ((("plugins/agentfeedback/plugin.json", "plugin.schema.json"),
                 ("internal/skillgen/testdata/agent-plugin-mcp.json", "mcp.schema.json")),
                (("integrations/nanoclaw/agentfeedback/plugin.json", "plugin.schema.json"),
@@ -441,7 +428,7 @@ def main() -> int:
     for rel, schema in schemas.items():
         try:
             Draft202012Validator.check_schema(schema)
-        except Exception as e:  # jsonschema.SchemaError
+        except Exception as e:
             fail(f"{rel}: not a valid JSON Schema 2020-12 document: {e}")
         if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
             fail(f"{rel}: $schema must name draft 2020-12")
@@ -505,7 +492,7 @@ def main() -> int:
     try:
         if run_fixtures() != 0:
             fail("conformance fixtures disagree with the reference implementation")
-    except Exception as e:  # a schema the reference cannot apply, or a malformed fixture
+    except Exception as e:
         fail(f"reference implementation failed: {e!r}")
 
     if problems:

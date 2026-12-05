@@ -21,8 +21,6 @@ import (
 
 var clockStart = time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
 
-// live is the v1 API over a fresh temporary database, with a clock that moves
-// one second per reading and a log of every request's method and path.
 type live struct {
 	srv *httptest.Server
 	key string
@@ -30,8 +28,6 @@ type live struct {
 	log []string
 }
 
-// liveServer starts the server and points the client at it; call isolate
-// first.
 func liveServer(t *testing.T) *live {
 	t.Helper()
 	l := newLive(t, testKey)
@@ -41,8 +37,6 @@ func liveServer(t *testing.T) *live {
 	return l
 }
 
-// newLive starts the server with key as its API key and leaves the client's
-// environment alone.
 func newLive(t *testing.T, key string) *live {
 	t.Helper()
 	db := openDB(t, filepath.Join(t.TempDir(), "live.db"))
@@ -75,7 +69,6 @@ func (l *live) requests() []string {
 	return append([]string(nil), l.log...)
 }
 
-// call sends one request with the server's key and returns status and body.
 func (l *live) call(t *testing.T, method, path, body string) (int, []byte) {
 	t.Helper()
 	var rd io.Reader
@@ -103,7 +96,6 @@ func (l *live) call(t *testing.T, method, path, body string) (int, []byte) {
 	return resp.StatusCode, raw
 }
 
-// seed creates one submission through the server and returns its id and uid.
 func (l *live) seed(t *testing.T, body string) (int64, string) {
 	t.Helper()
 	status, raw := l.call(t, http.MethodPost, "/api/v1/submissions", body)
@@ -120,7 +112,6 @@ func (l *live) seed(t *testing.T, body string) (int64, string) {
 	return out.Submission.ID, out.Submission.UID
 }
 
-// record returns one record as the server stores it.
 func (l *live) record(t *testing.T, id int64) map[string]any {
 	t.Helper()
 	status, raw := l.call(t, http.MethodGet, fmt.Sprintf("/api/v1/submissions/%d", id), "")
@@ -132,7 +123,6 @@ func (l *live) record(t *testing.T, id int64) map[string]any {
 	return rec
 }
 
-// stub serves fn and points the client at it; call isolate first.
 func stub(t *testing.T, fn http.HandlerFunc) {
 	t.Helper()
 	srv := startServer(t, fn)
@@ -140,7 +130,6 @@ func stub(t *testing.T, fn http.HandlerFunc) {
 	t.Setenv(envAPIKey, testKey)
 }
 
-// lastLine is the last line of stdout.
 func lastLine(s string) string {
 	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
 
@@ -492,7 +481,6 @@ func TestAPIErrors_RedirectAndTooLarge(t *testing.T) {
 	}
 }
 
-// writeOversized answers 200 with a body one byte over the client's limit.
 func writeOversized(w http.ResponseWriter) {
 	chunk := []byte(strings.Repeat(" ", 1<<20))
 	for range 48 {

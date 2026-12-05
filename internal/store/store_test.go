@@ -50,7 +50,6 @@ func TestOpenAppliesSchemaAndIsIdempotent(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 
-	// Reopening an already-migrated database is a no-op.
 	db, err = Open(ctx, path)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
@@ -83,8 +82,7 @@ func TestOpenRefusesNewerSchema(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 
-	// A database written by a newer binary must not be opened: writing rows a
-	// newer schema no longer expects is worse than refusing to start.
+	// docs/operate.md#upgrading-and-downgrading
 	if _, err := Open(ctx, path); !errors.Is(err, ErrSchemaTooNew) {
 		t.Fatalf("expected ErrSchemaTooNew, got %v", err)
 	}
@@ -96,8 +94,7 @@ func TestOpenRefusesADatabaseItDidNotCreate(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "v3.db")
 
-	// The previous major version's database: tables, schema_version = 1, no
-	// stamp. Its version number alone would pass the too-new check.
+	// docs/implementation-rules/internal-store.md#opening-and-migrating
 	raw, err := sql.Open("sqlite", dsn(path, true))
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +120,6 @@ func TestOpenRefusesADatabaseItDidNotCreate(t *testing.T) {
 		t.Fatalf("error must name the file and the way out, got %q", err)
 	}
 
-	// Any schema object counts, not only tables.
 	viewOnly := filepath.Join(t.TempDir(), "views.db")
 	raw, err = sql.Open("sqlite", dsn(viewOnly, true))
 	if err != nil {
@@ -146,8 +142,7 @@ func TestConcurrentFirstOpensAgreeOnOneSchema(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "shared.db")
 
-	// serve and a restore starting on the same fresh file at once: both
-	// must come up, and schema_version must hold exactly one row.
+	// docs/implementation-rules/internal-store.md#opening-and-migrating
 	const openers = 4
 	var wg sync.WaitGroup
 	errs := make(chan error, openers)
@@ -192,8 +187,7 @@ func TestOpenResumesAfterAnInterruptedFirstOpen(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "partial.db")
 
-	// The stamp is written before anything else, so a crash right after it
-	// leaves a stamped database without tables; the next open completes it.
+	// docs/implementation-rules/internal-store.md#opening-and-migrating
 	raw, err := sql.Open("sqlite", dsn(path, true))
 	if err != nil {
 		t.Fatal(err)
@@ -230,8 +224,7 @@ func TestOpenOfACurrentDatabaseTakesNoWriteLock(t *testing.T) {
 	}
 	defer func() { _ = first.Close() }()
 
-	// A writer holding the lock (serve mid-insert) must not stall a second
-	// open of a database that needs no migration (a backup, an import).
+	// docs/implementation-rules/internal-store.md#opening-and-migrating
 	tx, err := first.writer.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -258,13 +251,11 @@ func TestApplyMigrationRechecksTheVersionUnderTheLock(t *testing.T) {
 	}
 	known := migs[len(migs)-1].version
 
-	// Another opener applied the migration after this one read version 0:
-	// applying it again must be a no-op, not "table already exists".
+	// docs/implementation-rules/internal-store.md#opening-and-migrating
 	if err := db.applyMigration(ctx, migs[0], known); err != nil {
 		t.Fatalf("re-applying an applied migration: %v", err)
 	}
 
-	// A newer binary migrated the file in that window: refuse it.
 	if err := db.Write(ctx, func(q Querier) error {
 		_, err := q.ExecContext(ctx, "UPDATE schema_version SET version = ?", known+1)
 
@@ -288,8 +279,7 @@ func TestPingWhileBusyReportsCancellation(t *testing.T) {
 	}
 	defer func() { _ = holder.Close() }()
 	holder.SetMaxOpenConns(1)
-	// An exclusive lock keeps every other connection busy, the WAL switch
-	// of a new one included.
+	// docs/implementation-rules/internal-store.md#connection-pools-and-the-write-lock
 	if _, err := holder.ExecContext(ctx, "PRAGMA locking_mode = EXCLUSIVE"); err != nil {
 		t.Fatal(err)
 	}
@@ -302,8 +292,6 @@ func TestPingWhileBusyReportsCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	// The lock must be observed first, so the deadline has a busy cause
-	// to wrap.
 	if err := db.PingContext(ctx); !IsBusy(err) {
 		t.Fatalf("expected the held lock to make a ping busy, got %v", err)
 	}
@@ -347,7 +335,7 @@ func TestSchemaShape(t *testing.T) {
 		"ix_submissions_category", "ix_submissions_fix_status", "ix_submissions_hash_created",
 		"ix_submissions_kind_created", "ix_submissions_machine", "ix_submissions_occurred",
 		"ix_submissions_open", "ix_submissions_origin", "ix_submissions_project", "ix_submissions_verdict",
-		"sqlite_autoindex_submissions_1", // uid UNIQUE
+		"sqlite_autoindex_submissions_1",
 		"ux_submissions_key",
 	}
 	sort.Strings(want)
@@ -355,9 +343,7 @@ func TestSchemaShape(t *testing.T) {
 		t.Fatalf("indexes\n got %v\nwant %v", got, want)
 	}
 
-	// The two friction projections and the context origin are VIRTUAL
-	// generated columns (hidden = 2 in table_xinfo), so the payload and the
-	// context stay the single source of truth.
+	// docs/implementation-rules/internal-store.md#schema-shape
 	xinfo, err := db.reader.QueryContext(ctx, `SELECT name, hidden FROM pragma_table_xinfo('submissions') WHERE hidden <> 0`)
 	if err != nil {
 		t.Fatal(err)
@@ -392,7 +378,6 @@ func TestSetSequenceNeverLowersTheCounter(t *testing.T) {
 		if err := SetSequence(ctx, q, 1000); err != nil {
 			return err
 		}
-		// A lower value must not rewind the counter.
 		if err := SetSequence(ctx, q, 10); err != nil {
 			return err
 		}
@@ -427,8 +412,6 @@ func TestOpenMigratesAPopulatedVersion1Database(t *testing.T) {
 		}
 		mustInsert(t, db, s)
 	}
-	// Back to the version-1 shape: no origin column, no origin index, no
-	// session or capture tables.
 	if err := db.Write(ctx, func(q Querier) error {
 		for _, stmt := range []string{
 			"DROP TABLE sessions_seen",

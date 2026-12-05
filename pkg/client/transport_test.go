@@ -13,12 +13,10 @@ import (
 	"time"
 )
 
-// roundTripFunc adapts a function to http.RoundTripper.
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// answer503 answers every request with a 503 problem body.
 func answer503(r *http.Request) (*http.Response, error) {
 	return &http.Response{
 		StatusCode: 503,
@@ -58,10 +56,6 @@ func TestNewTransport(t *testing.T) {
 	}
 }
 
-// TestSubmitLocalSpools: a submission the local database cannot take now
-// (503 through the Transport) is spooled with destination local and no
-// backoff, outcome spooled, and the next Flush over the same transport
-// delivers it, while a Flush bound to a server leaves it in place.
 func TestSubmitLocalSpools(t *testing.T) {
 	data, cache, stderr := t.TempDir(), t.TempDir(), &bytes.Buffer{}
 	var up atomic.Bool
@@ -94,7 +88,6 @@ func TestSubmitLocalSpools(t *testing.T) {
 		t.Error("the body was echoed although it was spooled")
 	}
 
-	// A flush bound to a server never takes a local entry.
 	remote, err := New(Config{URL: "http://h.example", APIKey: testKey, DataDir: data, CacheDir: cache, HTTP: &http.Client{Transport: roundTripFunc(answer503)}, Stderr: stderr, Now: func() time.Time { return t0 }})
 	if err != nil {
 		t.Fatal(err)
@@ -106,8 +99,6 @@ func TestSubmitLocalSpools(t *testing.T) {
 		t.Errorf("mismatch not named: %s", stderr)
 	}
 
-	// Still down: the local pass stops after the first entry, which keeps
-	// its place without a backoff.
 	c.Submit(context.Background(), []byte(`{"kind":"friction","summary":"t"}`))
 	if rep := c.Flush(context.Background()); rep.Pending != 1 || rep.Stopped != "server_503" || rep.Flushed != 0 {
 		t.Fatalf("flush while down %+v", rep)
@@ -127,11 +118,6 @@ func TestSubmitLocalSpools(t *testing.T) {
 	}
 }
 
-// TestFlushDestinationBinding: a spool holding entries for two servers is
-// flushed by a client of one of them: its entry goes, the other stays and is
-// named, even past its retention (only its own destination's flush expires
-// it); an entry without a destination is quarantined, never sent, with an
-// error line in the client log.
 func TestFlushDestinationBinding(t *testing.T) {
 	var hits atomic.Int64
 	srv := acceptingServer(t, &hits)
@@ -173,7 +159,6 @@ func TestFlushDestinationBinding(t *testing.T) {
 		t.Error("the quarantine left no client log line")
 	}
 
-	// A URL change never delivers the other server's entry.
 	hits.Store(0)
 	e2 := newTestEnv(t, srv.URL+"/", nil)
 	e2.data = e.data

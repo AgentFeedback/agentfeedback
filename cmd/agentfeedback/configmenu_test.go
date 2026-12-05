@@ -18,7 +18,7 @@ func configMenuEnv(t *testing.T) installEnv {
 	t.Helper()
 	e := newInstallEnv(t)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(e.home, ".local", "share"))
-	// Repository discovery must not read the checkout's own policy.
+	// docs/implementation-rules/cmd-agentfeedback.md#tests
 	t.Chdir(e.home)
 
 	return e
@@ -45,7 +45,7 @@ func configMenuChoice(t *testing.T, key string) int {
 }
 
 func TestConfigMenuGolden(t *testing.T) {
-	// Read fixtures before configMenuEnv changes the working directory.
+	// docs/implementation-rules/cmd-agentfeedback.md#tests
 	want, err := os.ReadFile(filepath.Join("testdata", "config", "menu.golden"))
 	if err != nil {
 		t.Fatal(err)
@@ -259,8 +259,6 @@ func TestConfigMenuSingleHarnessAndBufferedInstallPrompt(t *testing.T) {
 	other := filepath.Join(e.home, ".cursor")
 	putFile(t, filepath.Join(other, "mcp.json"), "{\"mcpServers\":{}}\n", 0o600)
 	before := snapshot(t, other)
-	// The initial menu read buffers the target, install's destination answer,
-	// and the following edit. Forwarding the original stdin would lose them.
 	input := fmt.Sprintf("%d\ncodex\nlocal\n%d\ntrue\n0\n", len(configEditableKeys())+2, configMenuChoice(t, "context.cwd"))
 	stdout, stderr := configMenuRun(t, input)
 	if !strings.Contains(stderr, `AgentFeedback server ("local", "cloud" or a URL): `) {
@@ -279,7 +277,7 @@ func TestConfigMenuSingleHarnessAndBufferedInstallPrompt(t *testing.T) {
 		t.Fatalf("buffered post-install edit was lost: cwd=%v err=%v", file.Context.Cwd, err)
 	}
 	sameTree(t, "other harness after install", snapshot(t, other), before)
-	// An independently installed harness must survive a single-target removal.
+	// docs/implementation-rules/cmd-agentfeedback.md#config-menu
 	if err := runInstall([]string{"cursor", "--server", "local"}, strings.NewReader(""), io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}

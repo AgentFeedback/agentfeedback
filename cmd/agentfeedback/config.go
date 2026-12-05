@@ -13,13 +13,8 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/skillgen"
 )
 
-// defaultListenAddr is the loopback address serve listens on when
-// HTTP_LISTEN_ADDR is unset; the container image sets 0.0.0.0:8080.
 const defaultListenAddr = "127.0.0.1:8090"
 
-// config is the server environment. DatabasePath defaults to the
-// data-directory database (localDBPath), the file local mode uses, so serve on
-// the same machine serves the same queue.
 type config struct {
 	APIKey          string
 	DatabasePath    string
@@ -29,13 +24,9 @@ type config struct {
 	LogLevel        string
 	PublicURL       string
 	MCPInstructions string
-	// ScrubIngest is INGEST_SCRUB=on: serve replaces known secret formats in
-	// summary and payload strings before storing them.
-	ScrubIngest bool
+	ScrubIngest     bool
 }
 
-// defaultServiceVersion is the build version without a leading "v", the form
-// /api/v1/meta reports; SERVICE_VERSION overrides it.
 func defaultServiceVersion() string {
 	return strings.TrimPrefix(clientVersion().Version, "v")
 }
@@ -64,10 +55,7 @@ func envDurationOr(key string, fallback time.Duration) (time.Duration, error) {
 	return d, nil
 }
 
-// loadConfig reads the environment and fails fast on anything that would only
-// surface later as a failed write. An unset DATABASE_PATH means the
-// data-directory database, whose directory is created with mode 0700; an
-// explicit DATABASE_PATH must name a file in an existing directory.
+// docs/implementation-rules/cmd-agentfeedback.md#server-configuration
 func loadConfig(requireAPIKey bool) (config, error) {
 	cfg := config{
 		APIKey:          os.Getenv("API_KEY"),
@@ -135,8 +123,7 @@ func loadConfig(requireAPIKey bool) (config, error) {
 	return cfg, nil
 }
 
-// readKeyFile reads the key API_KEY_FILE names, with the rules of a key read
-// from stdin. Errors name the path, never the content.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func readKeyFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -161,7 +148,6 @@ func readKeyFile(path string) (string, error) {
 	return key, nil
 }
 
-// pathCause is err without the path a *fs.PathError repeats.
 func pathCause(err error) string {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
@@ -171,8 +157,7 @@ func pathCause(err error) string {
 	return err.Error()
 }
 
-// checkWritableDir verifies the database's directory exists and accepts writes,
-// so a misconfigured volume fails at boot rather than on the first submission.
+// docs/implementation-rules/cmd-agentfeedback.md#server-configuration
 func checkWritableDir(dir string) error {
 	info, err := os.Stat(dir)
 	if err != nil {

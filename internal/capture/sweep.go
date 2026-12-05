@@ -18,11 +18,7 @@ import (
 
 const sweepControlEnv = "AGENTFEEDBACK_CAPTURE_SWEEP"
 
-// SweepOptions contains permission already read from the matching destination's
-// cache. Sweep never discovers policy or opens transcripts. Executable defaults
-// to the running executable; Args and Env default to sessions push --due --json
-// and the current environment, respectively.
-// The child must resolve the same cache and data directories as its parent.
+// docs/implementation-rules/internal-capture.md#automatic-sweep
 type SweepOptions struct {
 	Policy     Policy
 	Config     Config
@@ -32,7 +28,6 @@ type SweepOptions struct {
 	Clock      func() time.Time
 }
 
-// LastRun is the credential- and transcript-free summary of one automatic run.
 type LastRun struct {
 	Started        time.Time  `json:"started"`
 	Finished       time.Time  `json:"finished"`
@@ -58,10 +53,6 @@ type sweepStart struct {
 	Started time.Time `json:"started"`
 }
 
-// Sweep tries once to launch a bounded, detached push. Disabled or incomplete
-// permission, a busy lock, and a quiet-period hit are successful no-ops. Only the
-// child runs Push, which refreshes consent and enforces the configured budget
-// and batch. No network work happens here.
 func Sweep(cache, dataDir string, opts SweepOptions) error {
 	if !usablePolicy(opts.Policy) {
 		return nil
@@ -94,8 +85,7 @@ func Sweep(cache, dataDir string, opts SweepOptions) error {
 	if err != nil || !locked {
 		return err
 	}
-	// Close, never LOCK_UN: the child inherits this same lock ownership. An
-	// explicit unlock here would also unlock the child's open file description.
+	// docs/implementation-rules/internal-capture.md#automatic-sweep
 	defer func() { _ = lock.Close() }()
 	startedPath := filepath.Join(cache, "push.last-started")
 	previous, err := readSweepFile(startedPath)
@@ -163,8 +153,6 @@ func Sweep(cache, dataDir string, opts SweepOptions) error {
 		}
 	}
 	cmd.Env = append(cmd.Env, sweepControlEnv+"="+string(controlJSON))
-	// Nil standard streams are connected to the null device by os/exec.
-	// Persist before Start so a fast child cannot finish before its start marker.
 	if err := writeSweepJSON(startedPath, sweepStart{Started: now}); err != nil {
 		return err
 	}
@@ -177,14 +165,12 @@ func Sweep(cache, dataDir string, opts SweepOptions) error {
 		}
 		return errors.Join(fmt.Errorf("sessions: cannot start sweep: %w", err), restoreErr)
 	}
-	// Reap while the parent lives; the detached child does not depend on this
-	// goroutine or on the parent's lifetime. Never wait on its work in a hook.
+	// docs/sessions.md#automatic-sweep
 	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
-// SweepRun owns the inherited lock until Finish or Close. It must remain open
-// for the complete Push call, including policy refresh and outcome recording.
+// docs/implementation-rules/internal-capture.md#automatic-sweep
 type SweepRun struct {
 	lock    *os.File
 	cache   string
@@ -194,10 +180,7 @@ type SweepRun struct {
 	readyAt time.Time
 }
 
-// AcceptSweep returns nil for an ordinary manual push. A control marker is not
-// sufficient: the inherited handle must name the stable lock inode, carry its
-// random ownership token, and still hold the platform lock. Invalid handoffs
-// fail closed rather than running an unprotected upload.
+// docs/implementation-rules/internal-capture.md#automatic-sweep
 func AcceptSweep(cache, dataDir string) (*SweepRun, error) {
 	raw := os.Getenv(sweepControlEnv)
 	if raw == "" {
@@ -243,7 +226,6 @@ func AcceptSweep(cache, dataDir string) (*SweepRun, error) {
 	if err := acceptSweepLock(lock); err != nil {
 		return fail(err)
 	}
-	// Do not accidentally hand the control marker to any subprocess of Push.
 	if err := os.Unsetenv(sweepControlEnv); err != nil {
 		return fail(err)
 	}
@@ -285,9 +267,7 @@ func (r *SweepRun) Continue(last LastRun, retryAt time.Time) (bool, error) {
 	return true, nil
 }
 
-// Finish persists a complete summary by owner-only atomic rename before
-// releasing ownership. A failed write still releases the lock and is returned
-// for the CLI's normal client log. The start cannot be supplied by the caller.
+// docs/implementation-rules/internal-capture.md#automatic-sweep
 func (r *SweepRun) Finish(last LastRun) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -304,7 +284,6 @@ func (r *SweepRun) Finish(last LastRun) error {
 	return err
 }
 
-// Close releases a handoff without recording a completed run. It is idempotent.
 func (r *SweepRun) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -316,8 +295,7 @@ func (r *SweepRun) Close() error {
 	return err
 }
 
-// ReadLastRun reads the last complete automatic-run summary, never partial
-// progress. A missing record is the zero value, not an error.
+// docs/implementation-rules/internal-capture.md#automatic-sweep
 func ReadLastRun(cache string) (LastRun, error) {
 	var last LastRun
 	data, err := readSweepFile(filepath.Join(cache, "push.last-run.json"))

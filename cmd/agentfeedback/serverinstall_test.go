@@ -13,8 +13,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// installSetup runs serve --init in an isolated home and stands in a binary
-// path; it returns the serve --init outcome and the binary path.
 func installSetup(t *testing.T) (serveInitOutcome, string) {
 	t.Helper()
 	isolateServer(t)
@@ -110,7 +108,6 @@ func TestServerInstall(t *testing.T) {
 				}
 			}
 
-			// An existing file is refused without --force and replaced with it.
 			again, r2 := serverInstall(t, "--"+tc.mode)
 			if r2.code != 1 || again.Status != "error" || !strings.Contains(again.Message, "--force") {
 				t.Fatalf("second run %+v", r2)
@@ -284,7 +281,6 @@ func TestServerInstall_OptionalKeys(t *testing.T) {
 	text := `Say "hi" & <b>100%</b> of $HOME, ${X} %h $(id) ` + "`id`"
 	writeFile(t, si.EnvFile, string(base)+"PUBLIC_URL=https://feedback.example.com/\nMCP_INSTRUCTIONS='"+text+"'\n", 0o600)
 
-	// The shell reads the single-quoted value literally, as systemd does.
 	out, err := exec.Command("sh", "-c", `set -a; . "$1"; set +a; printf '%s|%s' "$PUBLIC_URL" "$MCP_INSTRUCTIONS"`, "sh", si.EnvFile).Output()
 	if err != nil || string(out) != "https://feedback.example.com/|"+text {
 		t.Fatalf("sourced serve.env: %q %v", out, err)
@@ -334,7 +330,6 @@ func TestServerInstall_OptionalKeys(t *testing.T) {
 		t.Fatalf("compose.yaml does not parse: %v\n%s", err, data)
 	}
 	got := compose.Services["agentfeedback"].Environment
-	// Compose turns $$ back into $ when it interpolates.
 	if got["PUBLIC_URL"] != "https://feedback.example.com" || strings.ReplaceAll(got["MCP_INSTRUCTIONS"], "$$", "$") != text {
 		t.Fatalf("compose environment %q", got)
 	}

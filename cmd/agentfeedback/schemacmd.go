@@ -9,8 +9,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// runSchema lists the schemas this binary ships or prints one verbatim: the
-// highest version of a kind, or the version named.
 func runSchema(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("schema")
 	asJSON := fs.Bool("json", false, "print the list as JSON (a schema is always JSON)")

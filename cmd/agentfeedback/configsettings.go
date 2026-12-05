@@ -14,8 +14,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// configSetting describes the effective machine configuration, not repository or
-// organization policy. Set distinguishes absent optional strings from defaults.
 type configSetting struct {
 	Key      string `json:"key"`
 	Value    any    `json:"value"`
@@ -163,8 +161,7 @@ func effectiveConfigSettings(mf modeFlags, getenv func(string) string) (path str
 	return path, file, settings, nil
 }
 
-// TOML's struct decoder matches names without case. Lookups and edits must do
-// the same rather than introducing a second, competing spelling of a known key.
+// docs/implementation-rules/cmd-agentfeedback.md#config-file
 func configSettingsHas(doc map[string]any, key string) bool {
 	parts := strings.SplitN(key, ".", 2)
 	for name, value := range doc {
@@ -243,8 +240,7 @@ func setConfigSetting(getenv func(string) string, key, raw string) error {
 	})
 }
 
-// Preserve an existing spelling, but refuse ambiguous case variants: the typed
-// decoder's winner must not depend on the encoder's ordering of map entries.
+// docs/implementation-rules/cmd-agentfeedback.md#config-file
 func configSettingsSpelling(doc map[string]any, key string) (string, error) {
 	name := ""
 	for candidate := range doc {
@@ -270,8 +266,7 @@ func parseConfigSetting(key, raw string) (any, error) {
 		paths := []string{}
 		text := strings.TrimSpace(raw)
 		if strings.HasPrefix(text, "[") {
-			// Decode elements separately so JSON null cannot silently become an
-			// empty string in a []string. Every element must really be a string.
+			// docs/implementation-rules/cmd-agentfeedback.md#config-file
 			var values []json.RawMessage
 			if err := json.Unmarshal([]byte(text), &values); err != nil {
 				return nil, invalid("a comma-separated list or JSON array of absolute or ~/ paths")

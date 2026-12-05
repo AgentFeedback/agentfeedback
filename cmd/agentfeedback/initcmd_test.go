@@ -12,7 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/harness"
 )
 
-// initRun runs init with --json and decodes its one line.
 func initRun(t *testing.T, stdin string, args ...string) (result, initResult) {
 	t.Helper()
 	r := runCLI(t, stdin, append([]string{"init", "--json"}, args...)...)
@@ -24,8 +23,6 @@ func initRun(t *testing.T, stdin string, args ...string) (result, initResult) {
 	return r, out
 }
 
-// detectHarnesses makes the named harnesses detected by their config
-// directories.
 func (e installEnv) detectHarnesses(t *testing.T, dirs ...string) {
 	t.Helper()
 	for _, d := range dirs {
@@ -105,14 +102,12 @@ func TestInit_YesLocalWiresDetected(t *testing.T) {
 	if !slices.ContainsFunc(next, func(c string) bool { return strings.Contains(c, "agentfeedback-triage") }) {
 		t.Errorf("next %q names no triage step", next)
 	}
-	// Local mode: the hooks nudge and send nothing.
 	if !slices.ContainsFunc(out.Hooks, func(h string) bool {
 		return strings.HasPrefix(h, "claude-code hook: counts the session's failed tool calls") && !strings.Contains(h, "spooled")
 	}) || !slices.Contains(out.Hooks, "claude-code session start: runs agentfeedback prime, which prints the reporting guidance into the session") {
 		t.Errorf("hooks %q", out.Hooks)
 	}
 
-	// The summary form names the same things.
 	r = runCLI(t, "", "init", "--yes")
 	for _, want := range []string{"mode:     local", "data:     " + dataRoot(t), "harness:  claude-code (skill wired", "check:    submit:", "next:     agentfeedback ui"} {
 		if r.code != 0 || !strings.Contains(r.stdout, want) {
@@ -129,7 +124,6 @@ func TestInit_ServerWritesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// No key: the URL alone, and the check waits for the key.
 	r, out := initRun(t, "", "--server", "https://feedback.example.test", "--yes")
 	if r.code != 0 || out.Status != "ok" || out.Mode != "remote" || out.Server != "https://feedback.example.test" || out.Config != cfg {
 		t.Fatalf("init: %+v", r)
@@ -154,7 +148,6 @@ func TestInit_ServerWritesConfig(t *testing.T) {
 		t.Errorf("hooks %q", out.Hooks)
 	}
 
-	// Run again: the configured server is kept and nothing is rewritten.
 	r, out = initRun(t, "", "--yes")
 	if r.code != 0 || out.Server != "https://feedback.example.test" || out.Config != "" {
 		t.Fatalf("second init: %+v", r)
@@ -188,7 +181,6 @@ func TestInit_Interactive(t *testing.T) {
 	e.detectHarnesses(t, ".claude", ".codex")
 	isTerminal = func() bool { return true }
 
-	// Enter for local, then one of the two detected harnesses.
 	r, out := initRun(t, "\ncodex\n")
 	if r.code != 0 || out.Mode != "local" || len(out.Harnesses) != 1 || out.Harnesses[0].Name != "codex" {
 		t.Fatalf("init: %+v", r)
@@ -198,7 +190,6 @@ func TestInit_Interactive(t *testing.T) {
 	}
 	checkE2E(t, out.E2E)
 
-	// A server, its key typed at the hidden prompt, and Enter for all.
 	l := newLive(t, testKey)
 	origSecret := readSecret
 	readSecret = func() (string, error) { return testKey, nil }
@@ -250,7 +241,6 @@ func TestInit_NothingDetected(t *testing.T) {
 		t.Fatalf("next %+v", out.Next)
 	}
 
-	// A named harness is wired even when it was not detected.
 	r, out = initRun(t, "", "--harnesses", "claude-code")
 	if h := harnessByName(out.Harnesses, "claude-code"); r.code != 0 || h == nil || h.Skill != "wired" {
 		t.Fatalf("init --harnesses claude-code: %+v", r)
@@ -296,7 +286,6 @@ func TestInit_FailedCheckIsShown(t *testing.T) {
 	l := newLive(t, testKey)
 	putFile(t, filepath.Join(e.home, ".config", "agentfeedback", "config.toml"), "url = '"+l.srv.URL+"'\napi_key = 'wrong-key'\n", 0o600)
 
-	// The summary names the failed step and what was wired before it.
 	r := runCLI(t, "", "init", "--yes")
 	if r.code != 1 || !strings.Contains(r.stdout, "check:    submit:   error:") || !strings.Contains(r.stdout, "harness:  claude-code (skill wired") {
 		t.Fatalf("init: %+v", r)
@@ -323,7 +312,6 @@ func TestInit_ConfiguredServerKeepsItsConfig(t *testing.T) {
 	if after, _ := os.ReadFile(cfg); string(after) != string(before) {
 		t.Fatalf("config changed: %s", after)
 	}
-	// The same server in the environment and no file: still refused.
 	if err := os.Remove(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -335,8 +323,6 @@ func TestInit_ConfiguredServerKeepsItsConfig(t *testing.T) {
 	if _, err := os.Stat(cfg); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("init wrote %s: %v", cfg, err)
 	}
-	// Without a key anywhere the check waits, and the next step does not
-	// replace a file it did not write.
 	r, out = initRun(t, "", "--yes", "--harnesses", "none")
 	if r.code != 0 || out.E2E[0].Outcome != "skipped" || strings.Contains(out.Next[0].Command, "--force") {
 		t.Fatalf("init: %+v", r)
@@ -352,7 +338,6 @@ func TestInit_RecordedServer(t *testing.T) {
 	}
 	cfg, _ := configPath(os.Getenv)
 
-	// Without a terminal, local would rewire away from the recorded server.
 	r, out := initRun(t, "", "--yes")
 	if r.code != 1 || !strings.Contains(out.Message, "wired to "+l.srv.URL) {
 		t.Fatalf("init: %+v", r)
@@ -364,7 +349,6 @@ func TestInit_RecordedServer(t *testing.T) {
 		t.Fatalf("claude-code %+v", h)
 	}
 
-	// On a terminal Enter keeps the recorded server.
 	if r, _ := installRun(t, "install", "claude-code", "--server", l.srv.URL); r.code != 0 {
 		t.Fatalf("install: %+v", r)
 	}
@@ -388,7 +372,6 @@ func TestInstall_NoHooks(t *testing.T) {
 	if data, _ := os.ReadFile(settings); !strings.Contains(string(data), "hook claude-code") {
 		t.Fatalf("settings.json without the hook: %s", data)
 	}
-	// --no-hooks takes the hooks and the reminder out and keeps the rest.
 	r, _ := installRun(t, "install", "claude-code", "--no-hooks")
 	st := listJSON(t)["claude-code"]
 	if r.code != 0 || st.Skill != "wired" || st.Rule != "wired" || st.Hook != "-" || st.Reminder != "-" {

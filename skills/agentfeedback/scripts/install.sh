@@ -1,34 +1,9 @@
 #!/usr/bin/env bash
-# Install the agentfeedback binary for this machine.
-#
-# Usage: install.sh [--version vX.Y.Z | --version vX.Y.Z-rc.N]
-#
-# A working agentfeedback (its `version` exits 0 within 10 seconds) already on
-# PATH or in ~/.local/bin is kept: the script prints its path and exits 0. One
-# on PATH that does not run is passed over; a file in ~/.local/bin that does not
-# run stops the script, which never overwrites it. Otherwise it downloads the archive for this OS
-# and architecture from a tagged GitHub release of AgentFeedback/agentfeedback,
-# verifies it against that release's SHA256SUMS, installs the binary to
-# ~/.local/bin and prints its path.
-#
-# Without --version (or AGENT_FEEDBACK_VERSION) it installs the latest stable
-# release; a pre-release is installed only when named. Any other version string
-# (a branch, a commit, a bare number) is refused.
-#
-# AGENT_FEEDBACK_RELEASE_URL replaces the release root with a local copy of the
-# same layout, file:// only: <root>/download/<tag>/<asset> and
-# <root>/latest/download/<asset>. No other source is accepted.
-#
-# Output: progress and errors on stderr; the binary's path as the last line of
-# stdout. Exit codes: 0 installed or already present, 1 failed (nothing was
-# installed), 2 refused (bad arguments, version or source).
-#
-# Requires: bash, curl, tar (unzip on windows), sha256sum or shasum, and the
-# standard tools awk, mktemp, cp, mv, chmod.
+# docs/implementation-rules/skills-agentfeedback-scripts.md#installsh
 set -euo pipefail
 
 RELEASES="https://github.com/AgentFeedback/agentfeedback/releases"
-# The tags scripts/release.sh accepts: no leading zeros.
+# docs/implementation-rules/skills-agentfeedback-scripts.md#installsh
 NUM='(0|[1-9][0-9]*)'
 TAG_RE="^v$NUM\\.$NUM\\.$NUM(-rc\\.$NUM)?\$"
 STABLE_RE="^$NUM\\.$NUM\\.$NUM\$"
@@ -38,6 +13,37 @@ say() { echo "install.sh: $*" >&2; }
 die() { say "$*"; exit 1; }
 refuse() { say "$*"; exit 2; }
 
+help() {
+  cat >&2 <<EOF
+$USAGE
+
+Install the agentfeedback binary for this machine.
+
+A working agentfeedback (its "version" exits 0 within 10 seconds) already on
+PATH or in ~/.local/bin is kept: the script prints its path and exits 0. One
+on PATH that does not run is passed over; a file in ~/.local/bin that does not
+run stops the script, which never overwrites it. Otherwise it downloads the
+archive for this OS and architecture from a tagged GitHub release of
+AgentFeedback/agentfeedback, verifies it against that release's SHA256SUMS,
+installs the binary to ~/.local/bin and prints its path.
+
+Without --version (or AGENT_FEEDBACK_VERSION) it installs the latest stable
+release; a pre-release is installed only when named. Any other version string
+(a branch, a commit, a bare number) is refused.
+
+AGENT_FEEDBACK_RELEASE_URL replaces the release root with a local copy of the
+same layout, file:// only: <root>/download/<tag>/<asset> and
+<root>/latest/download/<asset>. No other source is accepted.
+
+Output: progress and errors on stderr; the binary's path as the last line of
+stdout. Exit codes: 0 installed or already present, 1 failed (nothing was
+installed), 2 refused (bad arguments, version or source).
+
+Requires: bash, curl, tar (unzip on windows), sha256sum or shasum, and the
+standard tools awk, mktemp, cp, mv, chmod.
+EOF
+}
+
 version="${AGENT_FEEDBACK_VERSION:-}"
 pinned=false
 if [ -n "${AGENT_FEEDBACK_VERSION:-}" ]; then pinned=true; fi
@@ -46,9 +52,7 @@ while [ $# -gt 0 ]; do
     --version) [ $# -ge 2 ] || refuse "--version requires a value"
                version="$2" pinned=true; shift 2 ;;
     --version=*) version="${1#--version=}" pinned=true; shift ;;
-    -h|--help) echo "$USAGE" >&2
-               echo "installs the agentfeedback release binary to ~/.local/bin; see the comment at the top of this script" >&2
-               exit 0 ;;
+    -h|--help) help; exit 0 ;;
     *) refuse "unknown argument $1; $USAGE" ;;
   esac
 done
@@ -76,7 +80,7 @@ case "$(uname -m)" in
   x86_64|amd64) arch=amd64 ;;
   aarch64|arm64) arch=arm64 ;;
 esac
-# A shell translated by Rosetta reports x86_64 on Apple silicon.
+# docs/implementation-rules/skills-agentfeedback-scripts.md#installsh
 if [ "$os" = darwin ] && [ "$arch" = amd64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then
   arch=arm64
 fi
@@ -84,7 +88,7 @@ bin=agentfeedback ext=tar.gz
 if [ "$os" = windows ]; then bin=agentfeedback.exe ext=zip; fi
 
 dest="$HOME/.local/bin"
-kept() { # kept <path> [note]: report an existing binary and stop
+kept() {
   if [ -n "$version" ]; then
     say "agentfeedback is already installed at $1; $version was NOT installed: remove $1 first to install it"
   else
@@ -92,8 +96,7 @@ kept() { # kept <path> [note]: report an existing binary and stop
   fi
   echo "$1"; exit 0
 }
-# runs <path>: its `version` exits 0 within 10 seconds, run without the API key
-# in its environment. Used only to decide whether to keep an existing binary.
+# docs/implementation-rules/skills-agentfeedback-scripts.md#installsh
 runs() {
   ( unset AGENT_FEEDBACK_API_KEY; exec "$1" version ) >/dev/null 2>&1 </dev/null &
   local pid=$! ticks=0
@@ -104,7 +107,7 @@ runs() {
   wait "$pid"
 }
 on_path() { case ":$PATH:" in *":$dest:"*) return 0 ;; esac; return 1; }
-shadow=""   # an agentfeedback on PATH whose version fails, left in place
+shadow=""
 if existing=$(command -v agentfeedback 2>/dev/null); then
   if runs "$existing"; then kept "$existing"; fi
   if [ "${existing%.exe}" != "$dest/agentfeedback" ]; then
@@ -135,7 +138,7 @@ elif command -v shasum >/dev/null 2>&1; then sha256() { shasum -a 256 "$1" | cut
 else die "sha256sum or shasum is required"; fi
 
 if [ -n "$version" ]; then base="$root/download/$version"; else base="$root/latest/download"; fi
-# -q first: a ~/.curlrc must not change where or how the download happens.
+# docs/implementation-rules/skills-agentfeedback-scripts.md#installsh
 fetch() {
   curl -q -fsSL --proto "$proto" --proto-redir "$proto" --retry 2 \
     --connect-timeout 20 --speed-limit 1024 --speed-time 60 -o "$2" "$1"
@@ -149,7 +152,7 @@ if ! fetch "$base/SHA256SUMS" "$work/SHA256SUMS"; then
   die "could not download $base/SHA256SUMS; the latest release may predate the binary: name a release with --version"
 fi
 
-# sha256sum lines are "<hash>  <name>" or "<hash> *<name>".
+# docs/implementation-rules/skills-agentfeedback-scripts.md#installsh
 sums=$(awk -v os="$os" -v arch="$arch" -v ext="$ext" '{
   name = $2; sub(/^\*/, "", name)
   if (name ~ ("^agentfeedback_[^_]+_" os "_" arch "\\." ext "$")) print $1, name
@@ -179,9 +182,7 @@ else
 fi
 [ -f "$work/x/$bin" ] && [ ! -L "$work/x/$bin" ] || die "$asset does not contain the file $bin"
 
-# Stage in a fresh directory beside the target, so the final rename is atomic,
-# the staged file keeps its name (Windows runs only *.exe), and the binary runs
-# here rather than in a temp directory that may be mounted noexec.
+# docs/implementation-rules/skills-agentfeedback-scripts.md#installsh
 mkdir -p "$dest"
 stagedir=$(mktemp -d "$dest/.agentfeedback-install.XXXXXX")
 trap 'rm -rf "$work" "$stagedir"' EXIT

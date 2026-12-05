@@ -10,10 +10,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/sessions"
 )
 
-// Synthetic journals follow omp's version-3 SessionHeader/SessionMessageEntry
-// in packages/coding-agent/src/session/session-entries.ts and message types in
-// packages/ai/src/types.ts, upstream f2ee6ba9b3e00b379c7c12b9d99ef6369fd08f3f.
-// No source session data is included.
+// docs/implementation-rules/cmd-agentfeedback.md#test-fixtures
 func init() {
 	registerGoldenStore("omp", func(t *testing.T, home string) string {
 		cwd := filepath.Join(t.TempDir(), "omp-proj")

@@ -98,7 +98,6 @@ class PackagingTests(unittest.TestCase):
 
     def test_tampering_is_rejected_before_archive_parsing(self):
         self.fixtures()
-        # The first archive is malformed but checksummed; the last is tampered.
         first = self.archives / "agentfeedback_1.2.3_linux_amd64.tar.gz"
         original = hashlib.sha256(first.read_bytes()).hexdigest()
         first.write_bytes(b"not an archive")

@@ -54,7 +54,6 @@ func TestRedactAndMark(t *testing.T) {
 		t.Errorf("keyed replay of redacted content: created %v %s", replay.Created, replay.Record.AppendJSON(nil))
 	}
 
-	// Re-mark: processed_at kept, given fields replaced, absent ones kept.
 	remarked, err := s.Mark(ctx, orig.ID, []byte(`{"verdict":"invalid","resolution":"not a bug"}`))
 	if err != nil {
 		t.Fatal(err)

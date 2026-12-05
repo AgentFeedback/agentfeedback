@@ -12,8 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/canonjson"
 )
 
-// ExportParams are the export route's parameters; a nil pointer or an empty
-// Kind is absent. Limit nil exports every row.
 type ExportParams struct {
 	Kind    string
 	Since   *time.Time
@@ -21,13 +19,6 @@ type ExportParams struct {
 	Limit   *int
 }
 
-// Export writes export format 2 to w from one read transaction, streaming:
-// a header line {"export_format":2,"kind","since","after_id","exported_at"},
-// one line per full record in ascending id (tombstones as tombstones) and a
-// trailer {"export_complete":true,"count","first_id","last_id","sha256"},
-// where sha256 is the lower-case hex SHA-256 over the record lines, each
-// with its trailing newline. Validation failures are returned before
-// anything is written.
 func (s *Service) Export(ctx context.Context, p ExportParams, w io.Writer) error {
 	kind, err := token("kind", p.Kind)
 	if err != nil {

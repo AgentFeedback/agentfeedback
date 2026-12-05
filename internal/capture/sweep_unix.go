@@ -25,7 +25,7 @@ func openSweepLock(path string) (*os.File, bool, error) {
 		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
 			return fail(nil)
 		}
-		// Unsupported locking must fail closed, unlike advisory UI locks.
+		// docs/implementation-rules/internal-capture.md#automatic-sweep
 		return fail(err)
 	}
 	if err := f.Chmod(0o600); err != nil {

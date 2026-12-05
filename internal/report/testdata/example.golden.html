@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-6lrJoeDteEU0qjXsQ7vz9kM7KSXyWa/Z0BWlyQG6HC4=&#39;; script-src &#39;sha256-Dd7XE1Xn4vUBD0apNVH9akSqn0ENKCBGf6pxm67xQ3k=&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-6lrJoeDteEU0qjXsQ7vz9kM7KSXyWa/Z0BWlyQG6HC4=&#39;; script-src &#39;sha256-19Zl218n3dHTTfa/7JHLyldcaV3CMbB0cj2j9qVCOyo=&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <title>Agent checkup: D - agentfeedback</title>
 <style>/* Minimal styles; system fonts only. */
 body { font-family: system-ui, sans-serif; margin: 0; color: #1d1d1f; background: #fff; }
@@ -107,9 +107,7 @@ Rules read from the session log in 2 session(s), from the current files in 1.</p
 <footer>Made with AgentFeedback, agentfeedback.dev. This page was written on this machine and makes no network request.</footer>
 </main>
 <script type="application/json" id="card-data">{"grade":"D","score":"0.6792","rubrics":[{"title":"Efficiency","score":0.6667},{"title":"Code quality","score":0.75},{"title":"Procedure compliance","score":0.5},{"title":"Verbosity","score":0.8333}],"findings":["Database migrations are written without the db-migrate skill, and the column order is then fixed by trial and error.","Generated files are edited by hand instead of regenerated.","The linter runs after the commit, not before it."]}</script>
-<script>/* Draws the share card from the page's embedded data and saves it as a PNG.
-   Everything happens in the browser: no request leaves the page. */
-"use strict";
+<script>"use strict";
 (function () {
   var W = 1200, H = 675;
   var FONT = "system-ui, sans-serif";
@@ -118,7 +116,6 @@ Rules read from the session log in 2 session(s), from the current files in 1.</p
     var words = text.split(/\s+/), lines = [], line = "";
     for (var i = 0; i < words.length; i++) {
       var word = words[i];
-      // Cut on code points, never inside a surrogate pair.
       var chars = Array.from(word);
       while (ctx.measureText(word).width > width && chars.length > 1) {
         var cut = chars.length - 1;

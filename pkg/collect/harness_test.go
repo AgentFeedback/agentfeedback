@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// allowedEnv is the documented allow-list, written out independently of the
-// harnesses table.
 var allowedEnv = map[string]bool{
 	"PI_CODING_AGENT_DIR": true, "OMP_PROFILE": true,
 	"PI_CODING_AGENT": true, "PI_PROFILE": true, "PI_MODEL": true,
@@ -23,7 +21,7 @@ func TestHarnessAllowList(t *testing.T) {
 	tests := []struct {
 		harness string
 		markers []string
-		vars    map[string]string // variable -> context key
+		vars    map[string]string
 		model   string
 	}{
 		{"omp", []string{"PI_CODING_AGENT_DIR", "OMP_PROFILE"}, map[string]string{"OMP_PROFILE": "profile"}, ""},
@@ -53,7 +51,6 @@ func TestHarnessAllowList(t *testing.T) {
 				if tt.model != "" && tt.model != marker {
 					env[tt.model] = "model-x"
 				}
-				// Another harness's variable must not leak into this report.
 				if tt.harness != "claude-code" {
 					env["CLAUDE_CODE_SESSION_ID"] = "leak"
 					env["CLAUDE_EFFORT"] = "leak"
@@ -120,8 +117,6 @@ func TestSessionOverride(t *testing.T) {
 	}
 }
 
-// hostileEnv carries secrets and look-alike variables with unique canary
-// values beside the allow-listed ones.
 func hostileEnv() map[string]string {
 	env := map[string]string{}
 	for _, name := range []string{

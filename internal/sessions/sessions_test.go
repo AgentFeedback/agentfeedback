@@ -24,8 +24,6 @@ import (
 
 var update = flag.Bool("update", false, "rewrite testdata/digest.golden.json")
 
-// defaultCwd is the cwd fixtures record unless a test sets one: it does not
-// exist, so only the user rules apply to it.
 const defaultCwd = "/nonexistent-af/proj"
 
 type world struct {
@@ -73,7 +71,6 @@ func (w *world) env() Env {
 	}
 }
 
-// fixture reads testdata/name with its placeholders filled.
 func fixture(t *testing.T, name, sid, cwd string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", name))
@@ -84,7 +81,6 @@ func fixture(t *testing.T, name, sid, cwd string) string {
 	return strings.NewReplacer("{{SID}}", sid, "{{CWD}}", cwd).Replace(string(b))
 }
 
-// put writes content as session sid of the project launched in cwd.
 func (w *world) put(cwd, sid, content string) string {
 	w.t.Helper()
 	dir := filepath.Join(w.cfg, "projects", encodeProject(cwd))
@@ -162,7 +158,6 @@ func (w *world) mark(sid string) {
 	}
 }
 
-// watermarkSize is the size the session's latest digest recorded.
 func (w *world) watermarkSize(sid string) int64 {
 	w.t.Helper()
 	var row store.SessionSeen
@@ -257,7 +252,6 @@ func TestStates(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		p := w.put(defaultCwd, "s1", fixture(t, "basic.jsonl", "s1", defaultCwd))
-		// A sibling whose name extends the denied one is not beneath it.
 		other := w.put(defaultCwd+"x", "s2", fixture(t, "basic.jsonl", "s2", defaultCwd+"x"))
 		w.pol.DenyPaths = []string{defaultCwd}
 		if s := w.session("s1"); s.State != StateDenied || s.Reason != collect.ReasonDenyPaths {
@@ -295,7 +289,6 @@ func TestStates(t *testing.T) {
 		if err := os.Symlink(real, link); err != nil {
 			t.Skipf("symlink: %v", err)
 		}
-		// Claude Code records the cwd as its process saw it: resolved.
 		cwd, err := filepath.EvalSymlinks(real)
 		if err != nil {
 			t.Fatal(err)
@@ -338,7 +331,6 @@ func TestStates(t *testing.T) {
 	t.Run("denied by cwd after read", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		// Launched elsewhere, then worked in a denied directory.
 		content := fixture(t, "basic.jsonl", "s1", defaultCwd) + strings.ReplaceAll(newPrompt, defaultCwd, "/secret-af/x")
 		w.put(defaultCwd, "s1", content)
 		w.pol.DenyPaths = []string{"/secret-af"}
@@ -346,7 +338,6 @@ func TestStates(t *testing.T) {
 		if s.State != StateDenied {
 			t.Fatalf("%+v", s)
 		}
-		// Refused after the read: nothing read from the file is shown.
 		b, err := json.Marshal(w.list(ListOptions{}))
 		if err != nil {
 			t.Fatal(err)
@@ -442,7 +433,6 @@ func TestStates(t *testing.T) {
 		if s := w.session("s1"); s.State != StateUnreadable {
 			t.Fatalf("%+v", s)
 		}
-		// Denied wins and the file is not even tried.
 		w.pol.DenyPaths = []string{defaultCwd}
 		before := w.opens[p]
 		if s := w.session("s1"); s.State != StateDenied || w.opens[p] != before {
@@ -476,7 +466,6 @@ func TestStates(t *testing.T) {
 		if s := w.session("s1"); s.State != StateDisabled || s.Reason != collect.ReasonRepoDisabled {
 			t.Fatalf("%+v", s)
 		}
-		// The same cwd once gone: only the user rules apply.
 		if err := os.RemoveAll(repo); err != nil {
 			t.Fatal(err)
 		}
@@ -505,7 +494,6 @@ func TestListFilters(t *testing.T) {
 	w.digestOne("done")
 	w.mark("done")
 	late := w.put(defaultCwd, "late", strings.ReplaceAll(fixture(t, "basic.jsonl", "late", defaultCwd), "2026-10-08", "2026-10-09"))
-	// Since skips a file unopened by its mtime: give it one after the cut.
 	future := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
 	if err := os.Chtimes(late, future, future); err != nil {
 		t.Fatal(err)
@@ -781,8 +769,6 @@ func TestWatermarks(t *testing.T) {
 		w.digestOne("s1")
 		w.mark("s1")
 		from := w.watermarkSize("s1")
-		// The result lands exactly at the marked size, then enough failures
-		// to truncate.
 		w.appendTo(p, lines[1]+strings.ReplaceAll(failingCalls(300), `"a-`, `"b-`))
 		out := w.digest(DigestRequest{Unprocessed: true})
 		if len(out.Sessions) != 1 || !out.Sessions[0].Truncated || out.Sessions[0].FromOffset != from ||
@@ -799,14 +785,12 @@ func TestWatermarks(t *testing.T) {
 		w.put(defaultCwd, "s1", fixture(t, "basic.jsonl", "s1", defaultCwd))
 		w.digestOne("s1")
 		w.mark("s1")
-		// A new process, same database: the mark holds.
 		if s := w.session("s1"); s.State != StateProcessed {
 			t.Fatalf("%+v", s)
 		}
 	})
 }
 
-// failingCalls is a session of n failed tool calls with large outputs.
 func failingCalls(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -830,7 +814,6 @@ func TestSizeCaps(t *testing.T) {
 		t.Fatalf("counts cover the whole range: %+v", d.Counts)
 	}
 
-	// Six capped sessions do not fit one run.
 	w2 := newWorld(t)
 	for i := range 6 {
 		w2.put(defaultCwd, fmt.Sprintf("s%d", i), failingCalls(130))
@@ -861,7 +844,6 @@ func TestSizeCaps(t *testing.T) {
 	}
 }
 
-// uid is a submission uid in the form the API issues.
 const uid = "01928c4e-7d2a-7b3c-8d4e-5f6a7b8c9d0e"
 
 func TestMark(t *testing.T) {
@@ -902,7 +884,6 @@ func TestMark(t *testing.T) {
 	}
 }
 
-// claudeStatus is the Claude Code entry of st.
 func claudeStatus(t *testing.T, st StatusOutput) HarnessStatus {
 	t.Helper()
 	for _, hs := range st.Harnesses {
@@ -980,7 +961,6 @@ func TestKey(t *testing.T) {
 		Key("claude-code", "s", "spam", 0, DetectorVersion),
 		Key("claude-code", "s", "span", 1, DetectorVersion),
 		Key("claude-code", "s", "span", 0, "2"),
-		// The separator keeps fields from sliding into each other.
 		Key("claude-code", "sspan", "", 0, DetectorVersion),
 	} {
 		if k == base {
@@ -1019,8 +999,6 @@ func TestReaderMatchesRegistry(t *testing.T) {
 	}
 }
 
-// TestDigestMarksSelf: a failed tool call that runs agentfeedback is marked
-// self, another failure is not.
 func TestDigestMarksSelf(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -1045,12 +1023,10 @@ func TestEncodeProject(t *testing.T) {
 		if !encodedWithin("-a-b-c", "/a/b", fold) || !encodedWithin("-a-b", "/a/b", fold) || encodedWithin("-a-bc", "/a/b", fold) {
 			t.Fatalf("encodedWithin, fold %v", fold)
 		}
-		// The root contains every project directory.
 		if !encodedWithin("-a-b", "/", fold) || !withinAny("-x", []string{"/"}, fold) {
 			t.Fatalf("root, fold %v", fold)
 		}
 	}
-	// Where the filesystem folds case, so does the pre-open gate.
 	if !encodedWithin("-A-B-c", "/a/b", true) || encodedWithin("-A-B-c", "/a/b", false) || !withinAny("-a-b", []string{"/A/B"}, true) {
 		t.Fatal("case folding")
 	}

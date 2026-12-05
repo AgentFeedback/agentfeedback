@@ -15,8 +15,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/envelope"
 )
 
-// deterministic returns options that make two services write identical
-// rows for identical calls: a fixed clock and a counting UUID generator.
 func deterministic() []core.Option {
 	n := 0
 	return []core.Option{
@@ -28,9 +26,6 @@ func deterministic() []core.Option {
 	}
 }
 
-// TestTools_MatchREST runs the same calls against two identical services,
-// one through REST and one through the tools, and compares every tool
-// result with the REST body (request_id aside).
 func TestTools_MatchREST(t *testing.T) {
 	rest, tools := newEnv(t, api.Config{}, deterministic()...), newEnv(t, api.Config{}, deterministic()...)
 	cs := tools.connect(t, "/mcp", "")
@@ -86,8 +81,6 @@ func TestTools_MatchREST(t *testing.T) {
 	}
 }
 
-// TestTools_ArgumentErrors checks the strict argument decoding: the detail
-// code and pointer of the matching query parameter error.
 func TestTools_ArgumentErrors(t *testing.T) {
 	e := newEnv(t, api.Config{})
 	cs := e.connect(t, "/mcp", "")
@@ -124,8 +117,6 @@ func TestTools_ArgumentErrors(t *testing.T) {
 	}
 }
 
-// TestTools_NumberSpelling checks that submit_feedback hands core the bytes
-// as sent: number spellings reach content_hash as they do through REST.
 func TestTools_NumberSpelling(t *testing.T) {
 	body := `{"summary":"numbers","payload":{"a":1.0e2,"b":12345678901234567890123456789,"c":-0.50}}`
 	rest, tools := newEnv(t, api.Config{}), newEnv(t, api.Config{})
@@ -156,7 +147,6 @@ func TestTools_NumberSpelling(t *testing.T) {
 		t.Errorf("content_hash REST %s, tool %s", a, b)
 	}
 
-	// On the wire the structured content keeps the spellings too.
 	callBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"submit_feedback","arguments":` + body + `}}`
 	w := tools.do(t, "POST", "/mcp", []byte(callBody), map[string]string{"Authorization": "Bearer " + testKey,
 		"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
@@ -166,8 +156,6 @@ func TestTools_NumberSpelling(t *testing.T) {
 	}
 }
 
-// TestTools_BodyLimits: a large create within the request cap reaches core;
-// arguments over the create limit are a tool error with core's body.
 func TestTools_BodyLimits(t *testing.T) {
 	e := newEnv(t, api.Config{})
 	cs := e.connect(t, "/mcp", "")
@@ -217,7 +205,6 @@ func TestHTTP_Unauthorized(t *testing.T) {
 	}
 }
 
-// assertError checks the API's Error body, its code and no-store.
 func assertError(t *testing.T, r response, status int, code string) {
 	t.Helper()
 	if r.status != status || r.header.Get("Content-Type") != "application/json" || r.header.Get("Cache-Control") != "no-store" {
@@ -232,8 +219,6 @@ func assertError(t *testing.T, r response, status int, code string) {
 	}
 }
 
-// TestHTTP_TransportErrors checks the rewrite of the transport's plain-text
-// errors into the Error shape and the pass-through of its JSON-RPC errors.
 func TestHTTP_TransportErrors(t *testing.T) {
 	e := newEnv(t, api.Config{})
 	std := map[string]string{"Authorization": "Bearer " + testKey, "Content-Type": "application/json",
@@ -266,8 +251,6 @@ func TestHTTP_TransportErrors(t *testing.T) {
 		t.Errorf("413 does not name the limit: %s", r.body)
 	}
 
-	// A method the server does not handle on an earlier protocol version:
-	// the transport's plain-text 400, in the Error shape.
 	for _, v := range []string{"", "2025-06-18"} {
 		h := with()
 		if v != "" {
@@ -280,8 +263,6 @@ func TestHTTP_TransportErrors(t *testing.T) {
 	assertError(t, e.do(t, "POST", "/mcp/a/b", list, std), http.StatusNotFound, "not_found")
 	assertError(t, e.do(t, "POST", "/mcp/", list, std), http.StatusNotFound, "not_found")
 
-	// A method the 2026-07-28 protocol does not know: the JSON-RPC error
-	// passes through with the status the transport sets.
 	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
 	r = e.do(t, "POST", "/mcp", []byte(`{"jsonrpc":"2.0","id":7,"method":"nope/x","params":{`+meta+`}}`),
 		with("Mcp-Protocol-Version", "2026-07-28", "Mcp-Method", "nope/x"))
@@ -295,8 +276,6 @@ func TestHTTP_TransportErrors(t *testing.T) {
 		t.Errorf("unknown method: %d %v %s", r.status, r.header, r.body)
 	}
 
-	// Success responses carry no-store too, and a stateless server issues no
-	// session id.
 	r = e.do(t, "POST", "/mcp", []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"c","version":"1"}}}`), std)
 	if r.status != http.StatusOK || r.header.Get("Cache-Control") != "no-store" || r.header.Get("Mcp-Session-Id") != "" {
 		t.Errorf("initialize: %d %v", r.status, r.header)
@@ -305,7 +284,6 @@ func TestHTTP_TransportErrors(t *testing.T) {
 
 const frictionBody = `{"kind":"friction","summary":"the linter ignores its config file","machine":"workstation-a","model":"claude-fable-5-1","project":"example","payload":{"category":"tooling","details":"expected .lintrc to apply; it did not","fix_status":"none"}}`
 
-// created reads submissions_created_total by outcome.
 func (e *env) created(t *testing.T) map[string]float64 {
 	t.Helper()
 	families, err := e.reg.Gather()
@@ -332,20 +310,18 @@ func TestTools_SubmitCountsLikeREST(t *testing.T) {
 	e := newEnv(t, api.Config{})
 	cs := e.connect(t, "/mcp/p", "")
 	for _, args := range []string{
-		`{"summary":"counted"}`,      // created
-		`{"summary":"counted"}`,      // existing
-		`{"key":"k1","summary":"a"}`, // created
-		`{"key":"k1","summary":"b"}`, // mismatch
+		`{"summary":"counted"}`,
+		`{"summary":"counted"}`,
+		`{"key":"k1","summary":"a"}`,
+		`{"key":"k1","summary":"b"}`,
 	} {
 		call(t, cs, mcp.ToolSubmit, json.RawMessage(args))
 	}
-	// Refused by the preset before core: no outcome.
 	call(t, cs, mcp.ToolSubmit, json.RawMessage(`{"project":"refused before core"}`))
 	got := e.created(t)
 	if got["created"] != 2 || got["rejected"] != 0 || got["existing"] != 1 || got["mismatch"] != 1 {
 		t.Fatalf("submissions_created_total %v", got)
 	}
-	// A rejected create: a body core refuses.
 	call(t, e.connect(t, "/mcp", ""), mcp.ToolSubmit, json.RawMessage(`[]`))
 	if got = e.created(t); got["rejected"] != 1 || got["created"] != 2 {
 		t.Fatalf("after a rejected create: %v", got)

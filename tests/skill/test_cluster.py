@@ -189,7 +189,6 @@ class Clustering(unittest.TestCase):
             single.assert_not_called()
 
     def test_oversized_chunk_falls_back_to_single_pairs(self):
-        # Each report is about a quarter of the state budget: four exceed it, two fit.
         rows = [report(i) for i in range(1, 5)]
         for row in rows:
             row["payload"]["details"] = "x" * (cluster.MAX_STATE_TOKENS * 2 * 5 // 2 // 7)

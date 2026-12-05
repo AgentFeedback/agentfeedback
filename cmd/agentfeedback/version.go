@@ -8,9 +8,6 @@ import (
 	"runtime/debug"
 )
 
-// version and commit are set at build time with
-// -ldflags "-X main.version=... -X main.commit=...". When empty, the build
-// information the Go toolchain embeds fills them in.
 var version, commit string
 
 type buildVersion struct {
@@ -19,8 +16,6 @@ type buildVersion struct {
 	Go      string `json:"go"`
 }
 
-// clientVersion returns the version of this binary: the ldflags values first,
-// then the embedded build information.
 func clientVersion() buildVersion {
 	info, _ := debug.ReadBuildInfo()
 	fbVersion, fbCommit := versionFromBuildInfo(info)
@@ -35,9 +30,6 @@ func clientVersion() buildVersion {
 	return v
 }
 
-// versionFromBuildInfo derives a version and commit from the toolchain's build
-// information: "dev" for a (devel) or unversioned build, the VCS revision
-// with "-dirty" when the tree was modified, "unknown" without one.
 func versionFromBuildInfo(info *debug.BuildInfo) (ver, rev string) {
 	ver, rev = "dev", "unknown"
 	if info == nil {
@@ -85,7 +77,6 @@ func runVersion(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return err
 }
 
-// writeJSON prints v as one line of JSON.
 func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)

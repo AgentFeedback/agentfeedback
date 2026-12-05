@@ -9,8 +9,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// PushStatus describes currently eligible source revisions, not digest state.
-// Skipped counts only matching too_large suppression, never policy refusals.
+// docs/implementation-rules/internal-capture.md#push-status
 type PushStatus struct {
 	Pushed   int        `json:"pushed"`
 	Pending  int        `json:"pending"`
@@ -25,8 +24,7 @@ func scopedPushRows(ctx context.Context, db *store.DB, p Policy) ([]store.Sessio
 	var rows []store.SessionPush
 	matched := false
 	err := db.Read(ctx, func(q store.Querier) error {
-		// Even display cannot cross a credential/org switch that happened
-		// after its caller selected policy.
+		// docs/implementation-rules/internal-capture.md#consent-and-policy-generations
 		current, found, err := store.CurrentCapturePolicy(ctx, q, p.Server)
 		if err != nil || !found {
 			return err
@@ -44,8 +42,7 @@ func scopedPushRows(ctx context.Context, db *store.DB, p Policy) ([]store.Sessio
 	return rows, matched, err
 }
 
-// PushedRevisions returns each session's latest successful source revision in
-// exactly p's destination/installation/consent scope. It never opens a source.
+// docs/implementation-rules/internal-capture.md#push-status
 func PushedRevisions(ctx context.Context, db *store.DB, p Policy) (map[string]string, error) {
 	out := make(map[string]string)
 	rows, _, err := scopedPushRows(ctx, db, p)
@@ -60,9 +57,7 @@ func PushedRevisions(ctx context.Context, db *store.DB, p Policy) (map[string]st
 	return out, nil
 }
 
-// PushSummary evaluates current source metadata under the same digest gates;
-// sources refused by filesystem policy are never read. Non-enabled policies
-// have no current upload eligibility and return zero counts.
+// docs/implementation-rules/internal-capture.md#push-status
 func PushSummary(ctx context.Context, db *store.DB, env sessions.Env, p Policy) (PushStatus, error) {
 	var out PushStatus
 	if !usablePolicy(p) {

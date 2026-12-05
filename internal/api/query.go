@@ -15,18 +15,15 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// Detail codes of the query grammar and path parameters, in core's
-// vocabulary where core has the same notion for body members.
 const (
-	detailUnknown  = "unknown_field"  // unknown parameter name
-	detailEmpty    = "empty"          // parameter sent without a value
-	detailRepeated = "duplicate_key"  // singleton parameter sent more than once
-	detailType     = "type_mismatch"  // integer or boolean that is not one
-	detailFormat   = "invalid_format" // timestamp that is not RFC 3339; malformed path id
-	detailRange    = "out_of_range"   // enum value not accepted; integer past int64 (or int)
+	detailUnknown  = "unknown_field"
+	detailEmpty    = "empty"
+	detailRepeated = "duplicate_key"
+	detailType     = "type_mismatch"
+	detailFormat   = "invalid_format"
+	detailRange    = "out_of_range"
 )
 
-// Parameter sets per route, from docs/openapi.yaml.
 var (
 	filterParams = []string{"kind", "schema_version", "key", "machine", "model", "project", "harness",
 		"category", "origin", "fix_status", "exclude_kind", "verdict", "processed", "redacted", "content_hash",
@@ -36,12 +33,10 @@ var (
 	exportParams = []string{"kind", "since", "after_id", "limit"}
 )
 
-// repeatable are the parameters that may appear more than once.
 var repeatable = map[string]bool{"exclude_kind": true}
 
 var plainInteger = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
 
-// short quotes v for a message, truncated when long.
 func short(v string) string {
 	const limit = 64
 	if len(v) > limit {
@@ -51,16 +46,9 @@ func short(v string) string {
 	return strconv.Quote(v)
 }
 
-// query is a request's parsed query string, checked against a route's
-// parameter set: unknown names, empty values and repeated singletons are
-// rejected up front; the typed getters reject values of the wrong shape.
 type query url.Values
 
-// parseQuery parses r's query against allowed. The raw query is decoded pair
-// by pair (split on &, as url.ParseQuery does, with a ; rejected) so a
-// malformed percent-encoding names its parameter: an undecodable value
-// reports ?<name>, an undecodable name reports ? with the raw name. Names are
-// checked in sorted order so the reported error is deterministic.
+// docs/implementation-rules/internal-api.md#query-grammar
 func parseQuery(r *http.Request, allowed []string) (query, error) {
 	vals := url.Values{}
 	badValue := map[string]bool{}
@@ -175,7 +163,6 @@ func (q query) time(name string) (*time.Time, error) {
 	return &t, nil
 }
 
-// filter reads the filter set List and Stats share.
 func (q query) filter() (core.Filter, error) {
 	f := core.Filter{
 		Kind: q.str("kind"), Key: q.str("key"), Machine: q.str("machine"), Model: q.str("model"),
@@ -267,7 +254,6 @@ func parseExportParams(r *http.Request) (core.ExportParams, error) {
 	return p, nil
 }
 
-// noQuery rejects any query parameter on a route that takes none.
 func noQuery(r *http.Request) error {
 	_, err := parseQuery(r, nil)
 	return err
@@ -275,7 +261,6 @@ func noQuery(r *http.Request) error {
 
 var pathInteger = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// pathID parses the path parameter name as a positive integer.
 func pathID(r *http.Request, name string) (int64, error) {
 	v := r.PathValue(name)
 	if !pathInteger.MatchString(v) {

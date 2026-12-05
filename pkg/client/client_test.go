@@ -15,7 +15,6 @@ import (
 	"time"
 )
 
-// TestSubmitRetryTable is AC1: one subtest per row of the retry table.
 func TestSubmitRetryTable(t *testing.T) {
 	var redirectHits atomic.Int64
 	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { redirectHits.Add(1) }))
@@ -44,7 +43,7 @@ func TestSubmitRetryTable(t *testing.T) {
 		timeout bool
 		want    string
 		reason  string
-		where   string // spool, rejected, none
+		where   string
 	}{
 		{name: "transport", closed: true, want: OutcomeSpooled, reason: "network", where: "spool"},
 		{name: "timeout", timeout: true, want: OutcomeSpooled, reason: "timeout", where: "spool"},
@@ -152,7 +151,6 @@ func TestSubmitRetryTable(t *testing.T) {
 	}
 }
 
-// TestOutcomeLastLine is AC2: the last stdout line is the outcome.
 func TestOutcomeLastLine(t *testing.T) {
 	handler := func(code int) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -242,8 +240,6 @@ func TestDisabledOutcome(t *testing.T) {
 	}
 }
 
-// TestWarningsRelayedVerbatim checks the accepted response's warnings reach
-// stderr byte for byte.
 func TestWarningsRelayedVerbatim(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		kind, key := sentHead(r)
@@ -261,8 +257,6 @@ func TestWarningsRelayedVerbatim(t *testing.T) {
 	}
 }
 
-// TestRecordedHosts is AC5: every request goes to the configured host with
-// both auth headers.
 func TestRecordedHosts(t *testing.T) {
 	var elsewhereHits atomic.Int64
 	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhereHits.Add(1) }))
@@ -309,7 +303,6 @@ func TestRecordedHosts(t *testing.T) {
 	}
 }
 
-// recorder records the host of every request.
 type recorder struct {
 	next http.RoundTripper
 	seen atomic.Pointer[[]string]
@@ -339,7 +332,6 @@ func (r *recorder) hosts() []string {
 	return nil
 }
 
-// TestNewValidates checks the configuration errors.
 func TestNewValidates(t *testing.T) {
 	good := Config{URL: "https://h.example/prefix/", APIKey: "k", DataDir: "/d", CacheDir: "/c"}
 	tests := []struct {
@@ -374,16 +366,14 @@ func TestNewValidates(t *testing.T) {
 	}
 }
 
-// TestPrepareBody checks the kind and key rules and that no other byte of
-// the body changes.
 func TestPrepareBody(t *testing.T) {
 	const gen = "<generated>"
 	tests := []struct {
 		name, in string
 		kind     string
-		key      string // gen: a UUID; "" with ok false: rejected
+		key      string
 		ok       bool
-		want     string // expected body with the UUID written as <generated>; "" = unchanged
+		want     string
 	}{
 		{"absent key", `{"kind":"friction","n":1.0,"m":1e2}`, "friction", gen, true, `{"key":<generated>,"kind":"friction","n":1.0,"m":1e2}`},
 		{"other-case names", `{"kind":"x","Key":"k","KIND":"y"}`, "x", gen, true, `{"key":<generated>,"kind":"x","Key":"k","KIND":"y"}`},
@@ -438,8 +428,6 @@ func TestPrepareBody(t *testing.T) {
 	}
 }
 
-// TestIdentityNormalised: the server's echo of the normalised kind and the
-// trimmed key is accepted; any other echo spools.
 func TestIdentityNormalised(t *testing.T) {
 	for _, tt := range []struct {
 		name, kind, key, want string
@@ -468,8 +456,6 @@ func TestIdentityNormalised(t *testing.T) {
 	}
 }
 
-// TestLocalRejection: a body that is not one JSON object is echoed, stored
-// nowhere and never sent.
 func TestLocalRejection(t *testing.T) {
 	var hits atomic.Int64
 	e := newTestEnv(t, acceptingServer(t, &hits).URL, nil)
@@ -486,7 +472,6 @@ func TestLocalRejection(t *testing.T) {
 	}
 }
 
-// TestLargeResponse: an accepted answer over 1 MiB is read whole.
 func TestLargeResponse(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		kind, key := sentHead(r)
@@ -500,7 +485,6 @@ func TestLargeResponse(t *testing.T) {
 	}
 }
 
-// TestRetryAfterLong: Retry-After is honoured past the 1 h exponential cap.
 func TestRetryAfterLong(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "7200")
@@ -515,7 +499,6 @@ func TestRetryAfterLong(t *testing.T) {
 	}
 }
 
-// TestBackoff checks the doubling, Retry-After and the cap.
 func TestBackoff(t *testing.T) {
 	for _, tt := range []struct {
 		attempts int

@@ -5,8 +5,7 @@ import (
 	"fmt"
 )
 
-// PushScope binds watermarks to a destination, authenticated installation and
-// consent epoch. A successful upload in one scope never authorizes another.
+// docs/sessions.md#push
 type PushScope struct {
 	Server                string
 	OrgID                 string
@@ -14,7 +13,7 @@ type PushScope struct {
 	ConsentSince          int64
 }
 
-// SessionPush stores only identities, hashes, byte counts and outcomes.
+// docs/sessions.md#push
 type SessionPush struct {
 	PushScope
 	Harness         string
@@ -32,7 +31,6 @@ type SessionPush struct {
 	Reason          string
 }
 
-// ListSessionPushes returns outcome history within exactly one scope.
 func ListSessionPushes(ctx context.Context, q Querier, scope PushScope) ([]SessionPush, error) {
 	rows, err := q.QueryContext(ctx, `SELECT harness, session_id, revision, head, source_size,
 		content_sha256, envelope_bytes, max_session_bytes, pushed_at, observed_at, submission_uid, status, reason
@@ -55,7 +53,7 @@ func ListSessionPushes(ctx context.Context, q Querier, scope PushScope) ([]Sessi
 	return out, rows.Err()
 }
 
-// SetSessionPush records an upload outcome; callers never supply content.
+// docs/sessions.md#push
 func SetSessionPush(ctx context.Context, q Querier, r SessionPush) error {
 	_, err := q.ExecContext(ctx, `INSERT INTO sessions_pushed
 		(server, org_id, credential_fingerprint, consent_since, harness, session_id, revision, head, source_size,
@@ -76,8 +74,7 @@ func SetSessionPush(ctx context.Context, q Querier, r SessionPush) error {
 	return nil
 }
 
-// SuspendCapturePolicy is a compare-and-set against the exact consent used by
-// the upload. A stale response cannot suspend a newer request or credential.
+// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 func SuspendCapturePolicy(ctx context.Context, q Querier, scope PushScope, generation, checkedAt, retryAt int64) error {
 	_, err := q.ExecContext(ctx, `UPDATE capture_policy SET state = 'suspended', retry_at = ?, checked_at = ?
 		WHERE server = ? AND org_id = ? AND credential_fingerprint = ? AND since = ?

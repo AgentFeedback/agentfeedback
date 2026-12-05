@@ -33,8 +33,6 @@ func TestCursorRejectsSwappedFIFOBeforeRead(t *testing.T) {
 	}
 	reads := 0
 	e.Open = func(string) (io.ReadCloser, error) {
-		// The reader already checked the regular source. Swap it immediately
-		// before the same rooted helper that the production opener uses.
 		if err := os.Remove(path); err != nil {
 			return nil, err
 		}
@@ -58,8 +56,6 @@ func TestCursorRejectsSwappedFIFOBeforeRead(t *testing.T) {
 			t.Fatalf("swapped FIFO accepted or read: err=%v reads=%d", err, reads)
 		}
 	case <-time.After(2 * time.Second):
-		// Also bound failure on a blocking implementation: a writer releases
-		// its open, so the regression cannot leave a blocked reader behind.
 		fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			t.Fatalf("Cursor open blocked; could not release FIFO: %v", err)

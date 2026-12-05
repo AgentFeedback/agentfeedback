@@ -34,7 +34,6 @@ func TestSessionsSeenRoundTrip(t *testing.T) {
 	if _, ok := read("claude-code", "a"); ok {
 		t.Fatal("no row expected before a digest")
 	}
-	// Marking before any digest is refused.
 	if err := write(func(q Querier) error { return MarkSession(ctx, q, "claude-code", "a", 1, "nothing", nil) }); !errors.Is(err, ErrNotDigested) {
 		t.Fatalf("mark before digest: want ErrNotDigested, got %v", err)
 	}
@@ -60,7 +59,6 @@ func TestSessionsSeenRoundTrip(t *testing.T) {
 		t.Fatalf("after mark: %+v", s)
 	}
 
-	// A later digest moves the watermark and leaves the processed columns.
 	d.Size, d.Mtime, d.Head, d.DigestedAt = 150, 20, "h2", 9
 	if err := write(func(q Querier) error { return UpsertSessionDigest(ctx, q, d) }); err != nil {
 		t.Fatal(err)
@@ -70,7 +68,6 @@ func TestSessionsSeenRoundTrip(t *testing.T) {
 		t.Fatalf("after second digest: %+v", s)
 	}
 
-	// Empty refs store an empty array.
 	if err := write(func(q Querier) error { return MarkSession(ctx, q, "claude-code", "a", 11, "nothing", nil) }); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +76,6 @@ func TestSessionsSeenRoundTrip(t *testing.T) {
 		t.Fatalf("after second mark: %+v", s)
 	}
 
-	// Listing is per harness.
 	for _, x := range []SessionDigest{
 		{Harness: "claude-code", SessionID: "b", Path: "/p/b", Head: "x"},
 		{Harness: "codex", SessionID: "c", Path: "/p/c", Head: "y"},

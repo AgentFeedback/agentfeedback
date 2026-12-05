@@ -27,7 +27,7 @@ func TestRouteErrors_NotFoundAndMethodNotAllowed(t *testing.T) {
 		{http.MethodPost, "/api/v1/meta", "GET, HEAD", true},
 		{"BREW", "/api/v1/submissions/abc", "DELETE, GET, HEAD, PATCH", true},
 		{http.MethodPost, "/api/v1/export", "GET, HEAD", true},
-		// A public route answers 405 without a key.
+		// docs/implementation-rules/internal-api.md#routing-and-route-errors
 		{http.MethodPost, "/api/v1/schemas", "GET, HEAD", false},
 		{http.MethodDelete, "/api/v1/openapi.json", "GET, HEAD", false},
 		{http.MethodPut, "/api/v1/schemas/envelope/1", "GET, HEAD", false},
@@ -97,8 +97,6 @@ func TestRouteErrors_TooLarge(t *testing.T) {
 	assertError(t, e.do(t, http.MethodPost, "/api/v1/submissions/processed", over, true), http.StatusRequestEntityTooLarge, "request_too_large")
 	assertError(t, e.do(t, http.MethodPost, "/api/v1/import", strings.Repeat("x", core.ImportLimit+1), true), http.StatusRequestEntityTooLarge, "request_too_large")
 
-	// Exactly at the limit is not 413 on a mark (it is a whitespace-padded
-	// object core then judges).
 	at := strings.Repeat(" ", envelope.BodyLimit-len(`{"processed":true}`)) + `{"processed":true}`
 	if r := e.do(t, http.MethodPatch, "/api/v1/submissions/1", at, true); r.status == http.StatusRequestEntityTooLarge {
 		t.Errorf("body at the limit answered 413")
@@ -139,7 +137,6 @@ func TestRouteErrors_PanicIsJSON500(t *testing.T) {
 	srv := httptest.NewServer(New(Config{APIKey: testKey}).Handler())
 	defer srv.Close()
 	e := &testEnv{srv: srv}
-	// A nil Service panics in the handler.
 	assertError(t, e.do(t, http.MethodGet, "/api/v1/meta", "", true), http.StatusInternalServerError, "internal_error")
 }
 

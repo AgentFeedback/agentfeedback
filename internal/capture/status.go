@@ -21,8 +21,7 @@ func quietString(d time.Duration) string {
 	return d.String()
 }
 
-// Status describes effective capture permission without terminal controls or
-// known credential formats from server-provided organisation names.
+// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 func Status(p Policy) string {
 	if p.State == Enabled && p.Enabled {
 		org := p.OrgName

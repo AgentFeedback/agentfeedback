@@ -17,8 +17,6 @@ import (
 
 const cfStdin = `{"summary":"deploy failed","key":"mine","project":"stdin-project","occurred_at":"2020-01-01T00:00:00Z","payload":{"category":"tooling","details":"d","suggested_fix":"f"}}`
 
-// cfArgs is cfStdin as submit_feedback arguments with kind and context_from
-// and, when ordinal is not 0, ordinal.
 func cfArgs(t *testing.T, ref string, ordinal int) map[string]any {
 	t.Helper()
 	var v map[string]any
@@ -33,9 +31,6 @@ func cfArgs(t *testing.T, ref string, ordinal int) map[string]any {
 	return v
 }
 
-// TestMcp_ContextFromBodyIsTheCLIs: submit_feedback's context_from builds
-// exactly the body submit friction --stdin --context-from builds from the
-// same members, ordinal included; a bad ref is a validation problem.
 func TestMcp_ContextFromBodyIsTheCLIs(t *testing.T) {
 	cfg := sessionsWorld(t)
 	cwd := filepath.Join(t.TempDir(), "session-proj")
@@ -86,8 +81,6 @@ func TestMcp_ContextFromBodyIsTheCLIs(t *testing.T) {
 	}
 }
 
-// cfProcessWorld is a binary environment with a Claude Code session s1 in
-// an existing directory, plus extra.
 func cfProcessWorld(t *testing.T, extra ...string) []string {
 	t.Helper()
 	cfg := t.TempDir()
@@ -100,8 +93,6 @@ func cfProcessWorld(t *testing.T, extra ...string) []string {
 	return binaryEnv(t, append([]string{"CLAUDE_CONFIG_DIR=" + cfg}, extra...)...)
 }
 
-// cfFileFromCLI files cfStdin through submit --context-from in env and
-// returns the outcome.
 func cfFileFromCLI(t *testing.T, env []string) string {
 	t.Helper()
 	cmd := binaryCommand(t, env, "submit", "friction", "--stdin", "--context-from", "claude-code:s1#u-3")
@@ -113,10 +104,6 @@ func cfFileFromCLI(t *testing.T, env []string) string {
 	return o.Outcome
 }
 
-// TestMcp_ContextFromFiles: in local mode and through the relay,
-// submit_feedback with context_from files under the span's key, and the
-// same span filed through the CLI afterwards is a duplicate: the body is
-// the same.
 func TestMcp_ContextFromFiles(t *testing.T) {
 	wantKey := sessions.Key("claude-code", "s1", "u-3", 1, sessions.DetectorVersion)
 	t.Run("local", func(t *testing.T) {

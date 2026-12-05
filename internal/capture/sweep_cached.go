@@ -14,12 +14,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// CachedSweepPolicy reads only the existing destination/credential-matched
-// observation. It never creates or migrates a database, changes a policy, or
-// contacts the server. The caller supplies a short context deadline; SQLite's
-// busy timeout is zero so a hook never waits for the normal writer timeout.
-// Retained enabled consent may trigger recovery after an error or elapsed retry,
-// but permits launching a child only: Push independently refreshes permission.
+// docs/implementation-rules/internal-capture.md#automatic-sweep
 func CachedSweepPolicy(ctx context.Context, path string, c *client.Client, opts Options) (Policy, error) {
 	if opts.Local || c == nil {
 		return Policy{State: NotApplicable}, nil
@@ -55,8 +50,6 @@ func CachedSweepPolicy(ctx context.Context, path string, c *client.Client, opts 
 		return Policy{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	// Capture tables first appeared in migration 004. Only an intact older
-	// schema is an expected no-op; missing current tables remain an error.
 	var hasVersion, hasPolicy, hasRefresh bool
 	if err := tx.QueryRowContext(ctx, `SELECT
 		EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_version'),

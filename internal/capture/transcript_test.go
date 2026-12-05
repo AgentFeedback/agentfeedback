@@ -24,8 +24,7 @@ func TestScrubTranscript(t *testing.T) {
 	}
 }
 
-// Check the actual upload content, not only the helper's output: serialized
-// JSONL must never bypass decoded-string scrubbing on the consumer path.
+// docs/implementation-rules/internal-capture.md#tests
 func TestPushTranscriptScrubbing(t *testing.T) {
 	for _, tc := range transcriptScrubCases() {
 		t.Run(tc.name, func(t *testing.T) {

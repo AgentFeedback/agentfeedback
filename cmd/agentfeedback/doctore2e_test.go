@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// e2eLines parses every stdout line of doctor --e2e --json.
 func e2eLines(t *testing.T, stdout string) []e2eStep {
 	t.Helper()
 	var steps []e2eStep
@@ -59,7 +58,6 @@ func TestDoctorE2E_AgainstServer(t *testing.T) {
 		t.Fatalf("the check spooled: %v", err)
 	}
 
-	// The row is out of the default views.
 	stats := func(args ...string) float64 {
 		t.Helper()
 		r := runCLI(t, "", append([]string{"stats", "--json"}, args...)...)
@@ -78,8 +76,6 @@ func TestDoctorE2E_AgainstServer(t *testing.T) {
 	if n := stats("--include-kind", "install-check"); n != 1 {
 		t.Fatalf("stats --include-kind install-check: total %v", n)
 	}
-	// digest pulls only open rows; the check marks its row processed, so it
-	// is absent with and without --include-kind.
 	for _, args := range [][]string{nil, {"--include-kind", "install-check"}} {
 		out := filepath.Join(t.TempDir(), "d")
 		r := runCLI(t, "", append([]string{"digest", "--out", out}, args...)...)

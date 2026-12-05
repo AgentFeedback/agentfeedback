@@ -18,13 +18,11 @@ const (
 	second = int64(1_000_000)
 	hour   = 3600 * second
 	day    = 24 * hour
-	// base is 2026-09-28T12:00:00Z, a Monday.
-	base = int64(1_790_596_800) * second
+	base   = int64(1_790_596_800) * second
 )
 
 func ptr[T any](v T) *T { return &v }
 
-// newSub is a minimal valid record; tests override what they care about.
 func newSub(uid string) Submission {
 	return Submission{
 		UID: uid, Kind: "friction", SchemaVersion: 1, Payload: json.RawMessage(`{}`),
@@ -93,9 +91,7 @@ func TestInsertAndGetReturnTheStoredBytesExactly(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 
-	// Spacing, member order, a large integer, an exponent spelling, raw
-	// UTF-8, a replacement character and escapes must all come back as
-	// written: nothing on the read path may decode the payload.
+	// docs/develop.md#rules-that-are-not-visible-in-the-code
 	payload := json.RawMessage("{\"z\": 1,  \"a\": 18446744073709551615, \"e\": 1e2, \"s\": \"café � \\u0000 \\/\", \"n\": {\"deep\": [true, null]}}")
 	contextBytes := json.RawMessage(`{"git_commit": "a1b2c3d",  "client": "agentfeedback/4.0.0"}`)
 	s := newSub("u-bytes")
@@ -116,7 +112,6 @@ func TestInsertAndGetReturnTheStoredBytesExactly(t *testing.T) {
 		t.Fatalf("record\n got %+v\nwant %+v", got, s)
 	}
 
-	// The same bytes through the other read paths.
 	if err := db.Read(ctx, func(q Querier) error {
 		byUID, err := GetByUID(ctx, q, "u-bytes")
 		if err != nil {
@@ -188,8 +183,6 @@ func TestEmptyStringsAreStoredAsNull(t *testing.T) {
 	if got.Key != "" || got.Context != nil || got.OccurredAt != nil {
 		t.Fatalf("absent members must read back as zero values: %+v", got)
 	}
-	// An invalid payload is refused by the table itself (the generated
-	// column's json_extract or the CHECK, whichever runs first).
 	bad := newSub("u-bad")
 	bad.Payload = json.RawMessage(`{not json`)
 	if err := db.Write(ctx, func(q Querier) error {
@@ -225,14 +218,12 @@ func TestKeyedUniqueness(t *testing.T) {
 		t.Fatalf("second row under (friction, same-key) must violate ux_submissions_key, got %v", err)
 	}
 
-	// The same key under another kind is another row; keyless rows never collide.
 	otherKind := newSub("u-k3")
 	otherKind.Kind, otherKind.Key = "review", "same-key"
 	mustInsert(t, db, otherKind)
 	mustInsert(t, db, newSub("u-k4"))
 	mustInsert(t, db, newSub("u-k5"))
 
-	// uid is unique on its own.
 	sameUID := newSub("u-k1")
 	err = db.Write(ctx, func(q Querier) error {
 		_, err := Insert(ctx, q, sameUID)
@@ -260,7 +251,7 @@ func TestRecentByHashWindow(t *testing.T) {
 
 		return s
 	}
-	mustInsert(t, db, sub("u-old", base-25*hour)) // outside the window
+	mustInsert(t, db, sub("u-old", base-25*hour))
 	processed := mustInsert(t, db, sub("u-processed", base-hour))
 	if err := db.Write(ctx, func(q Querier) error {
 		_, err := MarkProcessed(ctx, q, []int64{processed}, base, Mark{})
@@ -287,14 +278,12 @@ func TestRecentByHashWindow(t *testing.T) {
 		t.Fatalf("want the open row inside the window (%d), got %d, %v", older, got.ID, err)
 	}
 
-	// A newer open row wins over the older one.
 	newer := mustInsert(t, db, sub("u-open-newer", base-30*60*second))
 	mustInsert(t, db, sub("u-future", base+1))
 	if got, err = lookup("same-hash"); err != nil || got.ID != newer {
 		t.Fatalf("want the newest open row (%d), got %d, %v", newer, got.ID, err)
 	}
 
-	// Only the old row: nothing inside the window.
 	if _, err := lookup("other-hash"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown hash: want ErrNotFound, got %v", err)
 	}
@@ -310,8 +299,6 @@ func TestRecentByHashWindow(t *testing.T) {
 	}
 }
 
-// seedListSet inserts a small dataset with every filterable dimension varied
-// and returns the ids in insertion order (1..n).
 func seedListSet(t *testing.T, db *DB) {
 	t.Helper()
 	ctx := context.Background()
@@ -340,8 +327,6 @@ func seedListSet(t *testing.T, db *DB) {
 			t.Fatalf("seed id %d, want %d", id, i+1)
 		}
 	}
-	// Rows 1 and 3 processed (1 fixed, 3 invalid); row 6 processed with no
-	// verdict; row 2 redacted.
 	if err := db.Write(ctx, func(q Querier) error {
 		if _, err := MarkProcessed(ctx, q, []int64{1}, base, Mark{Verdict: ptr("fixed")}); err != nil {
 			return err
@@ -370,7 +355,7 @@ func TestListFilters(t *testing.T) {
 	cases := []struct {
 		name string
 		f    ListFilter
-		want []int64 // newest first
+		want []int64
 	}{
 		{"none", ListFilter{}, []int64{7, 6, 5, 4, 3, 2, 1}},
 		{"kind", ListFilter{Kind: "friction"}, []int64{7, 5, 2, 1}},
@@ -381,7 +366,7 @@ func TestListFilters(t *testing.T) {
 		{"model", ListFilter{Model: "gpt-6"}, []int64{5, 2}},
 		{"project", ListFilter{Project: "example"}, []int64{6, 5, 2, 1}},
 		{"harness", ListFilter{Harness: "codex"}, []int64{2}},
-		{"category (friction only)", ListFilter{Category: "documentation"}, []int64{1}}, // row 2 redacted, row 3 is a review
+		{"category (friction only)", ListFilter{Category: "documentation"}, []int64{1}},
 		{"category never matches a review", ListFilter{Category: "never-matches-review"}, []int64{}},
 		{"fix_status", ListFilter{FixStatus: "applied"}, []int64{7, 1}},
 		{"exclude one kind", ListFilter{ExcludeKinds: []string{"install-check"}}, []int64{7, 5, 4, 3, 2, 1}},
@@ -457,7 +442,6 @@ func TestListCursors(t *testing.T) {
 		})
 	}
 
-	// Cursors combine with filters: the queue, oldest first, after row 2.
 	got := listIDs(t, db, ListFilter{Processed: ptr(false)}, Page{Limit: 10, AfterID: ptr(int64(2))})
 	if !reflect.DeepEqual(got, []int64{4, 5, 7}) {
 		t.Fatalf("queue after 2: %v", got)
@@ -488,7 +472,7 @@ func TestCountAndListShareOneSnapshot(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		// A row lands between the count and the page, on the writer.
+		// docs/implementation-rules/internal-store.md#connection-pools-and-the-write-lock
 		mustInsert(t, db, newSub("u-late"))
 		rows, err := List(ctx, q, ListFilter{}, Page{Limit: 100}, false)
 		if err != nil {
@@ -619,7 +603,7 @@ func TestStats(t *testing.T) {
 
 	t.Run("a numeric category is grouped as text", func(t *testing.T) {
 		numeric := newSub("u-numeric")
-		numeric.Project, numeric.CreatedAt = "numeric", base+day // after the seeded window the series below covers
+		numeric.Project, numeric.CreatedAt = "numeric", base+day
 		numeric.Payload = json.RawMessage(`{"category": 5}`)
 		mustInsert(t, db, numeric)
 		run(func(q Querier) error {
@@ -641,13 +625,10 @@ func TestStats(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			// hash-a occurs three times (rows 1, 2, 7); the newest row
-			// describes it. Single hashes are not recurring.
 			want := []Recurrence{{ContentHash: "hash-a", Count: 3, FirstID: 1, LastID: 7, Summary: "Config points at stale host", Kind: "friction", Project: "fleet"}}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("\n got %+v\nwant %+v", got, want)
 			}
-			// The filter applies before counting.
 			got, err = StatsRecurring(ctx, q, ListFilter{Project: "example"}, 10)
 			if err != nil {
 				return err
@@ -681,13 +662,10 @@ func TestStats(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			// Rows 1 to 6 fall in the ISO week of Monday 2026-09-21
-			// (Tuesday to Sunday), row 7 on Monday 2026-09-28.
 			wantWeeks := []Bucket{{"2026-09-21", 6, 3}, {"2026-09-28", 1, 1}}
 			if !reflect.DeepEqual(weeks, wantWeeks) {
 				t.Fatalf("weeks\n got %v\nwant %v", weeks, wantWeeks)
 			}
-			// On occurred_at, rows without one are not counted.
 			occurred, err := StatsSeries(ctx, q, ListFilter{On: OnOccurredAt, Until: ptr(base)}, BucketWeek)
 			if err != nil {
 				return err
@@ -705,9 +683,7 @@ func TestStats(t *testing.T) {
 	})
 
 	t.Run("buckets at the boundaries", func(t *testing.T) {
-		// The last microsecond of a Sunday is still that Sunday and the week
-		// before Monday 00:00:00; the turn of the year keeps the ISO Monday;
-		// the ends of the contract's date range stay in range.
+		// docs/implementation-rules/internal-store.md#grouping-and-buckets
 		for _, c := range []struct {
 			at        string
 			day, week string
@@ -807,7 +783,6 @@ func TestMarkUnmarkAndProcessingStates(t *testing.T) {
 		return out
 	}
 
-	// First mark: timestamp and every given field; the unknown id is not counted.
 	write(func(q Querier) error {
 		n, err := MarkProcessed(ctx, q, []int64{a, b, missing}, base, Mark{
 			Verdict: ptr("fixed"), Resolution: ptr("done"), Ref: ptr("example@1a2b3c4"), ProcessedBy: ptr("ws-b/session-7"),
@@ -827,8 +802,6 @@ func TestMarkUnmarkAndProcessingStates(t *testing.T) {
 		t.Fatalf("state\n got %+v\nwant %+v", st[a], want)
 	}
 
-	// Re-mark: processed_at is kept, a given field replaces, a nil field
-	// keeps, an empty field clears.
 	write(func(q Querier) error {
 		_, err := MarkProcessed(ctx, q, []int64{a}, base+hour, Mark{Verdict: ptr("duplicate"), Ref: ptr("")})
 
@@ -839,7 +812,6 @@ func TestMarkUnmarkAndProcessingStates(t *testing.T) {
 		t.Fatalf("re-mark: %+v", got)
 	}
 
-	// Unmark clears all five, and only for the given ids.
 	write(func(q Querier) error {
 		n, err := UnmarkProcessed(ctx, q, []int64{a})
 		if n != 1 {
@@ -856,7 +828,6 @@ func TestMarkUnmarkAndProcessingStates(t *testing.T) {
 		t.Fatalf("unmark touched another row: %+v", other)
 	}
 
-	// Empty id lists are no-ops.
 	write(func(q Querier) error {
 		if n, err := MarkProcessed(ctx, q, nil, base, Mark{}); n != 0 || err != nil {
 			t.Fatalf("mark nothing: %d, %v", n, err)
@@ -910,12 +881,10 @@ func TestRedactLeavesATombstone(t *testing.T) {
 	if string(got.Payload) != Tombstone || got.Summary != "" || got.Context != nil || got.RedactedAt == nil || *got.RedactedAt != base+hour {
 		t.Fatalf("tombstone: %+v", got)
 	}
-	// Identity, envelope and processing fields survive.
 	if got.UID != "u-redact" || got.Key != "k" || got.Machine != "ws-a" || got.Project != "example" ||
 		got.ContentHash != "h-u-redact" || got.OccurredAt == nil || got.ProcessedAt == nil || got.Verdict != "fixed" {
 		t.Fatalf("redaction removed more than it should: %+v", got)
 	}
-	// Repeating it changes nothing, and neither does an unknown id.
 	if changed(base+2*hour) || *mustGet(t, db, id).RedactedAt != base+hour {
 		t.Fatal("a second redaction must be a no-op")
 	}
@@ -929,11 +898,10 @@ func TestRedactLeavesATombstone(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// The generated column follows the payload: the tombstone has no category.
+	// docs/implementation-rules/internal-store.md#schema-shape
 	if got := listIDs(t, db, ListFilter{Category: "config"}, Page{Limit: 10}); len(got) != 0 {
 		t.Fatalf("a tombstone must not match its old category: %v", got)
 	}
-	// A keyed lookup still finds it, hash intact, and it can still be marked.
 	if err := db.Write(ctx, func(q Querier) error {
 		byKey, err := GetByKey(ctx, q, "friction", "k")
 		if err != nil {
@@ -999,7 +967,6 @@ func TestIterateExportOrderAndFilters(t *testing.T) {
 			}
 		})
 	}
-	// The callback's error stops the iteration and is returned as is.
 	stop := errors.New("stop")
 	var seen int
 	err := db.Read(ctx, func(q Querier) error {
@@ -1055,16 +1022,13 @@ func TestQSearchesFromEveryReaderConnection(t *testing.T) {
 	s.Payload = json.RawMessage(`{"details":{"nested":["Kelvin K sign"]}}`)
 	mustInsert(t, db, s)
 
-	// More goroutines than reader connections, so the registered function
-	// is exercised on every physical connection the pool opens.
+	// docs/implementation-rules/internal-store.md#the-q-search-function
 	var wg sync.WaitGroup
 	errs := make(chan error, 4*readerMaxConns)
 	for i := 0; i < 4*readerMaxConns; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			// "ß" lower-cases to itself, never to "ss"; the Kelvin sign
-			// (U+212A) lower-cases to the ASCII k; a non-substring misses.
 			needle := []string{"straße école", "STRASSE", "KELVIN \u212a", "kelvin sign"}[i%4]
 			wantHit := i%4 == 0 || i%4 == 2
 			err := db.Read(ctx, func(q Querier) error {

@@ -1,8 +1,4 @@
-// Package detect turns the payloads coding-agent harnesses give their hooks
-// into events, counts tool failures per session and decides when a short,
-// non-imperative note suggesting a friction report is due. It reads only
-// the payload it is given: a transcript or other file the payload names is
-// never opened. It keeps counters, never command text, and calls no model.
+// docs/security.md#what-gets-stored
 package detect
 
 import (
@@ -15,47 +11,32 @@ import (
 	"strings"
 )
 
-// Event classes.
 const (
 	ClassToolFailed = "tool_failed"
 	ClassTurnEnd    = "turn_end"
 	ClassDeliver    = "deliver"
 )
 
-// Ignore reasons: a failure that is not counted.
 const (
 	IgnoreInterrupt  = "interrupt"
 	IgnorePermission = "permission"
 	IgnoreSelf       = "self"
 )
 
-// Event is a hook payload reduced to detector fields and session metadata.
 type Event struct {
-	// Class is tool_failed, turn_end or deliver; "" is an event the caller
-	// ignores (a tool call that succeeded).
-	Class     string
-	SessionID string
-	Cwd       string
-	Tool      string
-	// Command is the shell command of a failed shell tool call, or "".
-	Command string
-	// ArgsDigest is the first 12 hex digits of the SHA-256 of the tool
-	// input as received.
+	Class      string
+	SessionID  string
+	Cwd        string
+	Tool       string
+	Command    string
 	ArgsDigest string
-	// ExitCode is the command's exit status, -1 when unknown.
 	ExitCode   int
 	ErrorClass string
-	// Ignore is "", interrupt, permission or self.
-	Ignore string
-	// EndsTurn is set on a turn_end event and on a deliver event that also
-	// ends the turn (OpenCode's session.idle).
-	EndsTurn bool
-	// Cursor is Cursor's hook-reported metadata, before path validation.
-	// WorkspaceRoots and Cwd retain every reported policy location.
-	Cursor CursorSession
+	Ignore     string
+	EndsTurn   bool
+	Cursor     CursorSession
 }
 
-// object is a decoded payload: member name to raw value.
 type object map[string]json.RawMessage
 
 func decode(payload []byte) (object, bool) {
@@ -67,7 +48,6 @@ func decode(payload []byte) (object, bool) {
 	return o, true
 }
 
-// str is the string member name, or "" when absent or not a string.
 func (o object) str(names ...string) string {
 	for _, n := range names {
 		var s string
@@ -88,7 +68,6 @@ func (o object) boolean(name string) bool {
 	return false
 }
 
-// firstString is the first element of the string array member name.
 func (o object) firstString(name string) string {
 	var arr []string
 	if raw, ok := o[name]; ok && json.Unmarshal(raw, &arr) == nil && len(arr) > 0 {
@@ -98,7 +77,6 @@ func (o object) firstString(name string) string {
 	return ""
 }
 
-// raw is the raw value of the first present, non-null member.
 func (o object) raw(names ...string) json.RawMessage {
 	for _, n := range names {
 		if raw, ok := o[n]; ok && string(raw) != "null" {
@@ -109,8 +87,6 @@ func (o object) raw(names ...string) json.RawMessage {
 	return nil
 }
 
-// sub decodes the member name as an object; a JSON string holding an object
-// is accepted too.
 func (o object) sub(names ...string) object {
 	raw := o.raw(names...)
 	if raw == nil {
@@ -133,15 +109,12 @@ func asString(raw json.RawMessage) (string, bool) {
 	return s, true
 }
 
-// digest is the first 12 hex digits of the SHA-256 of b.
 func digest(b []byte) string {
 	sum := sha256.Sum256(b)
 
 	return hex.EncodeToString(sum[:])[:12]
 }
 
-// CommandDigest is the digest a command is counted under: whitespace runs
-// collapsed, then the first 12 hex digits of its SHA-256.
 func CommandDigest(command string) string {
 	return digest([]byte(strings.Join(strings.Fields(command), " ")))
 }
@@ -151,11 +124,6 @@ var (
 	assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 )
 
-// IsSelf reports whether a failed shell command is agentfeedback's own: the
-// first word of the command, or of a part of it after a newline, &&, ||, ;
-// or |, has the basename agentfeedback once leading ( and {, VAR=value
-// assignments, one env, exec, sudo, command or time prefix and the
-// assignments after it are skipped.
 func IsSelf(command string) bool {
 	for _, part := range strings.FieldsFunc(command, func(r rune) bool { return r == '&' || r == '|' || r == ';' || r == '\n' }) {
 		words := strings.Fields(strings.TrimLeft(part, "({ \t\r"))
@@ -186,11 +154,9 @@ func IsSelf(command string) bool {
 	return false
 }
 
-// maxToolName is the most of a tool name kept.
 const maxToolName = 64
 
-// SafeTool is a tool name fit to store and to show: every character
-// outside [A-Za-z0-9._:/-] replaced by an underscore, at most 64 bytes.
+// docs/implementation-rules/internal-detect.md#payload-fields
 func SafeTool(tool string) string {
 	out := strings.Map(func(r rune) rune {
 		switch {
@@ -207,7 +173,7 @@ func SafeTool(tool string) string {
 	return out
 }
 
-// errorClasses are the error classes kept; any other is "error".
+// docs/implementation-rules/internal-detect.md#payload-fields
 var errorClasses = map[string]bool{"error": true, "exit": true, "timeout": true, "permission_denied": true, "interrupt": true}
 
 func errorClass(c string) string {
@@ -218,7 +184,6 @@ func errorClass(c string) string {
 	return "error"
 }
 
-// exitFromError reads a first line "Exit code N".
 func exitFromError(msg string) int {
 	first, _, _ := strings.Cut(msg, "\n")
 	if m := exitLine.FindStringSubmatch(strings.TrimSpace(first)); m != nil {
@@ -230,7 +195,6 @@ func exitFromError(msg string) int {
 	return -1
 }
 
-// failure fills the common fields of a tool failure.
 func failure(sessionID, cwd, tool string, input json.RawMessage, command string) Event {
 	ev := Event{Class: ClassToolFailed, SessionID: sessionID, Cwd: cwd, Tool: tool, Command: command, ExitCode: -1, ErrorClass: "error"}
 	if len(input) > 0 {
@@ -243,8 +207,6 @@ func failure(sessionID, cwd, tool string, input json.RawMessage, command string)
 	return ev
 }
 
-// commandOf is the shell command in a tool input: the first string among
-// names.
 func commandOf(input object, names ...string) string {
 	if input == nil {
 		return ""
@@ -257,11 +219,7 @@ func turnEnd(sessionID, cwd string) Event {
 	return Event{Class: ClassTurnEnd, SessionID: sessionID, Cwd: cwd, ExitCode: -1, EndsTurn: true}
 }
 
-// Parse reads the payload of the harness's event. An unknown harness or
-// event, or a payload that is not a JSON object, is not ok. A file the
-// payload names (transcript_path and the like) is never read. A failure's
-// tool name is reduced by SafeTool and its error class to a small fixed
-// set.
+// docs/implementation-rules/internal-detect.md#payload-fields
 func Parse(harness, event string, payload []byte) (Event, bool) {
 	ev, ok := parse(harness, event, payload)
 	if ok && ev.Class == ClassToolFailed {
@@ -272,7 +230,6 @@ func Parse(harness, event string, payload []byte) (Event, bool) {
 	return ev, ok
 }
 
-// KnownEvent reports whether Parse reads the harness's event.
 func KnownEvent(harness, event string) bool {
 	_, ok := parse(harness, event, []byte("{}"))
 
@@ -348,7 +305,7 @@ func parse(harness, event string, payload []byte) (Event, bool) {
 		}
 		if raw, present := o["cwd"]; present {
 			if value, ok := asString(raw); !ok || value == "" {
-				// Malformed optional metadata must clear an older hook mapping.
+				// docs/implementation-rules/internal-detect.md#payload-fields
 				cursor.TranscriptPath = ""
 			}
 		}
@@ -463,8 +420,6 @@ func parse(harness, event string, payload []byte) (Event, bool) {
 	return Event{}, false
 }
 
-// CanDeliver reports whether the harness reads a note from the hook's
-// output at this event.
 func CanDeliver(harness, event string) bool {
 	switch harness + " " + event {
 	case "claude-code PostToolUseFailure", "cursor postToolUseFailure", "copilot postToolUseFailure", "copilot PostToolUseFailure",

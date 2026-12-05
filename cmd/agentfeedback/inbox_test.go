@@ -26,7 +26,6 @@ import (
 
 const inboxEnvelope = `{"kind":"friction","summary":"from inbox","payload":{"category":"documentation"}}`
 
-// inboxDir creates the inbox under the isolated data directory, 0700.
 func inboxDir(t *testing.T) string {
 	t.Helper()
 	dir := client.InboxDir(dataRoot(t))
@@ -37,7 +36,6 @@ func inboxDir(t *testing.T) string {
 	return dir
 }
 
-// listRows runs list --json and returns its submissions.
 func listRows(t *testing.T) []map[string]any {
 	t.Helper()
 	r := runCLI(t, "", "list", "--json")
@@ -54,7 +52,6 @@ func listRows(t *testing.T) []map[string]any {
 	return out.Submissions
 }
 
-// getRow runs get <id> --json and returns the submission object.
 func getRow(t *testing.T, id int64) map[string]any {
 	t.Helper()
 	r := runCLI(t, "", "get", strconv.FormatInt(id, 10), "--json")
@@ -82,7 +79,6 @@ func rowID(t *testing.T, row map[string]any) int64 {
 	return int64(f)
 }
 
-// ingestReport runs ingest --json (plus extra args) and decodes the report.
 func ingestReport(t *testing.T, args ...string) (inboxReport, result) {
 	t.Helper()
 	r := runCLI(t, "", append([]string{"ingest", "--json"}, args...)...)
@@ -110,7 +106,6 @@ func mustBeGone(t *testing.T, path string) {
 	}
 }
 
-// writeOld writes path with an mtime two minutes back, past inboxSettle.
 func writeOld(t *testing.T, path, body string) {
 	t.Helper()
 	writeFile(t, path, body, 0o600)
@@ -120,7 +115,6 @@ func writeOld(t *testing.T, path, body string) {
 	}
 }
 
-// reasonOutcome decodes the first line of a .reason sidecar.
 func reasonOutcome(t *testing.T, path string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -136,9 +130,6 @@ func reasonOutcome(t *testing.T, path string) map[string]any {
 	return m
 }
 
-// TestInbox_IngestedAtStartOfCommand proves any local-mode command ingests
-// the inbox first: list shows the row, which carries origin inbox and a
-// derived key, and the file moves to done/<id>-<name>.
 func TestInbox_IngestedAtStartOfCommand(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -161,8 +152,6 @@ func TestInbox_IngestedAtStartOfCommand(t *testing.T) {
 	mustExist(t, filepath.Join(dir, inboxDone, strconv.FormatInt(id, 10)+"-a.json"))
 }
 
-// TestInbox_WriterKeyAndContextKept proves a key the writer gave is the row
-// key, and a context object keeps its members with origin forced to inbox.
 func TestInbox_WriterKeyAndContextKept(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -187,9 +176,6 @@ func TestInbox_WriterKeyAndContextKept(t *testing.T) {
 	}
 }
 
-// TestInbox_InvalidFilesRejected proves bodies refused client-side and by
-// the destination are moved to rejected/ with a reason sidecar whose first
-// line is the rejected outcome.
 func TestInbox_InvalidFilesRejected(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, reason string
@@ -197,8 +183,6 @@ func TestInbox_InvalidFilesRejected(t *testing.T) {
 		{"not-json.json", `not json`, "invalid_body"},
 		{"array.json", `[1]`, "invalid_body"},
 		{"numkey.json", `{"kind":"friction","key":5,"summary":"x"}`, "invalid_body"},
-		// Nested past envelope.MaxDepth: valid JSON the client passes and
-		// the create path refuses (400 bad_request).
 		{"server.json", `{"kind":"friction","summary":"deep","payload":{"d":` +
 			strings.Repeat("[", envelope.MaxDepth+1) + strings.Repeat("]", envelope.MaxDepth+1) + `}}`, ""},
 	} {
@@ -230,8 +214,6 @@ func TestInbox_InvalidFilesRejected(t *testing.T) {
 	}
 }
 
-// TestInbox_SymlinkSkipped proves a symlink in the inbox is named, counted
-// as skipped, left in place and never read.
 func TestInbox_SymlinkSkipped(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -261,8 +243,6 @@ func TestInbox_SymlinkSkipped(t *testing.T) {
 	}
 }
 
-// TestInbox_OverCapRejected proves a file over the create cap is rejected
-// as body_too_large.
 func TestInbox_OverCapRejected(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -281,8 +261,6 @@ func TestInbox_OverCapRejected(t *testing.T) {
 	}
 }
 
-// TestInbox_NonCandidatesUntouched proves dotfiles, non-.json names and the
-// done/ and rejected/ subdirectories are not read.
 func TestInbox_NonCandidatesUntouched(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -314,8 +292,6 @@ func TestInbox_NonCandidatesUntouched(t *testing.T) {
 	}
 }
 
-// TestInbox_InboxSymlinkRefused proves an inbox that is a link to a
-// directory fails ingest, names the path, and ingests nothing.
 func TestInbox_InboxSymlinkRefused(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -340,8 +316,6 @@ func TestInbox_InboxSymlinkRefused(t *testing.T) {
 	}
 }
 
-// TestInbox_ReplayIsDuplicate proves the same name and bytes ingested twice
-// is one row: the second pass is a duplicate and moves the file to done.
 func TestInbox_ReplayIsDuplicate(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -363,8 +337,6 @@ func TestInbox_ReplayIsDuplicate(t *testing.T) {
 	mustExist(t, filepath.Join(dir, inboxDone, strconv.FormatInt(rowID(t, rows[0]), 10)+"-a.json"))
 }
 
-// TestIngest_EmptyInboxCreatesNoDatabase proves ingest over a missing or
-// empty inbox in local mode prints zero counts and creates no database.
 func TestIngest_EmptyInboxCreatesNoDatabase(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -401,9 +373,6 @@ func TestIngest_EmptyInboxCreatesNoDatabase(t *testing.T) {
 	}
 }
 
-// TestIngest_RemoteMode proves ingest delivers through a configured server,
-// leaves a file pending on 503, and stops the pass on 401 with every
-// candidate pending and in place.
 func TestIngest_RemoteMode(t *testing.T) {
 	t.Run("delivered", func(t *testing.T) {
 		isolate(t)
@@ -458,8 +427,6 @@ func TestIngest_RemoteMode(t *testing.T) {
 	}
 }
 
-// TestInbox_Modes proves done/ and rejected/ are created 0700 and the
-// reason sidecar is 0600.
 func TestInbox_Modes(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("POSIX modes")
@@ -486,8 +453,6 @@ func TestInbox_Modes(t *testing.T) {
 	}
 }
 
-// TestInboxKey proves the derived key is deterministic, depends on name and
-// bytes, and has the inbox- prefix and fixed length.
 func TestInboxKey(t *testing.T) {
 	a := inboxKey("a.json", []byte("x"))
 	if a != inboxKey("a.json", []byte("x")) {
@@ -501,8 +466,6 @@ func TestInboxKey(t *testing.T) {
 	}
 }
 
-// TestInboxBody_DropsByteOrderMark proves a file a Windows writer saved with
-// a UTF-8 byte order mark is read as the object it holds.
 func TestInboxBody_DropsByteOrderMark(t *testing.T) {
 	got, err := inboxBody("bom.json", []byte("\xef\xbb\xbf{\"kind\":\"friction\",\"key\":\"k\",\"summary\":\"s\"}"))
 	if err != nil {
@@ -514,8 +477,6 @@ func TestInboxBody_DropsByteOrderMark(t *testing.T) {
 	}
 }
 
-// TestInbox_FreshInvalidLeftPending proves a file that is not one JSON
-// object and was written in the last minute is left for the next pass.
 func TestInbox_FreshInvalidLeftPending(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -529,9 +490,6 @@ func TestInbox_FreshInvalidLeftPending(t *testing.T) {
 	mustBeGone(t, filepath.Join(dir, inboxRejected, "fresh.json"+reasonSuffix))
 }
 
-// TestInbox_ReasonSidecarSymlinkNotFollowed proves a pre-existing link with
-// the sidecar's name is never written through: the file lands in rejected/
-// under another name with its own sidecar.
 func TestInbox_ReasonSidecarSymlinkNotFollowed(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -571,8 +529,6 @@ func TestInbox_ReasonSidecarSymlinkNotFollowed(t *testing.T) {
 	}
 }
 
-// TestMoveInboxFile_ReplacedNotMoved proves a name that now holds another
-// file is not moved, and the same file is.
 func TestMoveInboxFile_ReplacedNotMoved(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.json")
@@ -589,8 +545,7 @@ func TestMoveInboxFile_ReplacedNotMoved(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	// A different size: on ext4 the new file can get the old inode back, and
-	// within one clock tick the same modification time.
+	// docs/implementation-rules/cmd-agentfeedback.md#file-inbox
 	writeFile(t, path, "new content", 0o600)
 	if err := moveInboxFile(root, info, "a.json", "done/x-a.json"); !errors.Is(err, errInboxChanged) {
 		t.Fatalf("err %v, want errInboxChanged", err)
@@ -616,8 +571,6 @@ func TestMoveInboxFile_ReplacedNotMoved(t *testing.T) {
 	}
 }
 
-// TestMoveInboxFile_RewrittenInPlaceNotMoved proves a file rewritten through
-// the same inode (O_TRUNC) after the read is not moved.
 func TestMoveInboxFile_RewrittenInPlaceNotMoved(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.json")
@@ -640,8 +593,6 @@ func TestMoveInboxFile_RewrittenInPlaceNotMoved(t *testing.T) {
 	mustBeGone(t, filepath.Join(dir, "done", "x-a.json"))
 }
 
-// TestInbox_LongNameRejected proves a refused file whose name is near the
-// file-name limit still lands in rejected/ with its reason.
 func TestInbox_LongNameRejected(t *testing.T) {
 	isolate(t)
 	name := strings.Repeat("n", 250) + ".json"
@@ -661,7 +612,6 @@ func TestInbox_LongNameRejected(t *testing.T) {
 	}
 }
 
-// TestFitName proves fitName keeps the ending and never splits a character.
 func TestFitName(t *testing.T) {
 	if got := fitName("short.json", 20); got != "short.json" {
 		t.Fatal(got)
@@ -669,7 +619,6 @@ func TestFitName(t *testing.T) {
 	if got := fitName("abcdef.json", 8); got != "def.json" {
 		t.Fatal(got)
 	}
-	// "é" is two bytes; a cut through one moves to the next character.
 	if got := fitName("éé.json", 7); got != "é.json" {
 		t.Fatalf("%q", got)
 	}
@@ -678,13 +627,11 @@ func TestFitName(t *testing.T) {
 	}
 }
 
-// TestIngestInbox_ExpiredContext proves a pass whose deadline has passed
-// reads nothing and leaves every file pending.
 func TestIngestInbox_ExpiredContext(t *testing.T) {
 	isolate(t)
 	writeFile(t, filepath.Join(inboxDir(t), "a.json"), `{"kind":"friction","summary":"a"}`, 0o600)
 	writeFile(t, filepath.Join(inboxDir(t), "b.json"), `{"kind":"friction","summary":"b"}`, 0o600)
-	skipStartupPass = true // the pass under test is the only one
+	skipStartupPass = true
 	c, err := apiClient(os.Getenv, modeFlags{}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -703,8 +650,6 @@ func TestIngestInbox_ExpiredContext(t *testing.T) {
 	}
 }
 
-// TestInbox_NonObjectContext proves a null context becomes {"origin":"inbox"}
-// and a scalar one is kept as context_raw beside it.
 func TestInbox_NonObjectContext(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -740,8 +685,6 @@ func TestInbox_NonObjectContext(t *testing.T) {
 	}
 }
 
-// TestInbox_KeyMismatchRejected proves an inbox file reusing a stored key
-// with other content is moved to rejected/ with a mismatch reason.
 func TestInbox_KeyMismatchRejected(t *testing.T) {
 	isolate(t)
 	if r := runCLI(t, "", "submit", "friction", "--summary", "a", "--key", "k1"); r.code != 0 {
@@ -763,8 +706,6 @@ func TestInbox_KeyMismatchRejected(t *testing.T) {
 	}
 }
 
-// TestInbox_OverCapAfterSplice proves a file exactly at the create cap that
-// goes over it once the key and origin are added is refused client-side.
 func TestInbox_OverCapAfterSplice(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -787,8 +728,6 @@ func TestInbox_OverCapAfterSplice(t *testing.T) {
 	}
 }
 
-// TestInbox_RetryStopsPass proves a busy destination stops the pass after
-// one request, with every file pending and in place.
 func TestInbox_RetryStopsPass(t *testing.T) {
 	isolate(t)
 	var hits atomic.Int64
@@ -817,7 +756,6 @@ func TestInbox_RetryStopsPass(t *testing.T) {
 	}
 }
 
-// TestFlush_IngestsInboxLocal proves flush in local mode ingests the inbox.
 func TestFlush_IngestsInboxLocal(t *testing.T) {
 	isolate(t)
 	dir := inboxDir(t)
@@ -833,9 +771,6 @@ func TestFlush_IngestsInboxLocal(t *testing.T) {
 	mustExist(t, filepath.Join(dir, inboxDone, strconv.FormatInt(rowID(t, rows[0]), 10)+"-a.json"))
 }
 
-// TestFlushHookBody_LocalModeLeavesTheWork proves the hook body in local
-// mode opens no database and leaves an inbox file and a due spool entry
-// for the next local-mode command, which delivers them.
 func TestFlushHookBody_LocalModeLeavesTheWork(t *testing.T) {
 	isolate(t)
 	data := dataRoot(t)

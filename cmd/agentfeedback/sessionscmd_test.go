@@ -14,18 +14,13 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/sessions"
 )
 
-// fixtureUID is a submission uid in the form the API issues.
 const fixtureUID = "01928c4e-7d2a-7b3c-8d4e-5f6a7b8c9d0e"
 
-// ccFixture is a hand-written Claude Code session: a prompt, a failing
-// Bash call and its result. {{SID}} and {{CWD}} are filled in.
 const ccFixture = `{"type":"user","uuid":"u-1","timestamp":"2026-10-08T07:00:00.000Z","sessionId":"{{SID}}","cwd":"{{CWD}}","message":{"role":"user","content":"The deploy is still failing"}}
 {"type":"assistant","uuid":"a-2","timestamp":"2026-10-08T07:00:05.000Z","sessionId":"{{SID}}","cwd":"{{CWD}}","message":{"model":"claude-fixture-9","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"make deploy"}}]}}
 {"type":"user","uuid":"u-3","timestamp":"2026-10-08T07:00:09.250Z","sessionId":"{{SID}}","cwd":"{{CWD}}","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":true,"content":"Exit code 2\nboom"}]}}
 `
 
-// sessionsWorld isolates the CLI with its own Claude Code configuration
-// directory and returns it.
 func sessionsWorld(t *testing.T) string {
 	t.Helper()
 	isolateCLI(t)
@@ -35,7 +30,6 @@ func sessionsWorld(t *testing.T) string {
 	return cfg
 }
 
-// putSession writes the fixture as session sid launched in cwd.
 func putSession(t *testing.T, cfg, sid, cwd string) {
 	t.Helper()
 	enc := []byte(cwd)
@@ -166,9 +160,6 @@ func TestSessions_ListDigestMarkStatus(t *testing.T) {
 	}
 }
 
-// TestSessions_Transcript: the transcript of a session in both forms, an
-// entry ref submit --context-from files from, usage and refusal exits, and
-// no database opened.
 func TestSessions_Transcript(t *testing.T) {
 	cfg := sessionsWorld(t)
 	cwd := filepath.Join(t.TempDir(), "proj")
@@ -203,14 +194,12 @@ func TestSessions_Transcript(t *testing.T) {
 		t.Fatalf("transcript opened the database: %v", err)
 	}
 
-	// An entry ref of a transcript is a --context-from ref.
 	stdin := `{"summary":"deploy failed","payload":{"category":"tooling","details":"d","suggested_fix":"f"}}`
 	r = runCLI(t, stdin, "submit", "friction", "--stdin", "--context-from", call.Ref, "--dry-run")
 	if r.code != 0 || !strings.Contains(r.stdout, sessions.Key("claude-code", "s1", "a-2", 1, sessions.DetectorVersion)) {
 		t.Fatalf("context-from a transcript entry: %+v", r)
 	}
 
-	// One refused among shown ones is reported; all refused is exit 1.
 	r = runCLI(t, "", "sessions", "transcript", "claude-code:s1", "claude-code:s2")
 	if r.code != 0 || !strings.Contains(r.stderr, "claude-code:s2: denied") {
 		t.Fatalf("one refused: %+v", r)
@@ -231,9 +220,6 @@ func TestSessions_Transcript(t *testing.T) {
 	}
 }
 
-// TestSessions_DeniedAndRemote: a denied session is listed unread and its
-// digest fails; with a server URL configured the commands still work on the
-// data-directory database and never contact the server.
 func TestSessions_DeniedAndRemote(t *testing.T) {
 	cfg := sessionsWorld(t)
 	cwd := filepath.Join(t.TempDir(), "secret")
@@ -261,8 +247,6 @@ func TestSessions_DeniedAndRemote(t *testing.T) {
 	}
 }
 
-// processRepo makes a directory that looks like a git repository with a
-// distinctive name and remote, and makes it the working directory.
 func processRepo(t *testing.T) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "process-marker-repo")
@@ -326,7 +310,6 @@ func TestSubmit_ContextFrom(t *testing.T) {
 		t.Fatalf("ordinal 2: %+v", r)
 	}
 
-	// A working directory that is gone: its base name, nothing collected.
 	r = runCLI(t, stdin, "submit", "friction", "--stdin", "--context-from", "claude-code:s2#u-1", "--dry-run")
 	body.Context = nil
 	decodeJSON(t, strings.Split(r.stdout, "\n")[0], &body)
@@ -334,8 +317,6 @@ func TestSubmit_ContextFrom(t *testing.T) {
 		t.Fatalf("gone cwd: %+v", r)
 	}
 
-	// Filed twice: the replay is a duplicate; other prose under the same
-	// key is the 409.
 	var o struct{ Outcome, Key, Reason, Message string }
 	r = runCLI(t, stdin, "submit", "friction", "--stdin", "--context-from", "claude-code:s1#u-3")
 	decodeJSON(t, r.stdout, &o)
@@ -379,7 +360,6 @@ func TestSubmit_ContextFromRefused(t *testing.T) {
 	cfg := sessionsWorld(t)
 	cwd := filepath.Join(t.TempDir(), "secret")
 	putSession(t, cfg, "s1", cwd)
-	// A session that records no cwd.
 	dir := filepath.Join(cfg, "projects", "-nocwd")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -405,8 +385,6 @@ func TestSubmit_ContextFromRefused(t *testing.T) {
 	}
 }
 
-// TestSessions_MarkToolRejectsUID: the sessions_mark tool refuses a uid
-// that is not a submission uid with a validation problem on uids.
 func TestSessions_MarkToolRejectsUID(t *testing.T) {
 	sessionsWorld(t)
 	svc, err := newSessionsService(context.Background(), os.Getenv, &strings.Builder{})
@@ -421,7 +399,6 @@ func TestSessions_MarkToolRejectsUID(t *testing.T) {
 	}
 }
 
-// putRaw writes body as session sid in a project directory named dir.
 func putRaw(t *testing.T, cfg, dir, sid, body string) {
 	t.Helper()
 	p := filepath.Join(cfg, "projects", dir)
@@ -433,9 +410,6 @@ func putRaw(t *testing.T, cfg, dir, sid, body string) {
 	}
 }
 
-// TestSubmit_ContextFromOwnsModelTimeAndScrub: the model comes from the
-// session alone, a span without a time is refused, and the body is always
-// scrubbed, whatever origin --context sets.
 func TestSubmit_ContextFromOwnsModelTimeAndScrub(t *testing.T) {
 	cfg := sessionsWorld(t)
 	cwd := filepath.Join(t.TempDir(), "proj")
@@ -443,7 +417,6 @@ func TestSubmit_ContextFromOwnsModelTimeAndScrub(t *testing.T) {
 	t.Setenv("AGENT_FEEDBACK_MODEL", "env-model-marker")
 	stdin := `{"summary":"x","model":"stdin-model-marker","payload":{"category":"tooling","details":"token ghp_abcdefghijklmnopqrstuvwxyz0123456789","suggested_fix":"f"}}`
 
-	// u-1 comes before any assistant entry: the session names no model.
 	r := runCLI(t, stdin, "submit", "friction", "--stdin", "--dry-run", "--context-from", "claude-code:s1#u-1")
 	if r.code != 0 {
 		t.Fatalf("dry run: %+v", r)
@@ -470,9 +443,6 @@ func TestSubmit_ContextFromOwnsModelTimeAndScrub(t *testing.T) {
 	}
 }
 
-// TestSessionsEnvOf: every store directory comes from an absolute
-// variable, else its default under the home directory; a relative value is
-// ignored, and OPENCODE_DB is taken as set.
 func TestSessionsEnvOf(t *testing.T) {
 	home := filepath.FromSlash("/h")
 	abs := func(p string) string { return filepath.Join(home, "abs", p) }
@@ -532,10 +502,6 @@ func TestPrintDigest_SelfMarker(t *testing.T) {
 	}
 }
 
-// TestSessions_ProjectAndSkills: list --project keeps the sessions in the
-// project, a relative path taken from the working directory; sessions
-// skills needs a scope, lists a project's skills and names a SKILL.md it
-// cannot read on stderr.
 func TestSessions_ProjectAndSkills(t *testing.T) {
 	cfg := sessionsWorld(t)
 	base := t.TempDir()

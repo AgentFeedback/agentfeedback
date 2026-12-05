@@ -28,8 +28,7 @@ def check(cask, sums, tag, version):
         if name in checksums or not re.fullmatch(r'[0-9a-f]{64}', digest):
             raise ValueError('invalid or duplicate checksum entry')
         checksums[name] = digest
-    # Match the generated nested selectors, not merely four URLs: a valid
-    # checksum in the wrong architecture branch still installs the wrong binary.
+    # docs/implementation-rules/scripts.md#check-homebrewpy
     blocks = re.findall(r'^  on_(macos|linux) do\n(.*?)^  end$', cask, re.M | re.S)
     if len(blocks) != 2 or {os for os, _ in blocks} != {'macos', 'linux'}:
         raise ValueError('expected exactly macOS and Linux selectors')
@@ -44,8 +43,6 @@ def check(cask, sums, tag, version):
             goarch = 'arm64' if arch == 'arm' else 'amd64'
             suffix = f'_{goos}_{goarch}.tar.gz'
             name = f'agentfeedback_{version}{suffix}'
-            # A release build templates the tag as v#{version}; a snapshot,
-            # whose version is not the tag's, keeps the literal tag.
             tags = {tag} | ({'v#{version}'} if tag == f'v{version}' else set())
             expected = {f'{REPOSITORY}/releases/download/{t}/agentfeedback_#{{version}}{suffix}' for t in tags}
             if url not in expected or checksums.get(name) != digest:

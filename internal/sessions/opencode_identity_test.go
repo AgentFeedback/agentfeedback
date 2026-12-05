@@ -63,8 +63,6 @@ func TestOpenCodeLegacyIdentityRoundTrip(t *testing.T) {
 
 func TestOpenCodeFindingKeyPreservesLegacyHash(t *testing.T) {
 	t.Parallel()
-	// SHA-256 of "opencode\000legacy-session\000span\0001\0001",
-	// the deployed pre-rename finding identity.
 	const want = "session-scan-9941ede96e4f4454307816a4fc41975e474926c9224721da0db069c3aa9d14f7"
 	for _, harness := range []string{"opencode", "opencode-v1"} {
 		if got := Key(harness, "legacy-session", "span", 1, DetectorVersion); got != want {

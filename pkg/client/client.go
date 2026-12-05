@@ -28,64 +28,38 @@ const (
 	defaultDialLimit = 2 * time.Second
 )
 
-// LocalURL is the base URL requests carry when a Transport serves them in
-// process.
 const LocalURL = "http://local"
 
-// LocalDestination is the destination a spool entry records when a
-// Transport served the submission in process: the local database, never a
-// server.
 const LocalDestination = "local"
 
-// Config is what a Client needs. URL (unless Transport is set), APIKey,
-// DataDir and CacheDir are required.
 type Config struct {
-	// URL is the server base URL, e.g. http://host:8080 or https://h/prefix;
-	// a trailing slash is trimmed.
-	URL    string
-	APIKey string
-	// DataDir is ${XDG_DATA_HOME:-~/.local/share}/agentfeedback, resolved by
-	// the caller: it holds spool/ and rejected/, beside the local database.
-	DataDir string
-	// CacheDir is ${XDG_CACHE_HOME:-~/.cache}/agentfeedback, resolved by the
-	// caller: it holds the client log (log/client.jsonl).
+	URL      string
+	APIKey   string
+	DataDir  string
 	CacheDir string
-	// HTTP is optional; nil means a client with a 2 s dial and 10 s overall
-	// timeout that honours the proxy environment. Redirects are never
-	// followed either way; the caller's client is copied, not changed.
+	// docs/implementation-rules/pkg-client.md#retry-table
 	HTTP *http.Client
-	// Transport, when set, serves every request in place of a network
-	// client: URL may then be empty and defaults to http://local, and HTTP
-	// must be nil. Redirects are never followed either way. Spool entries
-	// then record LocalDestination and are retried without a backoff: the
-	// next command's pass is the retry.
+	// docs/implementation-rules/pkg-client.md#local-destination
 	Transport http.RoundTripper
-	// Now is optional; nil means time.Now.
-	Now func() time.Time
-	// Stderr is optional; nil discards the notes meant for a person.
-	Stderr io.Writer
-	// Version is the client version sent as User-Agent agentfeedback/<v>.
-	Version string
+	Now       func() time.Time
+	Stderr    io.Writer
+	Version   string
 }
 
-// Client sends submissions and flushes the spool.
 type Client struct {
-	endpoint string
-	baseURL  string
-	apiKey   string
-	dataDir  string
-	cacheDir string
-	http     *http.Client
-	now      func() time.Time
-	stderr   io.Writer
-	version  string
-	// destination is what this client's spool entries record and the only
-	// destination its Flush delivers: the base URL, or LocalDestination.
+	endpoint    string
+	baseURL     string
+	apiKey      string
+	dataDir     string
+	cacheDir    string
+	http        *http.Client
+	now         func() time.Time
+	stderr      io.Writer
+	version     string
 	destination string
 	local       bool
 }
 
-// New validates cfg and returns a Client.
 func New(cfg Config) (*Client, error) {
 	base := strings.TrimRight(strings.TrimSpace(cfg.URL), "/")
 	if cfg.Transport != nil {
@@ -164,30 +138,22 @@ func New(cfg Config) (*Client, error) {
 	return c, nil
 }
 
-// CredentialFingerprint identifies the key actually used for authenticated
-// requests without exposing it. It is not an authentication credential.
 func (c *Client) CredentialFingerprint() string {
 	sum := sha256.Sum256([]byte(c.apiKey))
 	return hex.EncodeToString(sum[:])
 }
 
-// errBody is returned by PrepareBody for a body that is not a JSON object.
 var errBody = errors.New("the submission is not one JSON object; send one JSON object")
 
-// unknownKind is the kind the server infers when kind is absent, not a
-// string, or blank after normalisation.
+// docs/implementation-rules/pkg-client.md#preparebody-mirrors-the-servers-decoder
 const unknownKind = "unknown"
 
-// member is the last top-level occurrence of a member name: its raw value
-// and the byte span of that value in the body.
 type member struct {
 	raw        json.RawMessage
 	start, end int64
 }
 
-// topLevel walks a JSON object and returns the last occurrence of each
-// member named exactly in names (case-sensitive, as the server's decoder:
-// the last value wins).
+// docs/implementation-rules/pkg-client.md#preparebody-mirrors-the-servers-decoder
 func topLevel(body []byte, names ...string) (map[string]member, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
@@ -213,16 +179,7 @@ func topLevel(body []byte, names ...string) (map[string]member, error) {
 	return out, nil
 }
 
-// PrepareBody checks that body is one JSON object and returns it ready to
-// send, with the kind and key the server's answer must name.
-//
-// Member names are exact and the last occurrence wins, as on the server.
-// kind is schema.Token of the last "kind" string, or "unknown" when it is
-// absent, not a string, or blank. key is schema.Trim of the last "key"
-// string. When "key" is absent a generated UUID is spliced in after the
-// opening brace; when the last "key" is null or blank, that value alone is
-// replaced in place with the UUID; any other type is an error. No other
-// byte of the body changes.
+// docs/implementation-rules/pkg-client.md#preparebody-mirrors-the-servers-decoder
 func PrepareBody(body []byte) (prepared []byte, kind, key string, err error) {
 	trimmed := bytes.TrimLeft(body, " \t\r\n")
 	if !json.Valid(body) || len(trimmed) == 0 || trimmed[0] != '{' {
@@ -278,9 +235,6 @@ func PrepareBody(body []byte) (prepared []byte, kind, key string, err error) {
 	return out, kind, key, nil
 }
 
-// Submit sends one submission once and returns its outcome. What cannot be
-// delivered now is kept in the spool; what the server refuses for good goes
-// to rejected/. Every outcome is appended to the client log.
 func (c *Client) Submit(ctx context.Context, body []byte) Outcome {
 	prepared, kind, key, err := PrepareBody(body)
 	if err != nil {
@@ -329,9 +283,7 @@ func (c *Client) Submit(ctx context.Context, body []byte) Outcome {
 	return o
 }
 
-// nextAttempt is when a spooled entry is due again after attempts sends: at
-// once for a hold (a wrong setting) and for the local database (the next
-// command's pass is the retry; nothing hammers), else after the backoff.
+// docs/implementation-rules/pkg-client.md#local-destination
 func (c *Client) nextAttempt(now time.Time, attempts int, res result) time.Time {
 	if res.action != actRetry || c.local {
 		return now.UTC()
@@ -340,21 +292,13 @@ func (c *Client) nextAttempt(now time.Time, attempts int, res result) time.Time 
 	return now.Add(backoff(attempts, res.retryAfter)).UTC()
 }
 
-// echoBody writes a body that could not be persisted to stderr, after one
-// line saying so, so a person can recover it.
 func (c *Client) echoBody(why string, body []byte) {
 	fmt.Fprintf(c.stderr, "agentfeedback: %s; the submission was NOT persisted and is echoed below for recovery\n", why)
 	_, _ = c.stderr.Write(body)
 	fmt.Fprintln(c.stderr)
 }
 
-// SpoolLocal keeps body in the spool bound to LocalDestination without a
-// Transport, for a submission the local database could not take because it
-// would not open. cfg needs DataDir and CacheDir; URL, APIKey and Transport
-// are not used. reason is the outcome's reason. The entry is due at once,
-// so the next local-mode command whose database opens delivers it. When
-// the spool cannot be written, the body is echoed on stderr and the outcome
-// is error spool_unwritable. Every outcome is appended to the client log.
+// docs/implementation-rules/pkg-client.md#local-destination
 func SpoolLocal(cfg Config, body []byte, reason string) Outcome {
 	c := &Client{
 		dataDir: cfg.DataDir, cacheDir: cfg.CacheDir, now: cfg.Now, stderr: cfg.Stderr, version: cfg.Version,

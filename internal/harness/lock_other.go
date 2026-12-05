@@ -4,5 +4,5 @@ package harness
 
 import "io"
 
-// Lock takes no lock where install is not supported.
+// docs/implementation-rules/internal-harness.md#lock
 func Lock(Env, io.Writer, string) (func(), error) { return func() {}, nil }

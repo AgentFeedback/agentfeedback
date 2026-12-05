@@ -6,28 +6,22 @@ import (
 	"strings"
 )
 
-// InsufficientEvidence is the label every rubric allows when a session does
-// not show enough to judge it; it is left out of the rubric's mean.
 const InsufficientEvidence = "insufficient_evidence"
 
-// NoGrade is the grade of a report in which no rubric has a judged session.
 const NoGrade = "n/a"
 
-// Rubric is one graded dimension: its name, its weight in the overall score
-// and the score of each of its labels.
 type Rubric struct {
 	Name   string
 	Weight float64
 	Labels []LabelScore
 }
 
-// LabelScore is one label of a rubric and its score.
 type LabelScore struct {
 	Label string
 	Score float64
 }
 
-// Rubrics are the four rubrics in report order. The weights sum to 1.
+// docs/sessions.md#checkup-report
 var Rubrics = []Rubric{
 	{"efficiency", 0.30, []LabelScore{{"efficient", 1}, {"minor_detours", 0.67}, {"major_detours", 0.33}, {"unproductive", 0}}},
 	{"code_quality", 0.25, []LabelScore{{"sound", 1}, {"minor_issues", 0.5}, {"unsound", 0}}},
@@ -35,55 +29,35 @@ var Rubrics = []Rubric{
 	{"verbosity", 0.20, []LabelScore{{"proportionate", 1}, {"uneven", 0.5}, {"disproportionate", 0}}},
 }
 
-// letters are the grade thresholds, highest first; below the last is F.
 var letters = []struct {
 	min    float64
 	letter string
 }{{0.90, "A"}, {0.80, "B"}, {0.70, "C"}, {0.60, "D"}}
 
-// Scores is what the binary computes from a valid report.
 type Scores struct {
-	// Grade is A to F, or NoGrade when no rubric has a judged session.
-	Grade string `json:"grade"`
-	// Score is the weighted mean, rounded to four decimals; nil with NoGrade.
-	Score    *float64      `json:"score"`
-	Rubrics  []RubricScore `json:"rubrics"`
-	Coverage Coverage      `json:"coverage"`
-	// UsedSkills counts, per skill, the sessions whose skills_used names it,
-	// sorted by name.
-	UsedSkills []UsedSkill `json:"used_skills"`
-	// UnusedSkills are the found skills no session used, sorted.
-	UnusedSkills []string `json:"unused_skills"`
+	Grade        string        `json:"grade"`
+	Score        *float64      `json:"score"`
+	Rubrics      []RubricScore `json:"rubrics"`
+	Coverage     Coverage      `json:"coverage"`
+	UsedSkills   []UsedSkill   `json:"used_skills"`
+	UnusedSkills []string      `json:"unused_skills"`
 }
 
-// RubricScore is one rubric's part of the grade.
 type RubricScore struct {
-	Name string `json:"name"`
-	// Weight is the effective weight: the rubric's weight rescaled over the
-	// rubrics that have a judged session, 0 for one that has none.
-	Weight float64 `json:"weight"`
-	// Score is the mean label score over the judged sessions, rounded to
-	// four decimals; nil when none was judged.
+	Name         string         `json:"name"`
+	Weight       float64        `json:"weight"`
 	Score        *float64       `json:"score"`
 	Judged       int            `json:"judged"`
 	Insufficient int            `json:"insufficient"`
 	Labels       map[string]int `json:"labels"`
 }
 
-// Coverage is how many sessions used an installed skill. It is shown beside
-// the grade and never moves it.
 type Coverage struct {
-	WithSkills int `json:"with_skills"`
-	Sessions   int `json:"sessions"`
-	// Ratio is WithSkills/Sessions rounded to four decimals; nil with no
-	// session.
-	Ratio *float64 `json:"ratio"`
+	WithSkills int      `json:"with_skills"`
+	Sessions   int      `json:"sessions"`
+	Ratio      *float64 `json:"ratio"`
 }
 
-// Grade computes the scores of a valid report: per rubric the mean label
-// score over the sessions not labelled insufficient_evidence, a rubric
-// without such a session dropped and the other weights rescaled to sum to 1,
-// no curve.
 func Grade(r Report) Scores {
 	out := Scores{Rubrics: make([]RubricScore, 0, len(Rubrics)), UsedSkills: []UsedSkill{}, UnusedSkills: []string{}}
 	means := make([]float64, len(Rubrics))
@@ -123,8 +97,7 @@ func Grade(r Report) Scores {
 			out.Rubrics[i].Weight = w
 			score += w * means[i]
 		}
-		// Rounding before the comparison keeps a score of exactly 0.9 an A
-		// whatever the float sum came to.
+		// docs/implementation-rules/internal-report.md#letter-thresholds
 		score = round4(score)
 		out.Score = &score
 		out.Grade = "F"

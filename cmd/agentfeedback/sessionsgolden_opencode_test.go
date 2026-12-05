@@ -9,10 +9,6 @@ import (
 	"testing"
 )
 
-// The OpenCode golden store: testdata/stores/opencode/opencode.sql of
-// internal/sessions executed into <data home>/opencode/opencode.db, the
-// data home under the home directory, in WAL mode and closed so no -wal
-// file remains.
 func init() {
 	registerGoldenStore("opencode-v1", func(t *testing.T, home string) string {
 		t.Helper()

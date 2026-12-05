@@ -27,14 +27,13 @@ const (
 
 var issueUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// issueOnceValue prevents flag's last-value-wins behavior for scalar options.
+// docs/implementation-rules/cmd-agentfeedback.md#issues
 type issueOnceValue struct {
 	flag.Value
 	seen bool
 }
 
 func (v *issueOnceValue) String() string {
-	// flag.PrintDefaults calls String on a zero value.
 	if v.Value == nil {
 		return ""
 	}
@@ -240,7 +239,6 @@ func readIssueBody(path string, stdin io.Reader) ([]byte, error) {
 	return body, nil
 }
 
-// Discovery authenticates first: missing routes cannot disguise a refused key or outage.
 func issueCapability(c *client.Client, method, path string, stderr io.Writer) error {
 	meta, err := c.Do(context.Background(), http.MethodGet, "/api/v1/meta", nil, nil)
 	if err != nil {
@@ -292,7 +290,7 @@ func issueCapability(c *client.Client, method, path string, stderr io.Writer) er
 	return nil
 }
 
-// Preserve authorized conflict/version details, not just the usual 400 details.
+// docs/implementation-rules/cmd-agentfeedback.md#issues
 func issueAPIError(err error, stderr io.Writer) error {
 	var ae *client.APIError
 	if errors.As(err, &ae) {

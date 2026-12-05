@@ -19,8 +19,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/mcp"
 )
 
-// fakeSessions is a session provider that records the decoded arguments
-// and answers with a fixed body, or with err.
 type fakeSessions struct {
 	list       []mcp.SessionsListArgs
 	digest     []mcp.SessionsDigestArgs
@@ -49,8 +47,6 @@ func (f *fakeSessions) Transcript(_ context.Context, a mcp.SessionsTranscriptArg
 	return []byte(`{"tool":"transcript"}`), f.err
 }
 
-// fakeContextFrom resolves context_from into a fixed key and records the
-// arguments it got, or answers with err.
 type fakeContextFrom struct {
 	args []string
 	err  error
@@ -71,22 +67,16 @@ func (f *fakeContextFrom) Body(_ context.Context, args json.RawMessage) (json.Ra
 	return json.Marshal(v)
 }
 
-// connectStdio opens an SDK client session on the stdio construction (the
-// server localmode builds for agentfeedback mcp, session tools included)
-// over in-memory transports, on a fresh local database.
 func connectStdio(t *testing.T) *sdk.ClientSession {
 	t.Helper()
 	return connectStdioWith(t, &fakeSessions{})
 }
 
-// connectStdioWith is connectStdio with the session provider p.
 func connectStdioWith(t *testing.T, p mcp.Sessions) *sdk.ClientSession {
 	t.Helper()
 	return connectStdioFull(t, p, &fakeContextFrom{})
 }
 
-// connectStdioFull is connectStdio with the session provider p and the
-// context_from provider f.
 func connectStdioFull(t *testing.T, p mcp.Sessions, f mcp.ContextFrom) *sdk.ClientSession {
 	t.Helper()
 	target, err := localmode.Open(context.Background(), filepath.Join(t.TempDir(), "local.db"), "4.0.0", nil)
@@ -116,7 +106,6 @@ func connectStdioFull(t *testing.T, p mcp.Sessions, f mcp.ContextFrom) *sdk.Clie
 	return cs
 }
 
-// toolsByName is tools/list as JSON per tool name.
 func toolsByName(t *testing.T, cs *sdk.ClientSession) map[string]string {
 	t.Helper()
 	res, err := cs.ListTools(context.Background(), nil)
@@ -134,9 +123,6 @@ func toolsByName(t *testing.T, cs *sdk.ClientSession) map[string]string {
 	return out
 }
 
-// sharedTools is the tools/list entries m, normalised (normalTool), minus
-// the session tools and the [local] arguments of submit_feedback: what
-// /mcp serves.
 func sharedTools(m map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range m {
@@ -151,10 +137,6 @@ func sharedTools(m map[string]string) map[string]string {
 	return out
 }
 
-// TestStdio_Conformance drives the stdio construction with the SDK's own
-// client: the same tools as /mcp, the generated instructions for the
-// placeholder base, and submit, list and mark over the local database. A
-// tool error carries the Error shape with a request id.
 func TestStdio_Conformance(t *testing.T) {
 	cs := connectStdio(t)
 	init := cs.InitializeResult()
@@ -201,9 +183,6 @@ func TestStdio_Conformance(t *testing.T) {
 	}
 }
 
-// TestStdio_SessionTools: the session tools are listed and callable over
-// stdio, decode their arguments strictly, answer a provider's problem as a
-// tool error, and are absent from /mcp and /mcp/{project}.
 func TestStdio_SessionTools(t *testing.T) {
 	f := &fakeSessions{}
 	cs := connectStdioWith(t, f)
@@ -273,7 +252,6 @@ func TestStdio_SessionTools(t *testing.T) {
 		{mcp.ToolSessionsDigest, map[string]any{"refs": []any{"claude-code:a"}, "unprocessed": true}, "validation_error"},
 		{mcp.ToolSessionsDigest, map[string]any{"refs": []any{"claude-code:a"}, "limit": 2}, "validation_error"},
 		{mcp.ToolSessionsDigest, map[string]any{"unprocessed": true, "limit": -1}, "validation_error"},
-		// Admitting a session with no working directory is the human's call.
 		{mcp.ToolSessionsDigest, map[string]any{"unprocessed": true, "allow_unknown_project": true}, "validation_error"},
 		{mcp.ToolSessionsMark, map[string]any{"refs": []any{"claude-code:a"}}, "validation_error"},
 		{mcp.ToolSessionsMark, map[string]any{"outcome": "filed"}, "validation_error"},
@@ -315,10 +293,6 @@ func TestStdio_SessionTools(t *testing.T) {
 	}
 }
 
-// TestStdio_ContextFrom: stdio's submit_feedback lists context_from and
-// ordinal, hands a call carrying either to the provider and stores the body
-// it returns, leaves a call without them alone, and answers a provider's
-// problem as a tool error; /mcp and /mcp/{project} list neither argument.
 func TestStdio_ContextFrom(t *testing.T) {
 	f := &fakeContextFrom{}
 	cs := connectStdioFull(t, &fakeSessions{}, f)

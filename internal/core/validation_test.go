@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// problemCase expects a 400 validation_error (unless status/code say
-// otherwise) with the pointer and every listed message fragment.
 type problemCase struct {
 	name    string
 	run     func(s *Service) error
@@ -153,8 +151,7 @@ func TestMeta(t *testing.T) {
 	}
 }
 
-// TestMetaClientVersions: min_version is the constant oldest client that
-// speaks API 1.0, not the server version; latest_known is the server version.
+// docs/implementation-rules/internal-core.md#meta
 func TestMetaClientVersions(t *testing.T) {
 	t.Parallel()
 	_, db, _ := newTestService(t)
@@ -231,7 +228,6 @@ func TestOriginFilter(t *testing.T) {
 	if err != nil || page.Total != 1 || page.Submissions[0].Summary != "a" {
 		t.Fatalf("origin filter: %+v %v", page, err)
 	}
-	// exact, not token-normalised
 	if page, err := s.List(ctx, ListParams{Filter: Filter{Origin: "Session-Scan"}}); err != nil || page.Total != 0 {
 		t.Fatalf("origin must match exactly: %+v %v", page, err)
 	}

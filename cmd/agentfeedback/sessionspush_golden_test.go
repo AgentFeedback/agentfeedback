@@ -18,8 +18,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/scrub"
 )
 
-// The wire goldens retain corpus metadata while replacing machine-dependent
-// sizes and hashes only after their relationships have been checked.
+// docs/implementation-rules/cmd-agentfeedback.md#test-fixtures
 func TestSessionsPushGolden(t *testing.T) {
 	for _, harness := range []string{"claude-code", "codex", "opencode-v1", "opencode-v2", "cursor"} {
 		t.Run(harness, func(t *testing.T) {

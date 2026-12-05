@@ -6,7 +6,7 @@ import (
 	"errors"
 )
 
-// SessionManifest retains only the initial scrubbed manifest, never parts.
+// docs/security.md#the-client-on-a-machine
 type SessionManifest struct {
 	PushScope
 	Harness, SessionID, Revision string
@@ -14,7 +14,6 @@ type SessionManifest struct {
 	PartBytes                    int
 }
 
-// GetSessionManifest returns the retry metadata for exactly one upload identity.
 func GetSessionManifest(ctx context.Context, q Querier, r SessionManifest) (SessionManifest, bool, error) {
 	err := q.QueryRowContext(ctx, `SELECT manifest, part_bytes FROM session_manifests
 		WHERE server = ? AND org_id = ? AND credential_fingerprint = ? AND consent_since = ?
@@ -26,7 +25,7 @@ func GetSessionManifest(ctx context.Context, q Querier, r SessionManifest) (Sess
 	return r, err == nil, err
 }
 
-// KeepSessionManifest makes concurrent attempts use the first manifest.
+// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 func KeepSessionManifest(ctx context.Context, q Querier, r SessionManifest) (SessionManifest, error) {
 	if _, err := q.ExecContext(ctx, `DELETE FROM session_manifests
 		WHERE server = ? AND org_id = ? AND credential_fingerprint = ? AND consent_since = ?
@@ -45,7 +44,6 @@ func KeepSessionManifest(ctx context.Context, q Querier, r SessionManifest) (Ses
 	return r, err
 }
 
-// DeleteSessionManifest clears metadata after completion or terminal rejection.
 func DeleteSessionManifest(ctx context.Context, q Querier, r SessionManifest) error {
 	_, err := q.ExecContext(ctx, `DELETE FROM session_manifests
 		WHERE server = ? AND org_id = ? AND credential_fingerprint = ? AND consent_since = ?
@@ -54,8 +52,6 @@ func DeleteSessionManifest(ctx context.Context, q Querier, r SessionManifest) er
 	return err
 }
 
-// PruneSessionManifests invalidates metadata when destination consent changes.
-// An empty scope removes all pending metadata for that server.
 func PruneSessionManifests(ctx context.Context, q Querier, scope PushScope) error {
 	_, err := q.ExecContext(ctx, `DELETE FROM session_manifests WHERE server = ?
 		AND (org_id != ? OR credential_fingerprint != ? OR consent_since != ?)`,

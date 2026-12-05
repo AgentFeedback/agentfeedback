@@ -12,11 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/scrub"
 )
 
-// CreateResult is the outcome of a create: the stored record (new or
-// existing), the decoder's warnings (on every outcome, replays included) and
-// whether a row was inserted (201) or an existing one returned (200).
-// Scrubbed counts the values ingest scrubbing replaced, by class; it is for
-// the server's log and never part of the response body.
 type CreateResult struct {
 	Record   Record
 	Warnings []schema.Detail
@@ -24,7 +19,6 @@ type CreateResult struct {
 	Scrubbed scrub.Counts `json:"-"`
 }
 
-// MarshalJSON writes the CreateResponse body {submission, warnings}.
 func (c CreateResult) MarshalJSON() ([]byte, error) {
 	warnings := c.Warnings
 	if warnings == nil {
@@ -36,19 +30,10 @@ func (c CreateResult) MarshalJSON() ([]byte, error) {
 	}{c.Record, warnings})
 }
 
-// Create runs the write path on body and applies content identity in one
-// write transaction. A keyed body whose (kind, key) exists returns that row
-// when the content hash matches and is 409 replay_mismatch otherwise. A
-// keyless body returns the newest unprocessed row with the same hash created
-// in the inclusive interval [now-DedupeWindow, now]. Anything else is inserted
-// with a new UUIDv7 and created_at = now. A body Decode rejects is a Problem
-// with its status.
 func (s *Service) Create(ctx context.Context, body []byte) (CreateResult, error) {
 	var scrubbed scrub.Counts
 	if s.config.ScrubIngest {
-		// Every string value is scrubbed before decoding, so the summary is
-		// scrubbed before its truncation and identity covers the scrubbed
-		// content. Invalid JSON goes to Decode as sent, which rejects it.
+		// docs/operate.md#configuration
 		if out, c, err := scrub.JSON(body); err == nil {
 			body, scrubbed = out, c
 		}
@@ -69,8 +54,7 @@ func (s *Service) Create(ctx context.Context, body []byte) (CreateResult, error)
 
 	result := CreateResult{Warnings: warnings, Scrubbed: scrubbed}
 	err = s.write(ctx, func(q store.Querier) error {
-		// Capture after acquiring the write lock so a concurrent create that
-		// committed while this request waited cannot look future-dated.
+		// docs/implementation-rules/internal-core.md#create
 		now := s.nowMicros()
 		var existing store.Submission
 		var err error
@@ -100,8 +84,6 @@ func (s *Service) Create(ctx context.Context, body []byte) (CreateResult, error)
 		sub.CreatedAt = now
 		id, err := store.Insert(ctx, q, sub)
 		if store.IsUniqueViolation(err) {
-			// The lookups above ran in the same BEGIN IMMEDIATE
-			// transaction, so only a uid collision gets here.
 			return fmt.Errorf("insert after identity lookups: %w", err)
 		}
 		if err != nil {
@@ -118,9 +100,6 @@ func (s *Service) Create(ctx context.Context, body []byte) (CreateResult, error)
 	return result, nil
 }
 
-// submissionOf maps a decoded envelope onto the store's row: payload and
-// context as canonical JSON bytes, occurred_at as unix microseconds. Server
-// fields are left for the caller.
 func submissionOf(env *envelope.Envelope) (store.Submission, error) {
 	tree := env.Tree()
 	sub := store.Submission{

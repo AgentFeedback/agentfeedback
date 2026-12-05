@@ -80,8 +80,6 @@ func TestParseDepth(t *testing.T) {
 	if _, _, err := parseString(t, `{"a":`+mixed+"}"); err == nil {
 		t.Errorf("mixed depth %d accepted", MaxDepth+1)
 	}
-	// The depth is reset between siblings: many shallow containers in a row
-	// are not deep.
 	if _, _, err := parseString(t, "["+strings.Repeat("[],", 2000)+"[]]"); err != nil {
 		t.Errorf("siblings rejected: %v", err)
 	}
@@ -97,8 +95,6 @@ func TestParseDuplicates(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parsed %#v, want %#v", got, want)
 	}
-	// One duplicate_key per member however often it repeats; the discarded
-	// value's warnings go; the kept value's stay.
 	if codes := keys(warnings); !reflect.DeepEqual(codes, []string{"duplicate_key /a", "duplicate_key /b", "duplicate_key /c", "invalid_utf8 /c"}) {
 		t.Errorf("warnings %v", codes)
 	}
@@ -106,8 +102,6 @@ func TestParseDuplicates(t *testing.T) {
 
 func TestParseInvalidNameKeepsWarningOnlyWhenLastSpellingIsInvalid(t *testing.T) {
 	t.Parallel()
-	// The name's warning is deferred until the pointer is known and dropped
-	// with the discarded value when the member repeats.
 	_, warnings, err := parseString(t, "{\"a\xffb\":1,\"a�b\":2,\"c�\":1,\"c\xff\":2}")
 	if err != nil {
 		t.Fatal(err)
@@ -168,8 +162,6 @@ func TestUnescapeSurrogates(t *testing.T) {
 	}
 }
 
-// Vectors from Unicode ch. 3, table 3-8 and the WHATWG decoder, with the
-// exact number of replacements.
 func TestRepairUTF8Vectors(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -180,22 +172,22 @@ func TestRepairUTF8Vectors(t *testing.T) {
 		{"abc", "abc"},
 		{"é😀", "é😀"},
 		{"\x80", "�"},
-		{"\xc0\x80", "��"},      // overlong: C0 is never a lead byte
-		{"\xc1\xbf", "��"},      // overlong
-		{"\xe0\x80\x80", "���"}, // overlong 3-byte: second byte below A0
-		{"\xed\xa0\x80", "���"}, // encoded surrogate
-		{"\xed\x9f\xbf", "퟿"},   // U+D7FF, the last code point before the surrogates
+		{"\xc0\x80", "��"},
+		{"\xc1\xbf", "��"},
+		{"\xe0\x80\x80", "���"},
+		{"\xed\xa0\x80", "���"},
+		{"\xed\x9f\xbf", "퟿"},
 		{"\xf0\x80\x80\x80", "����"},
-		{"\xf4\x90\x80\x80", "����"}, // above U+10FFFF
+		{"\xf4\x90\x80\x80", "����"},
 		{"\xf5\x80", "��"},
 		{"\xf8\x88\x80\x80\x80", "�����"},
 		{"\xff", "�"},
-		{"\xc2", "�"},         // truncated at end
-		{"\xe1\x80", "�"},     // truncated at end: one maximal subpart
-		{"\xf0\x9f", "�"},     // truncated at end
-		{"\xf0\x9f\x98", "�"}, // truncated at end
-		{"\xe1\x80x", "�x"},   // truncated before ASCII
-		{"\xf1\x80\x80\xe1\x80\xc2b\x80c\x80\xbfd", "���b�c��d"}, // table 3-8
+		{"\xc2", "�"},
+		{"\xe1\x80", "�"},
+		{"\xf0\x9f", "�"},
+		{"\xf0\x9f\x98", "�"},
+		{"\xe1\x80x", "�x"},
+		{"\xf1\x80\x80\xe1\x80\xc2b\x80c\x80\xbfd", "���b�c��d"},
 		{"\x61\xf1\x80\x80\xe1\x80\xc2\x62\x80\x63\x80\xbf\x64", "a���b�c��d"},
 		{"\xc2\xa0\xc2", " �"},
 		{"\xe2\x82", "�"},
@@ -215,10 +207,6 @@ func TestRepairUTF8Vectors(t *testing.T) {
 	}
 }
 
-// oracleRepair is a second, independent formulation of the same rule: at
-// each position, the longest prefix of a well-formed sequence (table 3-7's
-// byte ranges) is one unit; a complete one decodes, an incomplete one is one
-// U+FFFD, and a byte that starts nothing is one U+FFFD.
 func oracleRepair(b []byte) string {
 	type rng struct{ lo, hi byte }
 	shapes := func(lead byte) []rng {
@@ -275,14 +263,12 @@ func TestRepairUTF8AgainstOracle(t *testing.T) {
 			t.Errorf("%q: repair %q, oracle %q", b, want, got)
 		}
 	}
-	// Every one- and two-byte sequence.
 	for a := 0; a < 256; a++ {
 		check([]byte{byte(a)})
 		for b := 0; b < 256; b++ {
 			check([]byte{byte(a), byte(b)})
 		}
 	}
-	// Every three-byte sequence over the bytes that shape a sequence.
 	interesting := []byte{0x00, 0x41, 0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0, 0xBF, 0xC0, 0xC1, 0xC2, 0xDF, 0xE0, 0xE1, 0xEC, 0xED, 0xEE, 0xEF, 0xF0, 0xF1, 0xF3, 0xF4, 0xF5, 0xF8, 0xFF}
 	for _, a := range interesting {
 		for _, b := range interesting {

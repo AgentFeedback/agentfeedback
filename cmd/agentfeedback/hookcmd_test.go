@@ -17,7 +17,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// ccFailure is a Claude Code PostToolUseFailure payload of a Bash command.
 func ccFailure(session, cwd, command string) string {
 	b, _ := json.Marshal(map[string]any{
 		"session_id": session, "transcript_path": "/nonexistent/t.jsonl", "cwd": cwd, "hook_event_name": "PostToolUseFailure",
@@ -33,7 +32,6 @@ func ccStop(session, cwd string) string {
 	return string(b)
 }
 
-// noteOf is the additionalContext of a Claude Code hook output, or "".
 func noteOf(t *testing.T, stdout string) string {
 	t.Helper()
 	if stdout == "" {
@@ -80,15 +78,13 @@ func TestHook_ClaudeCode(t *testing.T) {
 	if info, err := os.Stat(hookLastRunPath(cache, "claude-code")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("last run mode %v %v", info, err)
 	}
-	// The session file holds counters, never the command.
 	state, _ := os.ReadFile(detect.StatePath(cache, "claude-code", "sess-1"))
 	if len(state) == 0 || strings.Contains(string(state), "npm") {
 		t.Errorf("state %s", state)
 	}
 }
 
-// cursorHookFixture loads a synthetic payload based on the official hook
-// contract, substituting this test's home and workspace (not a live capture).
+// docs/implementation-rules/cmd-agentfeedback.md#tests
 func cursorHookFixture(t *testing.T, event, home string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "internal", "detect", "testdata", "payloads", "cursor."+event+".json"))
@@ -435,7 +431,6 @@ func TestHook_ConfigAndRepoSuppress(t *testing.T) {
 				t.Fatalf("%+v", r)
 			}
 		}
-		// Counting goes on.
 		var total int
 		if err := detect.Update(cache, "claude-code", "s", time.Now().Add(10*time.Second), func(st *detect.State) { total = st.Total }); err != nil || total != 3 {
 			t.Fatalf("total %d %v", total, err)
@@ -465,14 +460,12 @@ func TestHook_ConfigAndRepoSuppress(t *testing.T) {
 				t.Fatalf("%+v", r)
 			}
 		}
-		// A marker under the id the note shows suppresses too.
 		client.LogTo(cache, client.Outcome{Outcome: client.OutcomeSubmitted, Kind: "friction", Key: "k2", SessionID: "uv"}, time.Now(), nil)
 		for range 3 {
 			if r := runCLI(t, ccFailure("u\u202ev", cwd, "make"), "hook", "claude-code", "PostToolUseFailure"); r.stdout != "" {
 				t.Fatalf("cleaned id: %+v", r)
 			}
 		}
-		// Another session is not suppressed.
 		runCLI(t, ccFailure("t", cwd, "make"), "hook", "claude-code", "PostToolUseFailure")
 		if r := runCLI(t, ccFailure("t", cwd, "make"), "hook", "claude-code", "PostToolUseFailure"); noteOf(t, r.stdout) == "" {
 			t.Fatalf("%+v", r)
@@ -506,8 +499,6 @@ func TestHook_Silent(t *testing.T) {
 	}
 }
 
-// TestHook_StdinNeverEnds: stdin that stays open counts as no payload; the
-// hook returns within its deadline and logs one error line.
 func TestHook_StdinNeverEnds(t *testing.T) {
 	_, cache := isolate(t)
 	pr, pw := io.Pipe()
@@ -537,9 +528,6 @@ func TestHook_StdinNeverEnds(t *testing.T) {
 	}
 }
 
-// TestHook_NudgeFailsClosed: a user config that cannot be read, or a
-// collection policy that is off or opt-in only with no usable cwd, gives
-// no note; counting goes on.
 func TestHook_NudgeFailsClosed(t *testing.T) {
 	for _, tt := range []struct{ name, config, cwd string }{
 		{"bad config", "[detect\n", ""},
@@ -560,7 +548,6 @@ func TestHook_NudgeFailsClosed(t *testing.T) {
 			}
 		})
 	}
-	// With no cwd and collection on, the note is given.
 	isolate(t)
 	runCLI(t, ccFailure("s", "", "make"), "hook", "claude-code", "PostToolUseFailure")
 	if r := runCLI(t, ccFailure("s", "", "make"), "hook", "claude-code", "PostToolUseFailure"); noteOf(t, r.stdout) == "" {
@@ -599,8 +586,6 @@ func TestHook_AntigravityPending(t *testing.T) {
 	}
 }
 
-// TestHook_LocalModeStopOpensNothing: in local mode the end of a turn
-// opens no database and leaves the spool alone.
 func TestHook_LocalModeStopOpensNothing(t *testing.T) {
 	isolate(t)
 	data := dataRoot(t)
@@ -617,8 +602,6 @@ func TestHook_LocalModeStopOpensNothing(t *testing.T) {
 	}
 }
 
-// TestHook_RemoteStopFlushes: in remote mode the end of a turn sends the
-// spool's due entries.
 func TestHook_RemoteStopFlushes(t *testing.T) {
 	isolate(t)
 	var hits atomic.Int64
@@ -715,7 +698,6 @@ func TestSubmit_ContextFlag(t *testing.T) {
 	if r := runCLI(t, `{"summary":"x","context":"flat"}`, "submit", "friction", "--stdin", "--context", "a=b"); r.code != 2 {
 		t.Errorf("non-object context: %+v", r)
 	}
-	// The client log keeps the session id; the outcome line does not show it.
 	r = runCLI(t, "", "submit", "friction", "--summary", "x", "--context", "session_id=sess-9")
 	if r.code != 0 || strings.Contains(r.stdout, "session_id") {
 		t.Fatalf("%+v", r)
@@ -729,9 +711,6 @@ func TestSubmit_ContextFlag(t *testing.T) {
 	}
 }
 
-// TestDoctor_Hooks: doctor names when each CLI-mode harness's hook last
-// ran, a plugin's failure to start the hook newer than that, and a recorded
-// hook that still runs flush --hook.
 func TestDoctor_Hooks(t *testing.T) {
 	e := newInstallEnv(t)
 	stubBinaries(t, map[string]string{e.exe: "4.1.0"}, e.exe, true)

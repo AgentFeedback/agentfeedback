@@ -19,7 +19,6 @@ import (
 
 var toolNames = []string{mcp.ToolGetSchema, mcp.ToolGet, mcp.ToolList, mcp.ToolMark, mcp.ToolStats, mcp.ToolSubmit}
 
-// readOnly is each tool's readOnlyHint; none is destructive or open-world.
 var readOnly = map[string]bool{
 	mcp.ToolSubmit: false, mcp.ToolList: true, mcp.ToolGet: true,
 	mcp.ToolStats: true, mcp.ToolMark: false, mcp.ToolGetSchema: true,
@@ -50,9 +49,6 @@ func object(t *testing.T, b []byte) map[string]any {
 	return v
 }
 
-// TestClient_Conformance drives every tool with the SDK's own client over
-// the latest (sessionless) protocol and a legacy one with the initialize
-// handshake, on /mcp and on /mcp/{project}.
 func TestClient_Conformance(t *testing.T) {
 	for _, version := range []string{"", "2025-06-18"} {
 		for _, tc := range []struct{ name, path, preset string }{{"plain", "/mcp", ""}, {"preset", "/mcp/%20Web%20App%20", "Web App"}} {
@@ -124,7 +120,6 @@ func TestClient_Conformance(t *testing.T) {
 					t.Errorf("submit with project under preset %q: error %v: %s", tc.preset, isErr, b)
 				}
 				if tc.preset != "" {
-					// Rows of another project exist; the preset filters them out.
 					if _, err := e.svc.Create(context.Background(), []byte(`{"summary":"elsewhere","project":"elsewhere"}`)); err != nil {
 						t.Fatal(err)
 					}
@@ -206,9 +201,6 @@ func countTrailingNewlines(b []byte) int {
 	return n
 }
 
-// TestHTTP_LongHostRendersPlaceholder: a request-derived base URL over the
-// limit is not embedded in the instructions (the mcp form without a server
-// URL names none).
 func TestHTTP_LongHostRendersPlaceholder(t *testing.T) {
 	e := newEnv(t, api.Config{})
 	req, err := http.NewRequest("POST", e.srv.URL+"/mcp", strings.NewReader(

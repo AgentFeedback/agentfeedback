@@ -13,25 +13,15 @@ import (
 	"unicode/utf8"
 )
 
-// The fixtures under conformance/ are the executable contract. The decoder
-// runs every one of them end to end in its own package; here they drive the
-// parts this package owns: the normalisation of envelope strings, the
-// occurred_at parser and the kind-schema guide. A body that only the
-// contract's own token reader can parse faithfully (invalid UTF-8, duplicate
-// members) is skipped by name, with the reason.
-
 const conformanceDir = "../../conformance"
 
 type fixture struct {
 	name     string
 	body     map[string]any
 	expected map[string]any
-	stored   map[string]any // stored.json for decode fixtures, canonical.json for hash fixtures
+	stored   map[string]any
 }
 
-// parseBody parses a fixture body with encoding/json, keeping number
-// spellings, and reports why the body needs the contract's own reader when it
-// does.
 func parseBody(raw []byte) (map[string]any, string) {
 	if !utf8.Valid(raw) {
 		return nil, "invalid UTF-8 (decoder territory)"
@@ -67,8 +57,6 @@ func readJSON(t *testing.T, path string) map[string]any {
 	return v
 }
 
-// loadFixtures returns every fixture directory under sub that has a raw body
-// and the named result file, parsed; skipped bodies are logged.
 func loadFixtures(t *testing.T, sub, result string) []fixture {
 	t.Helper()
 	dirs, err := filepath.Glob(filepath.Join(conformanceDir, sub, "*"))
@@ -80,10 +68,10 @@ func loadFixtures(t *testing.T, sub, result string) []fixture {
 		name := filepath.Join(sub, filepath.Base(dir))
 		raw, err := os.ReadFile(filepath.Join(dir, "body.json"))
 		if err != nil {
-			continue // body.gen.json fixtures are size cases for the decoder
+			continue
 		}
 		if _, err := os.Stat(filepath.Join(dir, result)); err != nil {
-			continue // rejected bodies have no stored form
+			continue
 		}
 		body, why := parseBody(raw)
 		if why != "" {
@@ -108,9 +96,6 @@ func allDecodeFixtures(t *testing.T) []fixture {
 	return append(loadFixtures(t, "decode/rows", "stored.json"), loadFixtures(t, "decode/interactions", "stored.json")...)
 }
 
-// normaliseMember applies the contract's fixed order to one envelope string:
-// trim, newlines to spaces in summary, token normalisation, truncation, and
-// a second trim after a cut for a member that is not a token.
 func normaliseMember(name, s string) string {
 	rule, _ := Envelope().Property(name)
 	s = Trim(s)
@@ -139,15 +124,15 @@ func TestConformanceNormalisationVectors(t *testing.T) {
 			for _, name := range members {
 				sent, ok := f.body[name].(string)
 				if !ok {
-					continue // absent, null or coerced: the decoder's rows
+					continue
 				}
 				if name == "key" && strings.HasPrefix(f.name, "hash/") {
-					continue // key is outside identity
+					continue
 				}
 				got := normaliseMember(name, sent)
 				want, present := f.stored[name].(string)
 				if name == "kind" && got == "" {
-					want, present = "", false // stored as unknown: the decoder's row
+					want, present = "", false
 				}
 				if got == "" && present && name == "kind" && want == "unknown" {
 					present = false
@@ -181,12 +166,9 @@ func TestConformanceOccurredAt(t *testing.T) {
 		t.Run(f.name, func(t *testing.T) {
 			got, parsed := NormalizeDateTime(sent)
 			stored, present := f.stored["occurred_at"].(string)
-			// The raw text is a context value, cut at the context value limit.
 			contextRule := Envelope()
 			contextRule, _ = contextRule.Property("context")
 			wantRaw, _ := TruncateBytes(sent, contextRule.AdditionalProperties().MaxBytes())
-			// The raw text lands in context, or in payload.context_overflow
-			// when the context was already full.
 			context, _ := f.stored["context"].(map[string]any)
 			raw, kept := context["occurred_at_raw"].(string)
 			if !kept {
@@ -222,12 +204,6 @@ var guideCodes = map[string]bool{
 
 var versionRe = regexp.MustCompile(`^[1-9][0-9]{0,15}$`)
 
-// TestConformanceKindSchemaGuides runs Validate on every fixture whose body
-// is envelope-shaped enough that the payload reaches the guide unchanged by
-// inference: only envelope members at the top level, an explicit kind, an
-// object payload. The guide's share of the expected warnings must match as a
-// multiset of (code, pointer) and the transformed payload must equal the
-// stored one.
 func TestConformanceKindSchemaGuides(t *testing.T) {
 	t.Parallel()
 	checked := 0
@@ -239,7 +215,7 @@ func TestConformanceKindSchemaGuides(t *testing.T) {
 		if sv, present := f.body["schema_version"]; present {
 			n, isNum := sv.(json.Number)
 			if !isNum || !versionRe.MatchString(string(n)) {
-				continue // defaulted with a warning: the decoder's row
+				continue
 			}
 			if err := json.Unmarshal([]byte(n), &version); err != nil || version > 1<<53-1 {
 				continue
@@ -249,8 +225,6 @@ func TestConformanceKindSchemaGuides(t *testing.T) {
 			continue
 		}
 		if ctx, present := f.body["context"]; present {
-			// A non-object context, or one that overflows once
-			// occurred_at_raw is added, places members in the payload.
 			if m, ok := ctx.(map[string]any); !ok || len(m) >= 32 {
 				continue
 			}
@@ -279,11 +253,10 @@ func TestConformanceKindSchemaGuides(t *testing.T) {
 		t.Run(f.name, func(t *testing.T) {
 			got := keys(Validate(Token(kind), version, payload, nil))
 			var want []string
-			warnings, _ := f.expected["warnings"].([]any) // optional in expected.json (conformance/README.md)
+			warnings, _ := f.expected["warnings"].([]any)
 			for _, w := range warnings {
 				m := w.(map[string]any)
 				code, pointer := m["code"].(string), m["pointer"].(string)
-				// The guide's share: payload pointers, plus the two lookup codes.
 				inPayload := strings.HasPrefix(pointer, "/payload/")
 				lookup := code == "no_schema" || code == "unknown_schema_version"
 				if (guideCodes[code] && inPayload) || lookup || (strings.HasPrefix(code, "duplicate_") && code != "duplicate_key") {

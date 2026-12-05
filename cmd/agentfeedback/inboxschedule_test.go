@@ -192,8 +192,6 @@ func TestInboxScheduleDeadlineAndReplay(t *testing.T) {
 	handler := api.New(api.Config{Service: svc, DB: db, APIKey: testKey}).Handler()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// A failed move has the same durable state as a crash after acceptance:
-	// the original keyed file remains for replay.
 	writeFile(t, filepath.Join(dir, inboxDone), "blocked", 0o600)
 	transport := inboxRoundTrip(func(r *http.Request) (*http.Response, error) {
 		rec := httptest.NewRecorder()
@@ -214,7 +212,6 @@ func TestInboxScheduleDeadlineAndReplay(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, inboxDone)); err != nil {
 		t.Fatal(err)
 	}
-	// A new client reloads the durable cursor and reaches b before replaying a.
 	c, err = client.New(client.Config{APIKey: testKey, DataDir: dataRoot(t), CacheDir: t.TempDir(), Transport: transport})
 	if err != nil {
 		t.Fatal(err)

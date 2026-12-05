@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// hookCommand finds the harness and event of a wired hook: a command
-// running "hook <harness> <event>", or a plugin's run("<event>", ...).
 var hookCommand = regexp.MustCompile(`/bin/af hook ([a-z-]+) ([A-Za-z._]+)|run\("()([A-Za-z._]+)"`)
 
 var update = flag.Bool("update", false, "rewrite the generated harness table in docs/operate.md")
@@ -71,7 +69,6 @@ func TestRegistry_Complete(t *testing.T) {
 		if !slices.Contains([]string{LevelDocumented, LevelFixtureTested, LevelLiveChecked}, a.Verified.Level) || !date.MatchString(a.Verified.Date) {
 			bad("verification " + a.Verified.Level + " " + a.Verified.Date)
 		}
-		// A Sessions record may also be unsupported: examined and not read.
 		sv := a.Sessions.Verified
 		if !slices.Contains([]string{LevelDocumented, LevelFixtureTested, LevelLiveChecked, LevelUnsupported}, sv.Level) || !date.MatchString(sv.Date) {
 			bad("sessions verification " + sv.Level + " " + sv.Date)
@@ -82,7 +79,6 @@ func TestRegistry_Complete(t *testing.T) {
 		case (sv.Level == LevelFixtureTested || sv.Level == LevelLiveChecked) && a.Sessions.Reader == "none":
 			bad("sessions " + sv.Level + " without a reader")
 		}
-		// Every mode is either wired or refused with a next step.
 		for _, mode := range []string{ModeCLI, ModeMCP} {
 			ok, reason := Supports(a.Name, mode)
 			if !ok && reason == "" {
@@ -285,9 +281,6 @@ func TestRegistry_AgreesWithWiring(t *testing.T) {
 			if mode == ModeCLI && sawHook != (a.Hook.Format != "none") {
 				t.Errorf("%s: hook items %v with format %s", a.Name, sawHook, a.Hook.Format)
 			}
-			// Every wired hook names one of the registry's events, the
-			// turn-end and deliver events are wired, and nothing runs the
-			// older flush --hook.
 			if mode == ModeCLI && sawHook {
 				declared := map[string]bool{a.Hook.Deliver: true}
 				for _, ev := range a.Hook.Events {

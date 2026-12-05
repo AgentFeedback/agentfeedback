@@ -6,10 +6,7 @@ import (
 	"testing"
 )
 
-// Install's whole-file skill items (the skill, the docs and the triage
-// skills) assume no two harnesses share a skills directory: two records
-// would then claim the same file. The two OpenCode variants share one
-// directory by design: installing either removes the other's record first.
+// docs/implementation-rules/internal-harness.md#skill-directories-and-status
 func TestSkillDirsDisjoint(t *testing.T) {
 	e := testEnv(t)
 	type dir struct{ harness, path string }

@@ -17,7 +17,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// HarnessPi is the registry name of pi.
 const HarnessPi = "pi"
 
 type piReader struct{}

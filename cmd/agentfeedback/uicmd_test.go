@@ -23,8 +23,6 @@ import (
 
 var uiURLRe = regexp.MustCompile(`^agentfeedback ui: (http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]{43}/)\n$`)
 
-// startUI runs serveUI with args until the test ends and returns the URL it
-// printed.
 func startUI(t *testing.T, args ...string) string {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -73,7 +71,6 @@ func fetch(t *testing.T, u string) string {
 	return string(b)
 }
 
-// checkUIPages fetches the queue, the record of id 1 and the stats.
 func checkUIPages(t *testing.T, base string, mode string, summaries ...string) {
 	t.Helper()
 	queue := fetch(t, base)
@@ -183,8 +180,6 @@ func TestUI_SessionsStayLocalAndReadOnly(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				// A successful page must not even attempt to digest, mark, or
-				// change selection, including an update that preserves values.
 				for _, table := range []string{"sessions_seen", "triage_state"} {
 					for _, action := range []string{"INSERT", "UPDATE", "DELETE"} {
 						_, err := q.ExecContext(ctx, "CREATE TRIGGER ui_readonly_"+table+"_"+action+
@@ -269,8 +264,6 @@ func TestUI_SessionsInitRetriesAfterFailure(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Break configuration after startup so the lazy session opener fails,
-	// rather than the UI's initial API-client configuration.
 	if err := os.WriteFile(path, []byte("[invalid"), 0o600); err != nil {
 		t.Fatal(err)
 	}

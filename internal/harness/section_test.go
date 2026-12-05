@@ -33,7 +33,6 @@ func uninstallRequest(names ...string) Request {
 	return Request{Harnesses: names, Uninstall: true}
 }
 
-// withRule makes install write text as the global instruction section.
 func withRule(t *testing.T, text string) {
 	t.Helper()
 	old := ruleSection
@@ -56,10 +55,6 @@ func TestSection_Format(t *testing.T) {
 	}
 }
 
-// Every adapter with a global instruction file gets the section in CLI mode:
-// written once, unchanged on a rerun, the user's text kept byte for byte,
-// and the file restored from its backup (or deleted when install created
-// it) by uninstall.
 func TestRule_EveryGlobalFile(t *testing.T) {
 	want := wantRule(t)
 	for _, a := range registry {
@@ -128,8 +123,6 @@ func TestRule_NotInMCPMode(t *testing.T) {
 	}
 }
 
-// An edited section is the install's: a reinstall replaces it where it
-// stands, and uninstall removes it.
 func TestRule_EditedSectionReplacedInPlace(t *testing.T) {
 	e := testEnv(t)
 	file := filepath.Join(e.Home, ".claude", "CLAUDE.md")
@@ -178,8 +171,6 @@ func TestRule_UninstallRemovesEditedSection(t *testing.T) {
 	}
 }
 
-// A section the manifest does not record is adopted: replaced in place,
-// not refused.
 func TestRule_UnrecordedSectionAdopted(t *testing.T) {
 	e := testEnv(t)
 	file := filepath.Join(e.Home, ".config", "opencode", "AGENTS.md")
@@ -199,7 +190,6 @@ func TestRule_UnrecordedSectionAdopted(t *testing.T) {
 	}
 }
 
-// A new rule (another skill version) replaces the recorded section in place.
 func TestRule_UpgradeReplacesInPlace(t *testing.T) {
 	e := testEnv(t)
 	file := filepath.Join(e.Home, ".pi", "agent", "AGENTS.md")
@@ -242,7 +232,6 @@ func TestRule_UpgradeReplacesInPlace(t *testing.T) {
 	}
 }
 
-// ruleState is the rule state env.Check reports for name.
 func ruleState(t *testing.T, e Env, name string) string {
 	t.Helper()
 	got, err := e.Check([]string{name})
@@ -284,8 +273,6 @@ func TestCheck_States(t *testing.T) {
 	}
 }
 
-// antigravity and gemini-cli share ~/.gemini/GEMINI.md: one section, kept
-// until the last of the two is uninstalled.
 func TestRule_SharedGeminiFile(t *testing.T) {
 	for _, together := range []bool{false, true} {
 		e := testEnv(t)
@@ -362,13 +349,10 @@ func TestRule_MultipleSections(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 
-	// Uninstall leaves such a file as it is, with a note.
 	put(t, file, "mine\n")
 	if _, err := e.Run(cliRequest("kiro")); err != nil {
 		t.Fatal(err)
 	}
-	// The recorded section, edited, and a second one: neither the exact text
-	// nor a single section is there.
 	put(t, file, strings.Replace(readFile(t, file), "Always", "Often", 1)+Section("1", "b"))
 	before := readFile(t, file)
 	res, err := e.Run(uninstallRequest("kiro"))
@@ -383,7 +367,6 @@ func TestRule_MultipleSections(t *testing.T) {
 	}
 }
 
-// A linked global instruction file is followed, like a configuration file.
 func TestRule_LinkedFileFollowed(t *testing.T) {
 	e := testEnv(t)
 	target := filepath.Join(e.Home, "dotfiles", "CLAUDE.md")
@@ -435,9 +418,6 @@ func TestValidateManifest_RuleFiles(t *testing.T) {
 	}
 }
 
-// Uninstalling one of two harnesses sharing ~/.gemini/GEMINI.md leaves the
-// file as it is; the last uninstall then still sees a user's edit outside
-// the section and removes only the section.
 func TestRule_SharedGeminiFileKeepsLaterEdit(t *testing.T) {
 	e := testEnv(t)
 	file := filepath.Join(e.Home, ".gemini", "GEMINI.md")
@@ -464,8 +444,6 @@ func TestRule_SharedGeminiFileKeepsLaterEdit(t *testing.T) {
 	}
 }
 
-// Two identical sections are not the install's section: install refuses,
-// uninstall leaves the file with a note.
 func TestRule_TwoIdenticalSections(t *testing.T) {
 	e := testEnv(t)
 	file := filepath.Join(e.Home, ".kiro", "steering", "AGENTS.md")
@@ -502,7 +480,6 @@ func TestFindSection_BeginMarkerWord(t *testing.T) {
 	}
 }
 
-// A harness the manifest records in MCP mode has no rule to check.
 func TestCheck_RecordedMCPMode(t *testing.T) {
 	e := testEnv(t)
 	req := cliRequest("codex")

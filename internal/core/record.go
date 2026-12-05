@@ -11,25 +11,13 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// Record is one stored submission as the contract serialises it. Its JSON
-// form lists the members in the order of docs/openapi.yaml's Submission
-// properties (id, uid, kind, schema_version, key, summary, machine, model,
-// harness, project, occurred_at, context, payload, content_hash,
-// created_at, processed_at, redacted_at, verdict, resolution, ref,
-// processed_by), omits unset
-// optionals (never null), writes timestamps as RFC 3339 UTC with six
-// fractional digits, writes payload and context as the stored bytes
-// unchanged, and never HTML-escapes. A list row fetched without its payload
-// has no payload member. Get, list and export share this encoder, so they
-// agree byte for byte.
+// docs/implementation-rules/internal-core.md#record-encoding
 type Record struct {
 	store.Submission
 }
 
-// MarshalJSON implements json.Marshaler.
 func (r Record) MarshalJSON() ([]byte, error) { return r.AppendJSON(nil), nil }
 
-// AppendJSON appends the record's JSON form to dst.
 func (r Record) AppendJSON(dst []byte) []byte {
 	s := r.Submission
 	w := objectWriter{dst: append(dst, '{')}
@@ -104,13 +92,10 @@ func (w *objectWriter) raw(name string, v json.RawMessage) {
 	}
 }
 
-// formatMicros writes unix microseconds in the stored timestamp form.
 func formatMicros(micros int64) string {
 	return schema.FormatDateTime(time.UnixMicro(micros))
 }
 
-// parseStoredTime parses a timestamp with the contract's RFC 3339 rules into
-// unix microseconds.
 func parseStoredTime(text string) (int64, bool) {
 	t, ok := schema.ParseDateTime(text)
 	if !ok {
@@ -119,9 +104,7 @@ func parseStoredTime(text string) (int64, bool) {
 	return t.UnixMicro(), true
 }
 
-// Marshal writes v as JSON without HTML escaping. Records inside v keep
-// their stored bytes; other strings are escaped as encoding/json does apart
-// from <, > and &.
+// docs/implementation-rules/internal-core.md#record-encoding
 func Marshal(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

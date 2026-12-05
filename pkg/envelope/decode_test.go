@@ -33,7 +33,7 @@ func TestParseVersion(t *testing.T) {
 		{json.Number("1"), 1, true},
 		{json.Number("9007199254740991"), 9007199254740991, true},
 		{json.Number("9007199254740992"), 0, false},
-		{json.Number("18446744073709551616"), 0, false}, // beyond uint64: defaulted, never rejected
+		{json.Number("18446744073709551616"), 0, false},
 		{json.Number(strings.Repeat("9", 5000)), 0, false},
 		{json.Number("0"), 0, false},
 		{json.Number("-1"), 0, false},
@@ -85,7 +85,6 @@ func TestDecodeKeepsSpellingsAndUnknownFields(t *testing.T) {
 
 func TestDecodeMovedOrderIsCodePointOrder(t *testing.T) {
 	t.Parallel()
-	// Whatever the body order, "moved" is placed first: it sorts before "x".
 	for _, body := range []string{
 		`{"kind":"k","x":2,"moved":1,"payload":{"x":0}}`,
 		`{"kind":"k","moved":1,"x":2,"payload":{"x":0}}`,
@@ -102,8 +101,6 @@ func TestDecodeMovedOrderIsCodePointOrder(t *testing.T) {
 
 func TestDecodeCollapseKeepsEveryWarning(t *testing.T) {
 	t.Parallel()
-	// Two invalid strings inside a coerced member are two warnings at the
-	// member: the multiset counts.
 	_, warnings := decodeString(t, `{"kind":"k","summary":{"a":"\udc00","b":["\udc00"]},"machine":"m","model":"x","payload":{}}`)
 	if !reflect.DeepEqual(warnings, []string{"coerced /summary", "invalid_utf8 /summary", "invalid_utf8 /summary", "no_schema /kind"}) {
 		t.Errorf("warnings %v", warnings)
@@ -143,8 +140,7 @@ func TestDecodeTokenAndTrimOrder(t *testing.T) {
 	}
 }
 
-// A body with a warning per member must decode in time linear in its size:
-// the trie keeps duplicate drops, remaps and collapses local.
+// docs/implementation-rules/pkg-envelope.md#warnings-budget
 func TestDecodeLinearOnWarningHeavyBodies(t *testing.T) {
 	t.Parallel()
 	const members = 200000
@@ -167,8 +163,6 @@ func TestDecodeLinearOnWarningHeavyBodies(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		// Every member warns, and the list is bounded: WarningsMax entries and
-		// the closing warnings_truncated, whose count covers the rest.
 		if len(warnings) != WarningsMax || warnings[WarningsMax-1].Code != WarningsTruncated {
 			t.Errorf("%s: %d warnings, last %+v", name, len(warnings), warnings[len(warnings)-1])
 		} else {
@@ -196,7 +190,7 @@ func TestTreeOmitsAbsentMembers(t *testing.T) {
 
 func TestDecodeWithLimits(t *testing.T) {
 	t.Parallel()
-	deep := []byte(`{"a":[[0]]}`) // depth 3
+	deep := []byte(`{"a":[[0]]}`)
 	if _, _, err := DecodeWithLimits(deep, BodyLimit, 3); err != nil {
 		t.Fatalf("at the depth limit: %v", err)
 	}

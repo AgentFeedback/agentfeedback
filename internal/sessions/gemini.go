@@ -16,33 +16,9 @@ import (
 	"time"
 )
 
-// HarnessGeminiCLI is the registry name of Gemini CLI.
 const HarnessGeminiCLI = "gemini-cli"
 
-// geminiReader reads Gemini CLI's JSONL session logs, in the format of
-// google-gemini/gemini-cli v0.63.0 (packages/core/src/services/
-// chatRecordingService.ts and chatRecordingTypes.ts).
-//
-// Sessions live at <GeminiDir>/tmp/<slug>/chats/session-<timestamp>-<short
-// id>.jsonl, where <slug> names the project (a slug of its folder name, or
-// a SHA-256 hex directory in older releases) and <slug>/.project_root holds
-// the project's absolute path. Sub-agent sessions under
-// chats/<parent session id>/ are not read. Single-document session files
-// chats/session-*.json of releases before v0.39.0 are listed and reported
-// unsupported-format.
-//
-// A file is a metadata line, then message records appended as they change:
-// the same message is written again under the same id each time it
-// changes, the last write wins and the first write fixes its place. One
-// entry stands for each message id, at the offset of its first line; a
-// later line with that id updates the entry's text, model and tool calls
-// in place, so a rewrite after a watermark adds no entry. A tool call's
-// result offset is the first line that records it in a terminal status,
-// and later rewrites never move it. Control records ({"$set":…},
-// {"$rewindTo":…}, {"$patch":…}) and the metadata line are parsed lines,
-// not entries; a $set that carries "messages" is read as those messages
-// written again at its line. Messages a $rewindTo removes from Gemini
-// CLI's view are kept: they happened. A $patch is not applied.
+// docs/implementation-rules/internal-sessions.md#formats-followed
 type geminiReader struct{}
 
 func init() { register(geminiReader{}) }
@@ -54,13 +30,6 @@ func (geminiReader) location(env Env) string {
 	return filepath.Join(env.GeminiDir, "tmp")
 }
 
-// candidates lists <tmp>/<slug>/chats/session-*.jsonl and session-*.json
-// from directory entries, with the project root read from
-// <slug>/.project_root unless collection is disabled; no session file is
-// opened. A slug directory
-// without chats is skipped. A chats directory that cannot be listed, or a
-// .project_root that exists but cannot be read, is reported in problems
-// and its sessions are not listed. An unset GeminiDir means no store.
 func (r geminiReader) candidates(env Env) ([]candidate, []problem, error) {
 	if env.GeminiDir == "" {
 		return nil, nil, fs.ErrNotExist
@@ -119,12 +88,8 @@ func (r geminiReader) candidates(env Env) ([]candidate, []problem, error) {
 	return out, problems, nil
 }
 
-// projectRootMax is the largest .project_root read.
 const projectRootMax = 4 << 10
 
-// projectRoot reads a .project_root file: its trimmed contents when they
-// are an absolute path, "" when the file is missing, is not a regular file
-// (after symlinks), is larger than projectRootMax or holds anything else.
 func projectRoot(p string) (string, error) {
 	info, err := os.Stat(p)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -156,7 +121,6 @@ func projectRoot(p string) (string, error) {
 	return s, nil
 }
 
-// gate applies the user policy to the project root.
 func (geminiReader) gate(env Env, c candidate) (state, reason string) { return gateCwd(env, c) }
 
 const (
@@ -193,28 +157,17 @@ func (r geminiReader) load(env Env, c candidate) (*transcript, error) {
 	return loadFile(env, c, func(rd io.Reader) (*transcript, error) { return r.parse(rd, c.cwd) })
 }
 
-// geminiParse is the state of one read: the entry index, the calls of each
-// message id, and the directories the metadata line records.
 type geminiParse struct {
-	t     *transcript
-	cwd   string
-	index map[string]int
-	calls map[string]map[string]*call
-	dirs  []string
-	// skills is the skill each activate_skill call names, with the offset
-	// of the line that named it, and order the calls in order of first
-	// naming one.
+	t      *transcript
+	cwd    string
+	index  map[string]int
+	calls  map[string]map[string]*call
+	dirs   []string
 	skills map[*call]skillHit
 	order  []*call
-	// ctxID is the id of the first user message that is the session
-	// context, the one that carries the loaded memory files.
-	ctxID string
+	ctxID  string
 }
 
-// parse reads the complete lines of r into a transcript; every entry gets
-// cwd, the project root, since the file records none. The absolute paths
-// of the metadata's directories member are recorded after the read, after
-// the project root.
 func (geminiReader) parse(r io.Reader, cwd string) (*transcript, error) {
 	t := &transcript{}
 	g := &geminiParse{t: t, cwd: t.addCwd(cwd), index: map[string]int{}, calls: map[string]map[string]*call{}, skills: map[*call]skillHit{}}
@@ -224,9 +177,6 @@ func (geminiReader) parse(r io.Reader, cwd string) (*transcript, error) {
 	for _, d := range g.dirs {
 		t.addCwd(d)
 	}
-	// A message is rewritten as it changes: each call's skill is the last
-	// one written, at the line that first named it, so an incremental
-	// digest from a later line still sees a skill a rewrite introduced.
 	hits := make([]skillHit, 0, len(g.order))
 	for _, c := range g.order {
 		if h := g.skills[c]; h.name != "" {
@@ -242,7 +192,6 @@ func (geminiReader) parse(r io.Reader, cwd string) (*transcript, error) {
 	return t, nil
 }
 
-// line reads one line and reports whether it is a record of a known shape.
 func (g *geminiParse) line(offset int64, body []byte) bool {
 	var obj map[string]json.RawMessage
 	if json.Unmarshal(body, &obj) != nil || obj == nil {
@@ -296,8 +245,6 @@ func (g *geminiParse) line(offset int64, body []byte) bool {
 	return true
 }
 
-// message adds or updates the entry of one message record and reports
-// whether the record has a string id and type.
 func (g *geminiParse) message(offset int64, m map[string]json.RawMessage) bool {
 	var id, typ string
 	if json.Unmarshal(m["id"], &id) != nil || id == "" || json.Unmarshal(m["type"], &typ) != nil {
@@ -353,9 +300,6 @@ func (g *geminiParse) message(offset int64, m map[string]json.RawMessage) bool {
 	return true
 }
 
-// Gemini CLI's markers of a memory file in the session context
-// (memoryDiscovery.ts concatenateInstructions) and of the extension
-// section that holds some of them (config.ts getSessionMemory).
 const (
 	geminiContextFrom  = "--- Context from: "
 	geminiContextEnd   = "--- End of Context from: "
@@ -364,10 +308,6 @@ const (
 	geminiProjectCtx   = "<project_context>"
 )
 
-// memory records the memory files of the session context text: each
-// "--- Context from: <path> ---" block up to its matching end line, its
-// source "extension" or "project" by the section it lies in. Global memory
-// goes into the system instruction, which the log does not record.
 func (g *geminiParse) memory(text string) {
 	source, path := "", ""
 	var body []string
@@ -388,8 +328,6 @@ func (g *geminiParse) memory(text string) {
 	}
 }
 
-// updateCall adds or updates the call rec of message id; the first terminal
-// status a call is written with is final.
 func (g *geminiParse) updateCall(offset int64, id string, n int, e *entry, rec gmToolCall) {
 	key := rec.ID
 	if key == "" {
@@ -433,7 +371,6 @@ func (g *geminiParse) updateCall(offset int64, id string, n int, e *entry, rec g
 	switch rec.Status {
 	case "success", "error", "cancelled":
 	default:
-		// validating, scheduled, executing, awaiting_approval: no result yet.
 		return
 	}
 	c.result, c.resultOffset = true, offset
@@ -444,9 +381,6 @@ func (g *geminiParse) updateCall(offset int64, id string, n int, e *entry, rec g
 	}
 }
 
-// geminiContent is a message's text: a string, or the text parts of a
-// Part array joined by newlines, thought parts left out. onlyResponses
-// reports an array of functionResponse parts alone.
 func geminiContent(raw json.RawMessage) (text string, onlyResponses bool) {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
@@ -476,9 +410,6 @@ func geminiContent(raw json.RawMessage) (text string, onlyResponses bool) {
 	return strings.Join(texts, "\n"), responses > 0 && others == 0
 }
 
-// geminiResult is the text of a tool call's result parts: each
-// functionResponse's response.error when it is a string, else its
-// response.output when it is a string, joined by newlines.
 func geminiResult(raw json.RawMessage) string {
 	var parts []gmPart
 	if json.Unmarshal(raw, &parts) != nil {
@@ -503,11 +434,8 @@ func geminiResult(raw json.RawMessage) string {
 	return strings.Join(texts, "\n")
 }
 
-// geminiSlash is the first token of a slash command.
 var geminiSlash = regexp.MustCompile(`^/[A-Za-z][A-Za-z0-9_-]*$`)
 
-// geminiSlashCommand reports whether a user text is a slash command: its
-// first token is "/" and a command name.
 func geminiSlashCommand(text string) bool {
 	f := strings.Fields(text)
 
@@ -515,15 +443,11 @@ func geminiSlashCommand(text string) bool {
 }
 
 var (
-	geminiExitLine   = regexp.MustCompile(`^Exit Code: (-?\d+)\s*$`)
-	geminiSignalLine = regexp.MustCompile(`^Signal: \S`)
-	// geminiTrailerLines start the lines the shell tool appends after the
-	// command's output.
+	geminiExitLine     = regexp.MustCompile(`^Exit Code: (-?\d+)\s*$`)
+	geminiSignalLine   = regexp.MustCompile(`^Signal: \S`)
 	geminiTrailerLines = []string{"Error: ", "Exit Code: ", "Signal: ", "Background PIDs: ", "Process Group PGID: "}
 )
 
-// geminiTrailer is the trailer of a shell result: the maximal run of final
-// lines that each start with one of geminiTrailerLines.
 func geminiTrailer(text string) []string {
 	lines := strings.Split(strings.TrimRight(text, "\r\n"), "\n")
 	i := len(lines)
@@ -538,14 +462,7 @@ func geminiTrailer(text string) []string {
 	return lines[i:]
 }
 
-// geminiShell reads a run_shell_command result. The shell tool returns a
-// command that exits non-zero normally, so the record's status says
-// success: in the trailer the tool appends (geminiTrailer), the last
-// "Exit Code: N" line with N != 0 makes an ok or error call an error with
-// exit code N, and a "Signal: …" line without one an error with none. Lines
-// the command printed are not read. A cancelled call keeps its status. The
-// text loses its <untrusted_context> wrapper and its leading "Output: ",
-// so it starts with the command's output.
+// docs/implementation-rules/internal-sessions.md#gemini-cli
 func geminiShell(content, status string) (string, string, *int) {
 	text := content
 	if rest, ok := strings.CutPrefix(text, "<untrusted_context>\n"); ok {
@@ -579,9 +496,6 @@ func geminiShell(content, status string) (string, string, *int) {
 	return text, status, nil
 }
 
-// geminiStatus classifies a terminal status: a cancellation the user
-// denied, or an error the policy denied, is a denial; any other
-// cancellation an interruption. Gemini CLI records no exit code.
 func geminiStatus(status, content string) string {
 	switch status {
 	case "success":

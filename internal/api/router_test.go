@@ -8,7 +8,6 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
-// loadContract loads docs/openapi.yaml with its external schema refs.
 func loadContract(t *testing.T) *openapi3.T {
 	t.Helper()
 	loader := openapi3.NewLoader()
@@ -20,9 +19,6 @@ func loadContract(t *testing.T) *openapi3.T {
 	return doc
 }
 
-// TestRouter_EveryContractOperationIsRouted sends every operation of the
-// contract this transport serves with a valid key and fails when the router
-// itself answers (404 no such route, or 405).
 func TestRouter_EveryContractOperationIsRouted(t *testing.T) {
 	e := newEnv(t)
 	doc := loadContract(t)

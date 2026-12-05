@@ -9,8 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-// keywordCodes maps the keyword that fails to the warning code it yields.
-// conformance/warnings.json carries the same table; a test compares them.
 var keywordCodes = map[string]string{
 	"type":          "type_mismatch",
 	"minimum":       "out_of_range",
@@ -40,12 +38,7 @@ func code(keyword string) string {
 	return c
 }
 
-// Validate guides payload against the schema the server ships for
-// (kind, version). kind is an explicit, token-normalised kind; see the
-// package documentation for inferred kinds. Without a schema for the kind the
-// single detail is no_schema at /kind; with the kind known but not the
-// version, unknown_schema_version at /schema_version; in both cases the
-// payload is left untouched. Otherwise the result is Guide's.
+// docs/implementation-rules/pkg-schema.md#explicit-kinds-only
 func Validate(kind string, version uint64, payload map[string]any, placed map[string]bool) []Detail {
 	if s, ok := Kind(kind, version); ok {
 		return s.Guide(payload, placed)
@@ -64,12 +57,6 @@ func Validate(kind string, version uint64, payload map[string]any, placed map[st
 	}}
 }
 
-// Guide validates payload against s as a guide, rewriting it in place where
-// the schema transforms and returning one Detail per violation; pointers
-// start at /payload. placed names the top-level members inference put there
-// (moved members, moved, context_raw, context_overflow, value); they were
-// reported once already and get no unknown_field. Guide never fails for a
-// payload made of the decoder's JSON values.
 func (s *Schema) Guide(payload map[string]any, placed map[string]bool) []Detail {
 	g := &guide{placed: placed}
 	g.apply(s, payload, "/payload", true)
@@ -85,8 +72,6 @@ func (g *guide) warn(code, pointer, message string) {
 	g.out = append(g.out, Detail{Code: code, Pointer: pointer, Message: message})
 }
 
-// apply validates v in place and returns the possibly transformed value so
-// the caller holding a scalar can store it.
 func (g *guide) apply(s *Schema, v any, pointer string, root bool) any {
 	actual := typeOf(v)
 	if s.types != nil && !matchesType(actual, s.types) {
@@ -106,7 +91,8 @@ func (g *guide) apply(s *Schema, v any, pointer string, root bool) any {
 			if s.onViolation == "truncate" {
 				var cut bool
 				if str, cut = TruncateBytes(str, s.maxBytes); cut && s.trim && s.normalize != "token" {
-					str = Trim(str) // a trimmed member is trimmed again after a cut
+					// docs/implementation-rules/pkg-schema.md#stored-envelopes-stay-a-fixed-point
+					str = Trim(str)
 				}
 			} else {
 				g.warn(code("x-max-bytes"), pointer, fmt.Sprintf("longer than %d bytes", s.maxBytes))
@@ -142,8 +128,7 @@ func (g *guide) apply(s *Schema, v any, pointer string, root bool) any {
 		if s.maxItems != nil && len(arr) > *s.maxItems {
 			g.warn(code("maxItems"), pointer, fmt.Sprintf("more than %d items", *s.maxItems))
 		}
-		// An items schema without any keyword is skipped, as the reference
-		// does (an empty dict is false there); one with keywords applies.
+		// docs/implementation-rules/pkg-schema.md#guide-behaviour
 		if s.items != nil && !s.items.empty {
 			for i := range arr {
 				arr[i] = g.apply(s.items, arr[i], pointer+"/"+strconv.Itoa(i), false)
@@ -179,7 +164,6 @@ func (g *guide) apply(s *Schema, v any, pointer string, root bool) any {
 			case listed:
 				obj[name] = g.apply(sub, obj[name], child, false)
 			case root && g.placed[name]:
-				// Placed by inference and reported once already.
 			default:
 				g.warn(code("properties"), child, fmt.Sprintf("%q is not a member the schema knows", name))
 			}
@@ -191,8 +175,6 @@ func (g *guide) apply(s *Schema, v any, pointer string, root bool) any {
 		}
 		return obj
 	}
-	// null and boolean: only enum applies. Like the reference, enum is not
-	// applied to arrays or objects; no shipped schema declares one there.
 	g.checkEnum(s, v, pointer)
 	return v
 }

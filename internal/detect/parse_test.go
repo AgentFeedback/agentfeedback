@@ -156,8 +156,6 @@ func TestParse_IgnoreAndSuccess(t *testing.T) {
 	}
 }
 
-// TestParse_NeverOpensTranscript: a transcript_path naming a FIFO is never
-// opened, so Parse returns at once instead of blocking on it.
 func TestParse_NeverOpensTranscript(t *testing.T) {
 	payload := []byte(`{"session_id":"s","transcript_path":"/dev/stdin","transcriptPath":"/dev/stdin","tool_name":"Bash","tool_input":{"command":"x"},"error":"Exit code 1"}`)
 	if _, ok := Parse("claude-code", "PostToolUseFailure", payload); !ok {

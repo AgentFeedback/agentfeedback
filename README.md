@@ -61,7 +61,7 @@ A hosted version, in private preview, speaks the same API.
 | Know what differs between local mode and a server | [`docs/operate.md#local-mode-or-a-server-what-differs`](docs/operate.md#local-mode-or-a-server-what-differs) |
 | Rank and remediate retained issues on a capable hosted server | [`docs/operate.md#canonical-issues`](docs/operate.md#canonical-issues) |
 | Uninstall the skills or the service | [`docs/operate.md#uninstall`](docs/operate.md#uninstall) |
-| Change the code | [`AGENTS.md`](AGENTS.md) then [`docs/develop.md`](docs/develop.md) |
+| Change the code | [`AGENTS.md`](AGENTS.md) then [`docs/develop.md`](docs/develop.md); the rules of one package and their reasons are in [`docs/implementation-rules/`](docs/implementation-rules/README.md) |
 | Find a doc, or write one | [`docs/README.md`](docs/README.md): every doc with when to read it, and the writing rules |
 | Trust boundary and credentials | [`docs/security.md`](docs/security.md) |
 | Versions and upgrade notes | [`docs/releases.md`](docs/releases.md) |

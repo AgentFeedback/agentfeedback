@@ -23,15 +23,12 @@ const (
 	serveEnvComment   = "# written by agentfeedback serve --init; HTTP_LISTEN_ADDR stays on 127.0.0.1 unless you decide to expose the server"
 )
 
-// serveInitOptions are the flags of serve --init; empty paths take defaults.
 type serveInitOptions struct {
 	dir, db string
 	port    int
 	force   bool
 }
 
-// serveInitOutcome is the one JSON line serve --init always ends with. It is
-// the only place the generated key is printed.
 type serveInitOutcome struct {
 	Status   string `json:"status"`
 	Dir      string `json:"dir,omitempty"`
@@ -43,8 +40,6 @@ type serveInitOutcome struct {
 	Message  string `json:"message,omitempty"`
 }
 
-// printServeInitOutcome prints the outcome and returns err marked as already
-// reported, so run adds nothing to stderr.
 func printServeInitOutcome(stdout io.Writer, out serveInitOutcome, err error) error {
 	if err == nil {
 		out.Status = "written"
@@ -58,7 +53,6 @@ func printServeInitOutcome(stdout io.Writer, out serveInitOutcome, err error) er
 	return &reportedError{err}
 }
 
-// serverDir is the default directory of api-key, serve.env and compose.yaml.
 func serverDir(getenv func(string) string) (string, error) {
 	dir, err := xdgDir(getenv, "XDG_CONFIG_HOME", ".config")
 	if err != nil {
@@ -68,15 +62,11 @@ func serverDir(getenv func(string) string) (string, error) {
 	return filepath.Join(dir, "server"), nil
 }
 
-// checkSafePath refuses a path the server files cannot hold as written:
-// they are sourced by sh, read by systemd, written into the plist and the
-// compose YAML unquoted, and Docker splits a volume spec on ":". Only
-// letters, digits and / . _ - + @ , = are accepted.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func checkSafePath(what, path string) error {
 	return checkSafeRunes(what, path, "")
 }
 
-// checkSafeRunes is checkSafePath with extra accepted runes.
 func checkSafeRunes(what, value, extra string) error {
 	for _, r := range value {
 		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("/._-+@,="+extra, r) {
@@ -87,8 +77,6 @@ func checkSafeRunes(what, value, extra string) error {
 	return nil
 }
 
-// checkSupported refuses the server setup commands on Windows, where neither
-// the files nor the service managers they target apply.
 func checkSupported(command string) error {
 	if goos == "windows" {
 		return errWindowsUnsupported(command)
@@ -97,10 +85,8 @@ func checkSupported(command string) error {
 	return nil
 }
 
-// goos is runtime.GOOS, a variable so tests can stand in for Windows.
 var goos = runtime.GOOS
 
-// absSafe makes path absolute and checks it with checkSafePath.
 func absSafe(what, path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -110,10 +96,6 @@ func absSafe(what, path string) (string, error) {
 	return abs, checkSafePath(what, abs)
 }
 
-// runServeInit writes <dir>/api-key with a new key and <dir>/serve.env
-// naming it, the database and a loopback listen address. Without force
-// nothing is written when either file exists, and each is created
-// exclusively; with force both are replaced atomically. Nothing is started.
 func runServeInit(getenv func(string) string, opts serveInitOptions, stderr io.Writer) (serveInitOutcome, error) {
 	if err := checkSupported("serve --init"); err != nil {
 		return serveInitOutcome{}, err
@@ -180,10 +162,7 @@ func runServeInit(getenv func(string) string, opts serveInitOptions, stderr io.W
 	env := fmt.Sprintf("%s\nAPI_KEY_FILE=%s\nDATABASE_PATH=%s\nHTTP_LISTEN_ADDR=%s\n",
 		serveEnvComment, out.KeyFile, out.Database, out.Listen)
 
-	// serve.env goes first: it does not depend on the key. Without force a
-	// failed key write removes the new serve.env, leaving nothing behind;
-	// with force the old key stays in place and the replaced serve.env names
-	// the same files, so the pair still works.
+	// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 	if err := placeServerFile(out.EnvFile, []byte(env), opts.force); err != nil {
 		return serveInitOutcome{}, err
 	}
@@ -210,7 +189,6 @@ func runServeInit(getenv func(string) string, opts serveInitOptions, stderr io.W
 	return out, nil
 }
 
-// placeFileHook runs before each server file is placed; tests make it fail.
 var placeFileHook = func(string) error { return nil }
 
 func placeServerFile(path string, data []byte, force bool) error {

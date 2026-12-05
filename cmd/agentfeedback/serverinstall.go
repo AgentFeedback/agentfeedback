@@ -26,22 +26,17 @@ const (
 	backupStamp    = "$(date -u +%Y%m%dT%H%M%SZ)"
 )
 
-// geteuid and executable are variables so tests can stand in for root and
-// for the installed binary.
 var (
 	geteuid    = os.Geteuid
 	executable = os.Executable
 )
 
-// serveEnv is what serve.env holds.
 type serveEnv struct {
 	keyFile, database, listen string
 	port                      string
-	// Optional: empty when serve.env does not set them.
-	publicURL, instructions string
+	publicURL, instructions   string
 }
 
-// serverOutcome is the one JSON line server install always ends with.
 type serverOutcome struct {
 	Status  string   `json:"status"`
 	Mode    string   `json:"mode,omitempty"`
@@ -63,7 +58,6 @@ func printServerOutcome(stdout io.Writer, out serverOutcome, err error) error {
 	return &reportedError{err}
 }
 
-// runServer routes server subcommands; install is the only one.
 func runServer(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return errArgs("server", serverSynopsis)
@@ -117,8 +111,6 @@ func runServer(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return printServerOutcome(stdout, out, err)
 }
 
-// runServerInstall writes the one file of mode from serve.env. It starts,
-// enables and reloads nothing; the next commands are printed instead.
 func runServerInstall(getenv func(string) string, mode, dir, image string, force bool, stderr io.Writer) (serverOutcome, error) {
 	if err := checkSupported("server install"); err != nil {
 		return serverOutcome{}, err
@@ -140,7 +132,7 @@ func runServerInstall(getenv func(string) string, mode, dir, image string, force
 	if err != nil {
 		return serverOutcome{}, err
 	}
-	// The key file is checked, never read.
+	// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 	if info, err := os.Stat(env.keyFile); errors.Is(err, os.ErrNotExist) {
 		return serverOutcome{}, errServerKeyFile(env.keyFile, "does not exist")
 	} else if err != nil {
@@ -207,7 +199,6 @@ func runServerInstall(getenv func(string) string, mode, dir, image string, force
 			}
 			image = imageRepo + ":" + strings.TrimPrefix(v, "v")
 		}
-		// An image reference needs ":" for its tag or digest.
 		if err := checkSafeRunes("--image", image, ":"); err != nil {
 			return serverOutcome{}, err
 		}
@@ -234,7 +225,6 @@ func runServerInstall(getenv func(string) string, mode, dir, image string, force
 	} else if err != nil {
 		return serverOutcome{}, errServerWrite(path, err)
 	}
-	// The log directory comes after the plist, so a refused run leaves nothing.
 	if logDir != "" {
 		if err := os.MkdirAll(logDir, 0o700); err != nil {
 			return serverOutcome{}, errServerWrite(logDir, err)
@@ -252,8 +242,7 @@ func runServerInstall(getenv func(string) string, mode, dir, image string, force
 	return serverOutcome{Mode: mode, Path: path, Next: next}, nil
 }
 
-// isImageVersion reports whether v names a published image tag: a release,
-// or a release candidate with prerelease exactly rc.N, and no build metadata.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func isImageVersion(v string) bool {
 	sv, ok := parseVersion(v)
 	if !ok || strings.Contains(v, "+") {
@@ -270,7 +259,6 @@ func isImageVersion(v string) bool {
 	return err == nil
 }
 
-// xdgBase returns $<env> when it holds an absolute path, else ~/<fallback>.
 func xdgBase(getenv func(string) string, env, fallback string) (string, error) {
 	dir, err := xdgDir(getenv, env, fallback)
 	if err != nil {
@@ -280,9 +268,7 @@ func xdgBase(getenv func(string) string, env, fallback string) (string, error) {
 	return filepath.Dir(dir), nil
 }
 
-// binaryPath is wiredExecutable restricted to the characters a unit, a hook
-// command and a backup command can hold unquoted. A link that fails the check
-// is passed over for the resolved path rather than refusing the install.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func binaryPath() (string, error) {
 	exe, err := wiredExecutable(func(p string) bool { return checkSafePath("", p) == nil })
 	if err != nil {
@@ -292,17 +278,7 @@ func binaryPath() (string, error) {
 	return exe, checkSafePath("the agentfeedback binary path", exe)
 }
 
-// wiredExecutable is the path hooks, MCP entries and service units run: the
-// running binary with symlinks resolved, unless the path it was started as or
-// an agentfeedback in a PATH directory is a symlink to that same binary that
-// accept takes, in which case that link is kept. Package managers link a
-// stable name to a versioned directory and delete the old directory on
-// upgrade (Homebrew: <prefix>/bin to Caskroom/agentfeedback/<version>/), so
-// the resolved path would break every wired entry at the next upgrade. Every
-// PATH directory is tried, not only the first hit: on Linux os.Executable is
-// already resolved, and a stale copy earlier on PATH must not hide the link.
-// Resolving otherwise keeps an entry working when an unrelated symlink that
-// pointed at the binary is moved.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func wiredExecutable(accept func(string) bool) (string, error) {
 	exe, err := executable()
 	if err != nil {
@@ -335,9 +311,6 @@ func wiredExecutable(accept func(string) bool) (string, error) {
 	return resolved, nil
 }
 
-// readServeEnv parses the three KEY=VALUE lines serve --init writes and the
-// optional PUBLIC_URL and MCP_INSTRUCTIONS; comment and blank lines are
-// skipped, anything else is refused.
 func readServeEnv(path string) (serveEnv, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -397,7 +370,7 @@ func readServeEnv(path string) (serveEnv, error) {
 	if err != nil || p < 1 || p > 65535 {
 		return serveEnv{}, errServeEnvInvalid(path, "HTTP_LISTEN_ADDR has no valid port")
 	}
-	// Normalised, so +8080 or 08080 never reaches the compose port mapping.
+	// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 	env.port = strconv.Itoa(p)
 	if raw := values["PUBLIC_URL"]; raw != "" {
 		u, err := skillgen.NormalizeServer(raw)
@@ -409,8 +382,7 @@ func readServeEnv(path string) (serveEnv, error) {
 			}
 			return serveEnv{}, errServeEnvInvalid(path, "PUBLIC_URL is not a usable base URL: "+reason)
 		}
-		// serve.env is sourced by a shell, so the raw value must already be
-		// in the normalised form, whose characters are shell-safe.
+		// docs/operate.md#bare-binary-no-docker
 		if raw != u && raw != u+"/" {
 			return serveEnv{}, errServeEnvInvalid(path, "PUBLIC_URL is not a usable base URL: "+
 				"it is not in normalised form (scheme://host[:port][/path], only letters, digits and . _ ~ % - / in the path)")
@@ -429,14 +401,9 @@ func readServeEnv(path string) (serveEnv, error) {
 	return env, nil
 }
 
-// serveEnvKeys are the keys serve.env may set.
 var serveEnvKeys = []string{"API_KEY_FILE", "DATABASE_PATH", "HTTP_LISTEN_ADDR", "PUBLIC_URL", "MCP_INSTRUCTIONS"}
 
-// instructionsValue reads MCP_INSTRUCTIONS as serve.env holds it: one
-// single-quoted line, which a POSIX shell and a systemd EnvironmentFile both
-// read as the text between the quotes, with no expansion. A backslash is
-// refused because systemd treats it as an escape there and the shell does
-// not; no control character may appear, so nothing can end the value early.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func instructionsValue(raw string) (string, bool) {
 	if len(raw) < 3 || raw[0] != '\'' || raw[len(raw)-1] != '\'' {
 		return "", false
@@ -450,9 +417,7 @@ func instructionsValue(raw string) (string, bool) {
 	return text, strings.TrimSpace(text) != ""
 }
 
-// systemdUnit is a user unit: the environment comes from serve.env, which
-// names the key file, so the unit holds no key; the optional values reach
-// the service through the same file.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func systemdUnit(envPath, bin string) []byte {
 	return fmt.Appendf(nil, `# written by agentfeedback server install --systemd
 [Unit]
@@ -471,8 +436,7 @@ WantedBy=default.target
 `, envPath, bin)
 }
 
-// launchdPlist copies the three serve.env values into the agent; the key
-// stays in its file.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func launchdPlist(bin string, env serveEnv, logPath string) []byte {
 	esc := func(s string) string {
 		var b bytes.Buffer
@@ -521,8 +485,7 @@ func launchdPlist(bin string, env serveEnv, logPath string) []byte {
 `, launchdLabel, esc(bin), esc(env.keyFile), esc(env.database), esc(env.listen), optional, esc(logPath), esc(logPath))
 }
 
-// composeFile runs the image as the calling user, the key as a file secret,
-// the database directory as /data, and publishes the port on loopback only.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func composeFile(image string, env serveEnv) []byte {
 	var optional string
 	for _, kv := range env.optional() {
@@ -554,8 +517,6 @@ secrets:
 `, image, os.Getuid(), os.Getgid(), filepath.Base(env.database), optional, env.port, filepath.Dir(env.database), env.keyFile)
 }
 
-// optional lists the optional serve.env values that are set, in a fixed
-// order.
 func (e serveEnv) optional() [][2]string {
 	var out [][2]string
 	if e.publicURL != "" {
@@ -567,8 +528,7 @@ func (e serveEnv) optional() [][2]string {
 	return out
 }
 
-// yamlString quotes v for a Compose file: a JSON string is a YAML
-// double-quoted scalar, and $ is doubled so Compose interpolates nothing.
+// docs/implementation-rules/cmd-agentfeedback.md#server-setup-files
 func yamlString(v string) string {
 	b, _ := json.Marshal(v)
 	return strings.ReplaceAll(string(b), "$", "$$")

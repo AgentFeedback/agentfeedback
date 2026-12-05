@@ -17,8 +17,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// TestHook_NeverOpensTranscript: a transcript_path naming a FIFO with no
-// writer would block an open; the hook returns because it never opens it.
 func TestHook_NeverOpensTranscript(t *testing.T) {
 	isolate(t)
 	fifo := filepath.Join(t.TempDir(), "transcript.jsonl")
@@ -114,9 +112,6 @@ func TestHook_CursorIndexUsesCounterLock(t *testing.T) {
 	}
 }
 
-// TestHook_LockedSessionGivesUp: a session file another process keeps
-// locked makes the hook give up within its deadline, count nothing and
-// print nothing.
 func TestHook_LockedSessionGivesUp(t *testing.T) {
 	_, cache := isolate(t)
 	path := detect.StatePath(cache, "claude-code", "s")
@@ -145,11 +140,6 @@ func TestHook_LockedSessionGivesUp(t *testing.T) {
 	}
 }
 
-// TestHook_DetectTimeout drives runHook into its detect-timeout branch: the
-// session file is a FIFO with no writer, so the detect part blocks reading
-// it past the deadline. The hook exits 0 with no output and one client-log
-// error line, a remote end of turn still flushes, and the detect part,
-// released after the deadline, writes no state and logs nothing more.
 func TestHook_DetectTimeout(t *testing.T) {
 	_, cache := isolate(t)
 	oldWait, oldHasDue := hookDetectWait, flushHookHasDue
@@ -173,7 +163,6 @@ func TestHook_DetectTimeout(t *testing.T) {
 	if !flushed.Load() {
 		t.Error("the end of the turn did not flush")
 	}
-	// Release the blocked reader after the deadline.
 	time.Sleep(200 * time.Millisecond)
 	opened := make(chan *os.File, 1)
 	go func() {

@@ -15,19 +15,15 @@ import (
 	"time"
 )
 
-// DefaultGitTimeout bounds each git command when Options.GitTimeout is zero.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 const DefaultGitTimeout = 2 * time.Second
 
-// repo is a repository found by walking up from a directory.
 type repo struct {
-	root      string // work tree top level: the directory holding .git
-	gitDir    string // per-worktree git directory: HEAD
-	commonDir string // refs, packed-refs, config and objects
+	root      string
+	gitDir    string
+	commonDir string
 }
 
-// findRepo walks up from dir to the first .git: a directory, or a file
-// "gitdir: <path>" as linked worktrees and submodules write. A candidate
-// without HEAD is not a git directory and the walk goes on.
 func findRepo(dir string) (repo, bool) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -54,7 +50,6 @@ func findRepo(dir string) (repo, bool) {
 	}
 }
 
-// gitDirAt resolves a .git entry to its git directory.
 func gitDirAt(p string) (string, bool) {
 	info, err := os.Stat(p)
 	if err != nil {
@@ -86,47 +81,29 @@ func gitDirAt(p string) (string, bool) {
 	return gitDir, true
 }
 
-// source answers the repository questions the project group asks. gitSource
-// asks git; fileSource parses the files. Both must give the same answers.
+// docs/implementation-rules/pkg-collect.md#git-and-the-file-parser-agree
 type source interface {
-	// head returns the current branch ("" when detached) and HEAD's commit
-	// ("" before the first commit).
 	head() (branch, commit string)
-	// get returns the repository config value of a key such as
-	// remote.origin.url, "" when unset.
 	get(key string) string
-	// upstream returns the branch's upstream as <remote>/<branch>.
 	upstream(branch string) string
-	// tags returns the short names of the tags pointing at commit, lightweight
-	// and annotated (peeled), sorted.
 	tags(commit string) []string
-	// defaultBranch returns the branch refs/remotes/<remote>/HEAD points at,
-	// without the "<remote>/" prefix.
 	defaultBranch(remote string) string
 }
 
-// gitSource runs read-only git commands in dir.
 type gitSource struct {
 	git     string
 	dir     string
 	timeout time.Duration
-	// dead is set when a command hits its timeout: git is not asked again
-	// during this collection.
+	// docs/implementation-rules/pkg-collect.md#running-git-safely
 	dead bool
 }
 
-// errGitDead is returned once a command has timed out.
 var errGitDead = errors.New("git timed out earlier in this collection")
 
-// gitWaitDelay bounds the wait for git's output pipes after a timeout kill,
-// in case a child of git still holds them.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 const gitWaitDelay = 250 * time.Millisecond
 
-// run executes git -c core.fsmonitor=false <args> and returns its stdout
-// without the trailing newline. Every GIT_* variable of the process is
-// dropped, so none can point git at another repository, config or trace
-// file; the fixed variables keep git from taking locks, prompting, or
-// translating its output.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 func (g *gitSource) run(args ...string) (string, error) {
 	if g.dead {
 		return "", errGitDead
@@ -153,9 +130,7 @@ func (g *gitSource) run(args ...string) (string, error) {
 	return strings.TrimRight(string(out), "\n"), nil
 }
 
-// probe reports whether git accepts the repository at all and sees the same
-// one the walk found: a safe.directory refusal or any other disagreement
-// sends every key to fileSource.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 func (g *gitSource) probe(r repo) bool {
 	out, err := g.run("rev-parse", "--absolute-git-dir", "--show-toplevel")
 	if err != nil {
@@ -166,7 +141,6 @@ func (g *gitSource) probe(r repo) bool {
 	return ok && samePath(gitDir, r.gitDir) && samePath(top, r.root)
 }
 
-// samePath compares two paths as written and with symlinks resolved.
 func samePath(a, b string) bool {
 	for _, af := range forms(a) {
 		for _, bf := range forms(b) {
@@ -179,8 +153,7 @@ func samePath(a, b string) bool {
 	return false
 }
 
-// Full ref names are asked for and the prefixes stripped here: --short
-// would turn a branch that shares its name with a tag into "heads/<name>".
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 
 func (g *gitSource) head() (string, string) {
 	branch := ""
@@ -248,14 +221,7 @@ func (g *gitSource) defaultBranch(remote string) string {
 	return branch
 }
 
-// dirty reports "true" or "false" from git status, untracked files included;
-// "" when git fails.
-//
-// git status can run programs named by repository config: core.fsmonitor
-// (switched off with -c) and the clean/process filters .gitattributes
-// assigns (filter.<driver>.*). A repository unpacked from an archive brings
-// its own .git/config, so the caller asks only when the parsed local config
-// has no filter.* key and no include/includeIf that could add one.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 func (g *gitSource) dirty() string {
 	out, err := g.run("status", "--porcelain", "--untracked-files=normal")
 	switch {
@@ -268,8 +234,7 @@ func (g *gitSource) dirty() string {
 	return "false"
 }
 
-// fallbackSource asks git while it answers in time and fileSource once a git
-// command has timed out.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 type fallbackSource struct {
 	g *gitSource
 	f *fileSource
@@ -315,12 +280,10 @@ func (s fallbackSource) defaultBranch(remote string) string {
 	return s.f.defaultBranch(remote)
 }
 
-// fileSource reads the repository's files directly.
 type fileSource struct {
 	r      repo
 	config map[string]string
-	// configOK is false when a config file exists but could not be read
-	// whole; nothing is then known about the filters it may define.
+	// docs/implementation-rules/pkg-collect.md#running-git-safely
 	configOK bool
 	packed   map[string]packedRef
 }
@@ -329,7 +292,6 @@ type packedRef struct {
 	sha, peeled string
 }
 
-// maxRefDepth bounds symbolic-ref and tag-peeling chains.
 const maxRefDepth = 5
 
 func newFileSource(r repo) *fileSource {
@@ -346,9 +308,7 @@ func newFileSource(r repo) *fileSource {
 	return f
 }
 
-// statusSafe reports whether the repository config is known to name no
-// filter driver and to include no other file, so git status runs no
-// program the repository chose.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 func (f *fileSource) statusSafe() bool {
 	if !f.configOK {
 		return false
@@ -362,9 +322,7 @@ func (f *fileSource) statusSafe() bool {
 	return true
 }
 
-// validRefName reports whether a ref name is safe to use as a path under
-// the git directory: HEAD, or a relative slash-separated name under refs/
-// with no empty, "." or ".." component, no backslash and no NUL.
+// docs/implementation-rules/pkg-collect.md#bounded-regular-file-reads
 func validRefName(name string) bool {
 	if name == "HEAD" {
 		return true
@@ -381,9 +339,6 @@ func validRefName(name string) bool {
 	return true
 }
 
-// readRef returns the raw value of a ref: "ref: <target>" or a SHA. HEAD is
-// per worktree; every other ref lives in the common directory, loose files
-// overriding packed-refs. An invalid name is absent.
 func (f *fileSource) readRef(name string) (string, bool) {
 	if !validRefName(name) {
 		return "", false
@@ -402,7 +357,6 @@ func (f *fileSource) readRef(name string) (string, bool) {
 	return "", false
 }
 
-// resolve follows symbolic refs to a SHA.
 func (f *fileSource) resolve(name string) string {
 	for range maxRefDepth {
 		v, ok := f.readRef(name)
@@ -446,8 +400,6 @@ func (f *fileSource) get(key string) string {
 	return f.config[configKey(key)]
 }
 
-// upstream mirrors @{upstream}: the configured upstream counts only when its
-// tracking ref exists.
 func (f *fileSource) upstream(branch string) string {
 	remote := f.get("branch." + branch + ".remote")
 	merged, ok := strings.CutPrefix(f.get("branch."+branch+".merge"), "refs/heads/")
@@ -465,14 +417,12 @@ func (f *fileSource) upstream(branch string) string {
 	return short
 }
 
-// tags lists the tags whose ref, peeled, is commit. Known limitation: an
-// annotated tag whose ref is loose (so there is no peeled line) and whose
-// tag object is only in a pack is not seen; git sees it.
+// docs/implementation-rules/pkg-collect.md#git-and-the-file-parser-agree
 func (f *fileSource) tags(commit string) []string {
 	if commit == "" {
 		return nil
 	}
-	values := map[string]string{} // short name -> SHA the ref holds
+	values := map[string]string{}
 	peeled := map[string]string{}
 	for name, p := range f.packed {
 		if short, ok := strings.CutPrefix(name, "refs/tags/"); ok {
@@ -497,7 +447,7 @@ func (f *fileSource) tags(commit string) []string {
 		}
 		short := filepath.ToSlash(rel)
 		values[short] = strings.TrimSpace(string(b))
-		delete(peeled, short) // the loose ref overrides the packed one
+		delete(peeled, short)
 		return nil
 	})
 
@@ -516,10 +466,6 @@ func (f *fileSource) tags(commit string) []string {
 	return out
 }
 
-// peel follows tag objects to the object they tag. A SHA that is not a
-// loose tag object is returned as is (a commit, or an object in a pack,
-// which is then compared as is); a tag object that cannot be read peels to
-// "".
 func (f *fileSource) peel(sha string) string {
 	for range maxRefDepth {
 		if !isSHA(sha) {
@@ -542,9 +488,7 @@ func (f *fileSource) peel(sha string) string {
 	return ""
 }
 
-// readLooseObject inflates objects/xx/yyyy and splits the "<type> <size>\x00"
-// header from the body. It inflates at most a bounded prefix: only tag
-// headers are ever parsed.
+// docs/implementation-rules/pkg-collect.md#bounded-regular-file-reads
 func (f *fileSource) readLooseObject(sha string) (kind string, body []byte, ok bool) {
 	raw, err := readMeta(filepath.Join(f.r.commonDir, "objects", sha[:2], sha[2:]), maxMetaBytes, false)
 	if err != nil {
@@ -568,7 +512,6 @@ func (f *fileSource) readLooseObject(sha string) (kind string, body []byte, ok b
 	return kind, body, true
 }
 
-// tagTarget reads the object and type lines of a tag object's body.
 func tagTarget(body []byte) (object, typ string) {
 	for line := range strings.SplitSeq(string(body), "\n") {
 		if line == "" {
@@ -605,8 +548,6 @@ func (f *fileSource) defaultBranch(remote string) string {
 	return branch
 }
 
-// isSHA reports whether s is a full lowercase hex object id (SHA-1 or
-// SHA-256).
 func isSHA(s string) bool {
 	if len(s) != 40 && len(s) != 64 {
 		return false
@@ -620,8 +561,6 @@ func isSHA(s string) bool {
 	return true
 }
 
-// parsePackedRefs reads packed-refs: "<sha> <name>" lines, each optionally
-// followed by a "^<sha>" line with the peeled object of an annotated tag.
 func parsePackedRefs(path string) map[string]packedRef {
 	refs := map[string]packedRef{}
 	b, err := readMeta(path, maxPackedBytes, false)
@@ -651,8 +590,6 @@ func parsePackedRefs(path string) map[string]packedRef {
 	return refs
 }
 
-// configKey normalises a dotted key the way git compares them: section and
-// variable name without case, the subsection exactly.
 func configKey(key string) string {
 	first := strings.Index(key, ".")
 	last := strings.LastIndex(key, ".")
@@ -663,12 +600,7 @@ func configKey(key string) string {
 	return strings.ToLower(key[:first]) + "." + key[first+1:last] + "." + strings.ToLower(key[last+1:])
 }
 
-// parseConfig reads a git config file into normalised key -> last value.
-// It covers what git writes (sections, quoted subsections, a key on the
-// header line, quoted values with escapes, comments, backslash-newline
-// continuations); include directives are not followed. ok is false when the
-// file exists but cannot be read or scanned whole; the map is then empty. A
-// missing file is ok and empty.
+// docs/implementation-rules/pkg-collect.md#running-git-safely
 func parseConfig(path string) (cfg map[string]string, ok bool) {
 	cfg = map[string]string{}
 	data, err := readMeta(path, maxMetaBytes, false)
@@ -723,8 +655,6 @@ func parseConfig(path string) (cfg map[string]string, ok bool) {
 	return cfg, true
 }
 
-// headerEnd returns the index of the "]" closing a section header, skipping
-// a quoted subsection; -1 when there is none.
 func headerEnd(line string) int {
 	inQuote := false
 	for i := 1; i < len(line); i++ {
@@ -741,8 +671,6 @@ func headerEnd(line string) int {
 	return -1
 }
 
-// parseSection turns `remote "origin"` into remote.origin and the legacy
-// `remote.origin` into remote.origin.
 func parseSection(s string) string {
 	s = strings.TrimSpace(s)
 	name, sub, quoted := strings.Cut(s, " ")
@@ -760,7 +688,6 @@ func parseSection(s string) string {
 	return strings.ToLower(name) + "." + sub
 }
 
-// parseValue unquotes a config value and strips a trailing comment.
 func parseValue(v string) string {
 	var b strings.Builder
 	inQuote := false
@@ -788,7 +715,6 @@ func parseValue(v string) string {
 		case !inQuote && (c == '#' || c == ';'):
 			return b.String()
 		case !inQuote && (c == ' ' || c == '\t'):
-			// Unquoted inner whitespace is kept; trailing whitespace is not.
 			pendingSpace += string(c)
 		default:
 			b.WriteString(pendingSpace)

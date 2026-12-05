@@ -136,8 +136,6 @@ func TestDuplicateKey_UninstallLeavesFile(t *testing.T) {
 	if _, err := os.Stat(settings + BackupSuffix); err != nil {
 		t.Error("the backup was not kept")
 	}
-	// The hook and the reminder both meet the duplicate; the note is given
-	// once.
 	if notes := strings.Join(res.Harnesses[0].Notes, "\n"); strings.Count(notes, "the key model twice") != 1 {
 		t.Errorf("notes %q", notes)
 	}
@@ -207,7 +205,6 @@ func TestInstall_EmptyRecordedSkillDirIsOurs(t *testing.T) {
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// An interrupted run created the directory, recorded it, and stopped.
 	dirs := []string{filepath.Join(e.Home, ".pi"), filepath.Join(e.Home, ".pi", "agent"), filepath.Join(e.Home, ".pi", "agent", "skills"), skillDir}
 	m := newManifest()
 	m.DirsCreated = dirs
@@ -215,8 +212,6 @@ func TestInstall_EmptyRecordedSkillDirIsOurs(t *testing.T) {
 	if _, err := e.Run(cliRequest("pi")); err != nil {
 		t.Fatalf("the recorded empty skill directory was refused: %v", err)
 	}
-	// An empty one the manifest does not record is not install's: it is
-	// left as it is and the skill reads as external.
 	e2 := testEnv(t)
 	if err := os.MkdirAll(filepath.Dir(e2.SkillPath("pi")), 0o755); err != nil {
 		t.Fatal(err)
@@ -245,7 +240,6 @@ func TestWriteAtomic_SyncsDirectory(t *testing.T) {
 	}
 }
 
-// withDocs stands in for another binary's docs skill tree.
 func withDocs(t *testing.T, files map[string]string) {
 	t.Helper()
 	orig := docsFiles
@@ -274,7 +268,6 @@ func TestInstall_DocsUpgradeReplacesTheTree(t *testing.T) {
 	if _, err := e.Run(docsRequest("codex")); err != nil {
 		t.Fatal(err)
 	}
-	// The next binary drops b, adds c and changes SKILL.md; a is the same.
 	withDocs(t, map[string]string{"SKILL.md": "v2\n", "references/a.md": "# A\n", "references/new/c.md": "# C\n"})
 	res, err := e.Run(docsRequest("codex"))
 	if err != nil {
@@ -294,7 +287,6 @@ func TestInstall_DocsUpgradeReplacesTheTree(t *testing.T) {
 	if !slices.Contains(res.Changed, filepath.Join(dir, "references", "old", "b.md")) {
 		t.Errorf("changed %v", res.Changed)
 	}
-	// A user edit of a docs file is refused on install like SKILL.md.
 	put(t, filepath.Join(dir, "references", "a.md"), "mine\n")
 	withDocs(t, map[string]string{"SKILL.md": "v2\n", "references/a.md": "# A2\n", "references/new/c.md": "# C\n"})
 	var r *Refusal
@@ -341,7 +333,6 @@ func TestInstall_DocsSkillRootChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newManifest()
-	// A recorded docs file, so only the link below it is in the way.
 	m.Harnesses["pi"] = &HarnessRecord{Mode: ModeCLI, Docs: true, Items: []Item{{Kind: KindSkillFile, Role: RoleDocs, File: filepath.Join(e2.DocsDir("pi"), "SKILL.md"), SHA256: sha([]byte("v0\n"))}}}
 	put(t, filepath.Join(e2.DocsDir("pi"), "SKILL.md"), "v0\n")
 	put(t, e2.ManifestPath(), string(m.encode()))
@@ -423,8 +414,6 @@ func TestInstall_DocsLinkedReferencesLeftAlone(t *testing.T) {
 			t.Fatalf("the linked file was removed: %v", err)
 		}
 	}
-	// Without docs the file would be removed; with docs it is unchanged
-	// but not in place.
 	refused(cliRequest("pi"))
 	refused(docsRequest("pi"))
 	res, err := e.Run(Request{Harnesses: []string{"pi"}, Uninstall: true})
@@ -447,7 +436,7 @@ func TestLoadManifest_LegacyRecordKeepsItsBinary(t *testing.T) {
 	if _, err := e.Run(old); err != nil {
 		t.Fatal(err)
 	}
-	// Rewrite the record as one written before records kept their binary.
+	// docs/implementation-rules/internal-harness.md#manifest-compatibility
 	m, _, err := LoadManifest(e.ManifestPath())
 	if err != nil {
 		t.Fatal(err)
@@ -531,8 +520,6 @@ func TestApply_FileReplacedByLinkUnderTheRun(t *testing.T) {
 	}
 }
 
-// TestLoadManifest_LegacyURLEntry: a manifest written before stdio entries
-// (a URL entry, no binary on the record) still reads as a URL entry.
 func TestLoadManifest_LegacyURLEntry(t *testing.T) {
 	e := testEnv(t)
 	put(t, e.ManifestPath(), `{
@@ -573,9 +560,7 @@ func TestLoadManifest_LegacyURLEntry(t *testing.T) {
 	}
 }
 
-// TestStatus_TransportFromItem: the MCP column and the binary follow the
-// recorded MCP item, not the record's Binary, which lags behind the items
-// while a switch between a URL and a stdio entry is partly applied.
+// docs/implementation-rules/internal-harness.md#skill-directories-and-status
 func TestStatus_TransportFromItem(t *testing.T) {
 	const bin = "/opt/af/agentfeedback"
 	stdioValue := plainStdio(bin, []string{"mcp"})
@@ -611,9 +596,6 @@ func TestStatus_TransportFromItem(t *testing.T) {
 	}
 }
 
-// TestInstall_ReplacesOlderFlushHook: a manifest recording the older
-// flush --hook entries is reported by LegacyHooks, and a reinstall removes
-// those entries and adds the agentfeedback hook ones.
 func TestInstall_ReplacesOlderFlushHook(t *testing.T) {
 	e := testEnv(t)
 	settings := filepath.Join(e.Home, ".claude", "settings.json")
@@ -659,8 +641,6 @@ func TestInstall_ReplacesOlderFlushHook(t *testing.T) {
 	}
 }
 
-// TestInstall_HookEntries: install writes the agentfeedback hook entries,
-// with the spawn-error path under the cache directory in the plugins.
 func TestInstall_HookEntries(t *testing.T) {
 	e := testEnv(t)
 	cache := filepath.Join(e.Home, "xdg-cache")
@@ -766,8 +746,6 @@ func TestInstall_CursorSessionEndPreservesUserHooks(t *testing.T) {
 	}
 }
 
-// TestInstall_QuotedBinary: a binary path with a character a shell treats
-// specially is single-quoted in every command-string hook entry.
 func TestInstall_QuotedBinary(t *testing.T) {
 	e := testEnv(t)
 	req := cliRequest("claude-code", "codex", "cursor", "copilot", "antigravity", "devin")
@@ -823,8 +801,6 @@ func geminiEnv(t *testing.T, home *string) Env {
 	return e
 }
 
-// TestInstall_GeminiCLIHome: gemini-cli follows an absolute GEMINI_CLI_HOME,
-// ignores a relative one, and antigravity keeps ~/.gemini.
 func TestInstall_GeminiCLIHome(t *testing.T) {
 	for _, tt := range []struct {
 		name, home string
@@ -951,8 +927,6 @@ func TestInstall_CopilotHome(t *testing.T) {
 	}
 }
 
-// TestUninstall_RecordedGeminiCLIHome: uninstall under another
-// GEMINI_CLI_HOME uses the recorded location and notes it.
 func TestUninstall_RecordedGeminiCLIHome(t *testing.T) {
 	var home string
 	e := geminiEnv(t, &home)
@@ -975,8 +949,6 @@ func TestUninstall_RecordedGeminiCLIHome(t *testing.T) {
 	}
 }
 
-// TestInstall_RecordedGeminiCLIHome: reinstall under another GEMINI_CLI_HOME
-// keeps the recorded location and notes it.
 func TestInstall_RecordedGeminiCLIHome(t *testing.T) {
 	var home string
 	e := geminiEnv(t, &home)
@@ -1006,8 +978,6 @@ func TestInstall_RecordedGeminiCLIHome(t *testing.T) {
 	}
 }
 
-// TestInstall_UnrelatedKeepsRecordedGeminiCLIHome: installing another
-// harness accepts a manifest recording a non-default gemini-cli location.
 func TestInstall_UnrelatedKeepsRecordedGeminiCLIHome(t *testing.T) {
 	var home string
 	e := geminiEnv(t, &home)
@@ -1029,8 +999,7 @@ func TestInstall_UnrelatedKeepsRecordedGeminiCLIHome(t *testing.T) {
 	}
 }
 
-// A manifest written before gemini_cli_home existed came from a build that
-// always used ~/.gemini: later runs keep it even with GEMINI_CLI_HOME set.
+// docs/implementation-rules/internal-harness.md#manifest-compatibility
 func TestInstall_GeminiLegacyManifest(t *testing.T) {
 	var home string
 	e := geminiEnv(t, &home)
@@ -1092,8 +1061,6 @@ func TestInstall_GeminiLegacyManifest(t *testing.T) {
 	}
 }
 
-// The session-start hook prints the short prime where the harness loads
-// skills, and the whole guidance where it has no skills directory.
 func TestPrimeCmd_FullWithoutSkillsDir(t *testing.T) {
 	o := Options{Binary: "/bin/agentfeedback"}
 	if got := primeCmd(o); strings.HasSuffix(got, "--full") {
@@ -1103,7 +1070,6 @@ func TestPrimeCmd_FullWithoutSkillsDir(t *testing.T) {
 	if got := primeCmd(o); !strings.HasSuffix(got, " prime --full") {
 		t.Errorf("without a skills directory: %q, want prime --full", got)
 	}
-	// A stand-in adapter without a skills directory, shaped like cursor.
 	saved := registry
 	t.Cleanup(func() { registry = saved })
 	noSkills := *adapterOf("cursor")

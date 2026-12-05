@@ -12,23 +12,17 @@ import (
 
 const keyReadLimit = 64 << 10
 
-// initOutcome is the one JSON line doctor --init always ends with.
 type initOutcome struct {
-	Status  string `json:"status"`
-	Path    string `json:"path,omitempty"`
-	Message string `json:"message,omitempty"`
-	// LocalReports names the reports in the local database, which stay
-	// there; doctor --init never copies them.
+	Status       string        `json:"status"`
+	Path         string        `json:"path,omitempty"`
+	Message      string        `json:"message,omitempty"`
 	LocalReports *localReports `json:"local_reports,omitempty"`
 }
 
-// printInitOutcome prints the outcome of doctor --init and returns err marked
-// as already reported, so run adds nothing to stderr.
 func printInitOutcome(stdout io.Writer, path string, err error) error {
 	return printInitOutcomeLocal(stdout, path, nil, err)
 }
 
-// printInitOutcomeLocal is printInitOutcome naming the local reports.
 func printInitOutcomeLocal(stdout io.Writer, path string, lr *localReports, err error) error {
 	if err == nil {
 		return writeJSON(stdout, initOutcome{Status: "written", Path: path, LocalReports: lr})
@@ -40,8 +34,6 @@ func printInitOutcomeLocal(stdout io.Writer, path string, lr *localReports, err 
 	return &reportedError{err}
 }
 
-// runDoctorInit writes the destination while retaining machine settings. Replacing
-// configured credentials requires force. The file is 0600 from creation.
 func runDoctorInit(getenv func(string) string, rawURL string, keyFromStdin, force bool, stdin io.Reader) (path, server string, err error) {
 	if !keyFromStdin {
 		return "", "", errInitNeedsStdin()
@@ -53,7 +45,7 @@ func runDoctorInit(getenv func(string) string, rawURL string, keyFromStdin, forc
 	if server == "cloud" {
 		server = cloudURL
 	}
-	// Config URLs need not satisfy the installer's shell/Markdown restrictions.
+	// docs/implementation-rules/cmd-agentfeedback.md#doctor---init
 	if err := checkBaseURL(server, errInitBadURL); err != nil {
 		return "", "", err
 	}
@@ -69,8 +61,7 @@ func runDoctorInit(getenv func(string) string, rawURL string, keyFromStdin, forc
 	return path, server, updateConfigDestination(path, server, key, force)
 }
 
-// checkBaseURL accepts an http or https URL with a host and no credentials,
-// query or fragment; bad builds the refusal from raw and the reason.
+// docs/implementation-rules/cmd-agentfeedback.md#doctor---init
 func checkBaseURL(raw string, bad func(raw, reason string) error) error {
 	u, err := url.Parse(raw)
 	switch {
@@ -91,9 +82,6 @@ func checkBaseURL(raw string, bad func(raw, reason string) error) error {
 	return nil
 }
 
-// readKey reads one key from stdin: surrounding whitespace is trimmed, and
-// anything left that is whitespace or a control character is refused.
-// command is the command line the errors tell the user to pipe the key to.
 func readKey(stdin io.Reader, command string) (string, error) {
 	data, err := io.ReadAll(io.LimitReader(stdin, keyReadLimit+1))
 	if err != nil {
@@ -113,8 +101,6 @@ func readKey(stdin io.Reader, command string) (string, error) {
 	return key, nil
 }
 
-// parseKey trims surrounding whitespace from data; ok is false when the key
-// left is empty or holds whitespace or a control character.
 func parseKey(data []byte) (key string, ok bool) {
 	key = strings.TrimSpace(string(data))
 	if key == "" {
@@ -139,18 +125,13 @@ func placeConfigFile(path string, data []byte, force bool) error {
 	return nil
 }
 
-// placeFile writes data to path, 0600 from creation, through a temporary file
-// in the same directory. Without force an existing file is never touched: the
-// new file is linked into place, which fails with os.ErrExist when the name
-// exists. With force it is renamed over the old one.
+// docs/implementation-rules/cmd-agentfeedback.md#doctor---init
 func placeFile(path string, data []byte, force bool) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}
 	tmpName := tmp.Name()
-	// The temporary name never outlives this call: after a link it is a second
-	// name for the file, after a rename it no longer exists.
 	defer func() { _ = os.Remove(tmpName) }()
 
 	if _, err := tmp.Write(data); err != nil {

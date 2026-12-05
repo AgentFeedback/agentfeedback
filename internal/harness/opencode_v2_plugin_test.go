@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestOpenCodeV2PluginNode runs tests/plugins/opencode-v2.test.mjs on the
-// generated opencode-v2 plugin; it needs node and is skipped without it.
 func TestOpenCodeV2PluginNode(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

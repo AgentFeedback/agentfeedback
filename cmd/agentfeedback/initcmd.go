@@ -21,54 +21,41 @@ import (
 
 const initSynopsis = "init [--local | --server cloud|URL] [--key-from-stdin | --login EMAIL | --agent | --enrol-token-from-stdin] [--harnesses all|none|<harness>,...] [--yes] [--no-hooks] [--no-triage] [--mcp] [--json]"
 
-// initResult is what init did; with --json it is the one line printed.
 type initResult struct {
-	Status string `json:"status"`
-	// Mode is local or remote, as doctor reports it.
-	Mode   string `json:"mode,omitempty"`
-	Server string `json:"server,omitempty"`
-	// Config is the config file init wrote; empty when it wrote none.
-	Config    string                  `json:"config,omitempty"`
-	DataDir   string                  `json:"data_dir,omitempty"`
-	Database  string                  `json:"database,omitempty"`
-	Harnesses []harness.HarnessStatus `json:"harnesses,omitempty"`
-	Changed   []string                `json:"changed,omitempty"`
-	Backups   []string                `json:"backups,omitempty"`
-	// Hooks says what each wired hook does.
-	Hooks []string `json:"hooks,omitempty"`
-	// Restart names the wired harnesses, which load the wiring at their
-	// next start.
-	Restart []string  `json:"restart,omitempty"`
-	E2E     []e2eStep `json:"e2e,omitempty"`
-	// LocalReports names the reports in the local database when this run
-	// switched the machine to a server; omitted when there are none.
-	LocalReports   *localReports  `json:"local_reports,omitempty"`
-	Next           []initNext     `json:"next,omitempty"`
-	Warnings       []string       `json:"warnings,omitempty"`
-	Manual         []manualStep   `json:"manual,omitempty"`
-	Message        string         `json:"message,omitempty"`
-	Capture        capture.Policy `json:"capture"`
-	ClaimURL       string         `json:"claim_url,omitempty"`
-	ClaimExpiresAt string         `json:"claim_expires_at,omitempty"`
-	ClaimNotice    string         `json:"claim_notice,omitempty"`
+	Status         string                  `json:"status"`
+	Mode           string                  `json:"mode,omitempty"`
+	Server         string                  `json:"server,omitempty"`
+	Config         string                  `json:"config,omitempty"`
+	DataDir        string                  `json:"data_dir,omitempty"`
+	Database       string                  `json:"database,omitempty"`
+	Harnesses      []harness.HarnessStatus `json:"harnesses,omitempty"`
+	Changed        []string                `json:"changed,omitempty"`
+	Backups        []string                `json:"backups,omitempty"`
+	Hooks          []string                `json:"hooks,omitempty"`
+	Restart        []string                `json:"restart,omitempty"`
+	E2E            []e2eStep               `json:"e2e,omitempty"`
+	LocalReports   *localReports           `json:"local_reports,omitempty"`
+	Next           []initNext              `json:"next,omitempty"`
+	Warnings       []string                `json:"warnings,omitempty"`
+	Manual         []manualStep            `json:"manual,omitempty"`
+	Message        string                  `json:"message,omitempty"`
+	Capture        capture.Policy          `json:"capture"`
+	ClaimURL       string                  `json:"claim_url,omitempty"`
+	ClaimExpiresAt string                  `json:"claim_expires_at,omitempty"`
+	ClaimNotice    string                  `json:"claim_notice,omitempty"`
 }
 
-// initNext is one command init suggests, with what it is for.
 type initNext struct {
 	Command string `json:"command"`
 	Does    string `json:"does"`
 }
 
-// readSecret reads a line from the terminal without echoing it; a variable
-// so tests can stand in for the terminal.
 var readSecret = func() (string, error) {
 	b, err := term.ReadPassword(int(os.Stdin.Fd()))
 
 	return string(b), err
 }
 
-// runInit sets up this machine in one pass: the target (local unless a
-// server is named), the harnesses, the end-to-end check, and the next steps.
 func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("init")
 	local := fs.Bool("local", false, "report to the local database (the default when no server is configured)")
@@ -149,7 +136,7 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 
 		return finishInit(stdout, initResult{Manual: steps, Warnings: warnings}, *asJSON, err)
 	}
-	// Prompts read stdin only when it is a terminal and nothing else reads it.
+	// docs/implementation-rules/cmd-agentfeedback.md#init-and-server-onboarding
 	ask := isTerminal() && !*yes && !*keyFromStdin && !*enrolToken
 	in := bufio.NewReader(stdin)
 	env, err := harnessEnv()
@@ -192,7 +179,6 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 				}
 				if err == nil {
 					if choice.email != "" || choice.agent || choice.enrol {
-						// Reject existing credentials before consuming a single-use source.
 						path, pathErr := configPath(os.Getenv)
 						if pathErr != nil {
 							cancel()
@@ -220,8 +206,6 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return finishInit(stdout, res, *asJSON, err)
 		}
 		if credentials.key != "" {
-			// Hosted keys are disclosed once. Preserve them before later prompts
-			// or harness wiring can fail, and return the claim even on write failure.
 			res.ClaimURL, res.ClaimExpiresAt = credentials.claimURL, credentials.claimExpiresAt
 			if credentials.claimURL != "" {
 				res.ClaimNotice = claimNotice
@@ -276,8 +260,6 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			fmt.Fprintf(stderr, "agentfeedback init: warning: %s\n", w)
 		}
 	}
-	// Pasted keys remain recoverable, so preserve the existing refusal behavior
-	// for that path. Hosted credentials have already been saved.
 	if t.write && res.Config == "" {
 		if res.Config, err = writeInitConfig(t.server, key); err != nil {
 			return finishInit(stdout, res, *asJSON, err)
@@ -290,9 +272,7 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 	}
 
-	// A switch to a server never silently leaves the local reports behind:
-	// it names them on every exit path, and after a passing check offers on
-	// a terminal to copy them.
+	// docs/implementation-rules/cmd-agentfeedback.md#start-up-pass-and-local-mode
 	if t.write {
 		n, err := countLocalReports(os.Getenv)
 		if err != nil {
@@ -323,8 +303,6 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stderr, "agentfeedback init: warning: %s\n", w)
 	}
 	noKey := false
-	// clientKey is the key the client resolves for the server (env over
-	// config): the one the check uses and the copy uses.
 	clientKey := ""
 	if t.server != serverLocal {
 		m, err := resolveMode(mf, os.Getenv)
@@ -341,7 +319,6 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 
 		return nil
 	}); err != nil {
-		// The failed step's message is the one doctor --e2e prints.
 		if n := len(res.E2E); n > 0 {
 			res.Message = res.E2E[n-1].Message
 		}
@@ -368,19 +345,11 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	return finishInit(stdout, res, *asJSON, nil)
 }
 
-// initTargetChoice is the server init wires: serverLocal or a base URL.
-// write is set when init writes the URL to config.toml.
 type initTargetChoice struct {
 	server string
 	write  bool
 }
 
-// initTarget decides where reports go. A configured URL (the environment or
-// config.toml) is kept: --local, a different --server and a key to write
-// are refused, since a configured server never silently becomes local and
-// init never edits the configuration. Otherwise --server, then the answer on
-// a terminal, then local; a server the install manifest records is the
-// terminal's default, and without a terminal it needs --server or --local.
 func initTarget(env harness.Env, local bool, flagServer string, keyFromStdin, ask bool, in *bufio.Reader, stderr io.Writer) (initTargetChoice, error) {
 	path, err := configPath(os.Getenv)
 	if err != nil {
@@ -463,8 +432,6 @@ func initTarget(env harness.Env, local bool, flagServer string, keyFromStdin, as
 	return initTargetChoice{server: srv, write: true}, nil
 }
 
-// askKey reads the server's API key from the terminal without echo; an
-// empty answer skips it.
 func askKey(server string, stderr io.Writer) (string, error) {
 	fmt.Fprintf(stderr, "API key for %s (not shown; Enter to skip): ", server)
 	line, err := readSecret()
@@ -483,7 +450,6 @@ func askKey(server string, stderr io.Writer) (string, error) {
 	return key, nil
 }
 
-// askHarnesses asks which harnesses to wire; Enter takes every detected one.
 func askHarnesses(detected []string, in *bufio.Reader, stderr io.Writer) ([]string, error) {
 	if len(detected) == 0 {
 		fmt.Fprint(stderr, "No coding-agent harness was detected. Wire which ones (comma-separated; Enter for none)? ")
@@ -505,7 +471,6 @@ func askHarnesses(detected []string, in *bufio.Reader, stderr io.Writer) ([]stri
 	return parseHarnessList(line)
 }
 
-// askTriage asks whether to install the triage skill; Enter is yes.
 func askTriage(in *bufio.Reader, stderr io.Writer) (bool, error) {
 	fmt.Fprint(stderr, "Install the agentfeedback-triage skill (process the reports with /agentfeedback-triage)? [Y/n] ")
 	line, err := in.ReadString('\n')
@@ -520,8 +485,6 @@ func askTriage(in *bufio.Reader, stderr io.Writer) (bool, error) {
 	return false, nil
 }
 
-// parseHarnessList splits a comma-separated list of harness names; all and
-// none are words of their own, and none stands alone.
 func parseHarnessList(s string) ([]string, error) {
 	var out []string
 	for n := range strings.SplitSeq(s, ",") {
@@ -539,8 +502,6 @@ func parseHarnessList(s string) ([]string, error) {
 	return out, nil
 }
 
-// writeInitConfig adds a destination without replacing configured credentials
-// or machine settings.
 func writeInitConfig(server, key string) (string, error) {
 	path, err := configPath(os.Getenv)
 	if err != nil {
@@ -549,7 +510,6 @@ func writeInitConfig(server, key string) (string, error) {
 	return path, updateConfigDestination(path, server, key, false)
 }
 
-// hookDescriptions says, per wired harness, what its hooks do.
 func hookDescriptions(st []harness.HarnessStatus, local bool) []string {
 	adapters := map[string]harness.Adapter{}
 	for _, a := range harness.Adapters() {
@@ -581,7 +541,6 @@ func hookDescriptions(st []harness.HarnessStatus, local bool) []string {
 	return out
 }
 
-// initNextSteps are the commands to go on with.
 func initNextSteps(res initResult, t initTargetChoice, noKey bool) []initNext {
 	var next []initNext
 	if noKey {
@@ -604,9 +563,6 @@ func initNextSteps(res initResult, t initTargetChoice, noKey bool) []initNext {
 	return next
 }
 
-// keyStep is how to give the server its API key: the configuration init
-// wrote is replaced as a whole, an existing one is the person's to edit, and
-// a server from the environment gets a new file.
 func keyStep(res initResult, t initTargetChoice) initNext {
 	then := "; then run agentfeedback doctor --e2e"
 	path, err := configPath(os.Getenv)
@@ -630,14 +586,10 @@ func keyStep(res initResult, t initTargetChoice) initNext {
 	}
 }
 
-// finishInit prints the result: one JSON line with --json, else the summary
-// on stdout. A failure is returned marked as reported once printed as JSON.
 func finishInit(stdout io.Writer, res initResult, asJSON bool, err error) error {
 	if err != nil {
 		res.Status, res.Message = "error", cmp.Or(res.Message, err.Error())
 		if !asJSON {
-			// What was done before the failure; a failed check shows
-			// its step here, the router prints any other error.
 			if res.Mode != "" {
 				if werr := writeInitSummary(stdout, res); werr != nil {
 					return werr

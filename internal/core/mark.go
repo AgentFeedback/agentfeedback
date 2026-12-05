@@ -14,24 +14,13 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// mark is a validated processing mark.
 type mark struct {
 	processed bool
-	fields    store.Mark // nil fields were absent and keep the stored value
+	fields    store.Mark
 }
 
 var plainInteger = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// parseMark reads a ProcessingMark body (withIDs false) or a BatchMark body
-// (withIDs true) strictly: one JSON object at most envelope.BodyLimit bytes,
-// no duplicate or unknown members, processed a boolean (default true, null
-// is 400), verdict a token of at most VerdictBytes, resolution trimmed and
-// non-blank of at most ResolutionBytes, ref and processed_by trimmed of at
-// most RefBytes and ProcessedByBytes, the four allowed only with
-// processed=true. A blank resolution is 400; a verdict, ref or processed_by
-// blank after normalisation clears that field (stored as NULL). Over a
-// limit is 400, never a truncation. ids is 1 to ProcessedIDsMax positive
-// integers, duplicates collapsed, returned ascending.
 func parseMark(body []byte, withIDs bool) (mark, []int64, error) {
 	if len(body) > envelope.BodyLimit {
 		return mark{}, nil, &Problem{Status: 413, Code: CodeRequestTooLarge,
@@ -130,7 +119,6 @@ func parseIDs(raw json.RawMessage) ([]int64, error) {
 	return slices.Compact(ids), nil
 }
 
-// BatchResult classifies the ids of a batch mark, each list ascending.
 type BatchResult struct {
 	Processed bool    `json:"processed"`
 	Verdict   *string `json:"verdict,omitempty"`
@@ -139,10 +127,6 @@ type BatchResult struct {
 	NotFound  []int64 `json:"not_found"`
 }
 
-// applyMark classifies ids against their stored state and updates the
-// updated ones with one statement, all on q. unchanged means already
-// processed with every given field equal (processed=true), or not processed
-// (processed=false).
 func (s *Service) applyMark(ctx context.Context, q store.Querier, m mark, ids []int64) (BatchResult, error) {
 	res := BatchResult{Processed: m.processed, Verdict: m.fields.Verdict,
 		Updated: []int64{}, Unchanged: []int64{}, NotFound: []int64{}}
@@ -197,11 +181,6 @@ func unchanged(st store.ProcessingState, m mark) bool {
 	return true
 }
 
-// Mark applies a ProcessingMark body to one row and returns the record as
-// it stands after the update, read in the same write transaction. The first
-// mark sets processed_at; a re-mark keeps it and replaces the given fields;
-// processed=false clears all five processing fields. Tombstones can be
-// marked. An unknown id is 404.
 func (s *Service) Mark(ctx context.Context, id int64, body []byte) (Record, error) {
 	if err := checkID(id); err != nil {
 		return Record{}, err
@@ -229,8 +208,6 @@ func (s *Service) Mark(ctx context.Context, id int64, body []byte) (Record, erro
 	return rec, nil
 }
 
-// MarkBatch applies a BatchMark body in one write transaction and classifies
-// the ids into updated, unchanged and not_found.
 func (s *Service) MarkBatch(ctx context.Context, body []byte) (BatchResult, error) {
 	m, ids, err := parseMark(body, true)
 	if err != nil {
@@ -247,8 +224,6 @@ func (s *Service) MarkBatch(ctx context.Context, body []byte) (BatchResult, erro
 	return res, nil
 }
 
-// Redact turns the row into its tombstone and returns it; repeating it
-// returns the tombstone unchanged. An unknown id is 404.
 func (s *Service) Redact(ctx context.Context, id int64) (Record, error) {
 	if err := checkID(id); err != nil {
 		return Record{}, err

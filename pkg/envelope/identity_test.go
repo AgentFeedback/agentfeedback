@@ -10,9 +10,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/canonjson"
 )
 
-// TestContentHashVectors runs every conformance/hash vector from its body
-// through Decode: the identity input's canonical bytes equal canonical.json
-// and ContentHash equals the vector's sha256.
 func TestContentHashVectors(t *testing.T) {
 	t.Parallel()
 	for _, name := range fixtureDirs(t, "hash") {
@@ -47,9 +44,6 @@ func TestContentHashVectors(t *testing.T) {
 	}
 }
 
-// TestContentHashIgnoresProvenanceContext pins that the context keys naming
-// how a submission came to be never change its identity: the same report
-// filed by an agent, a hook nudge or a session scan replays as one row.
 func TestContentHashIgnoresProvenanceContext(t *testing.T) {
 	t.Parallel()
 	const head = `{"kind":"friction","summary":"s","machine":"m","model":"x","payload":{"category":"tooling","details":"d"}`
@@ -73,7 +67,6 @@ func TestContentHashIgnoresProvenanceContext(t *testing.T) {
 			t.Errorf("body %d: content hash %s, want %s", i, got, want)
 		}
 	}
-	// evidence[] is payload content, so it is part of identity.
 	env, _, err := Decode([]byte(`{"kind":"friction","summary":"s","machine":"m","model":"x","payload":{"category":"tooling","details":"d","evidence":[{"tool":"bash"}]}}`))
 	if err != nil {
 		t.Fatal(err)

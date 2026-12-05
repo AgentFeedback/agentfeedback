@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// The payloads the generated opencode-v2 plugin sends.
 func TestOpenCodeV2Parse(t *testing.T) {
 	ev, ok := Parse("opencode-v2", "tool.execute.after", []byte(`{"sessionID":"ses_1","tool":"shell","args":{"command":"make test","description":"run"},"exit":2,"cwd":"/w"}`))
 	if !ok || ev.Class != ClassToolFailed || ev.SessionID != "ses_1" || ev.Cwd != "/w" || ev.Tool != "shell" ||

@@ -17,8 +17,6 @@ import (
 
 func TestCaptureCommandsSharePolicyCache(t *testing.T) {
 	newInstallEnv(t)
-	// This exercises foreground policy caching. Automatic sweeps refresh
-	// consent independently and are covered by the sweep tests.
 	oldSweep := captureSweep
 	captureSweep = func(string, string, capture.SweepOptions) error { return nil }
 	t.Cleanup(func() { captureSweep = oldSweep })
@@ -117,7 +115,6 @@ func TestCaptureDoctorDenialAndBackoff(t *testing.T) {
 	}
 }
 
-// A short write without an error still means the notice was not delivered.
 type captureShortWriter struct{}
 
 func (captureShortWriter) Write(p []byte) (int, error) {

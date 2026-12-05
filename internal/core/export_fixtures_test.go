@@ -66,8 +66,6 @@ func exportFixtureJSON(t *testing.T, path string, dst any) {
 	}
 }
 
-// TestExportFixtures consumes every public export scenario through real create,
-// processing, redaction and export operations; no store rows are fabricated.
 func TestExportFixtures(t *testing.T) {
 	for _, dir := range fixtureDirs(t, "export") {
 		t.Run(filepath.Base(dir), func(t *testing.T) {

@@ -11,20 +11,16 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// cpFixture is the fixture store's events.jsonl with its placeholders filled.
 func cpFixture(t *testing.T, sid, cwd string) string {
 	t.Helper()
 
 	return fixture(t, filepath.Join("stores", "copilot", "session-state", "{{SID}}", "events.jsonl"), sid, cwd)
 }
 
-// cpYAML is a workspace.yaml in YAML form recording cwd.
 func cpYAML(sid, cwd string) string {
 	return "id: " + sid + "\ncwd: " + cwd + "\nbranch: main\ncreated_at: 2026-10-08T07:39:40.000Z\n"
 }
 
-// cpPut writes session sid's events and, unless workspace is "", its
-// workspace.yaml, and returns the events path.
 func cpPut(w *world, sid, events, workspace string) string {
 	w.t.Helper()
 	dir := filepath.Join(w.env().CopilotHome, "session-state", sid)
@@ -88,7 +84,6 @@ func cpMark(w *world, sid string) {
 	}
 }
 
-// cpLines joins event lines, each ended by '\n'.
 func cpLines(lines ...string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
@@ -98,12 +93,10 @@ const (
 	cpNewPrompt = `{"type":"user.message","data":{"content":"Still failing after the fix","source":"user"},"id":"e-0100","timestamp":"2026-10-08T08:00:00.000Z","parentId":null}` + "\n"
 )
 
-// cpCall is a tool.execution_start of call id running command.
 func cpCall(span, id, command string) string {
 	return `{"type":"tool.execution_start","data":{"toolCallId":"` + id + `","toolName":"bash","arguments":{"command":"` + command + `"}},"id":"` + span + `","timestamp":"2026-10-08T07:00:01.000Z","parentId":null}`
 }
 
-// cpComplete is a tool.execution_complete of call id with data members rest.
 func cpComplete(span, id, rest string) string {
 	return `{"type":"tool.execution_complete","data":{"toolCallId":"` + id + `",` + rest + `},"id":"` + span + `","timestamp":"2026-10-08T07:00:02.000Z","parentId":null}`
 }
@@ -325,13 +318,11 @@ func TestCopilotDigest(t *testing.T) {
 	for _, f := range d.Flagged {
 		phrases = append(phrases, f.Span+":"+f.Phrase)
 	}
-	// The sub-agent's message (e-0014) is not a prompt.
 	if got := strings.Join(phrases, ","); got != "e-0002:doesn't work,e-0017:still failing,e-0017:why did you,e-0017:again" {
 		t.Fatalf("flagged %s", got)
 	}
 }
 
-// cpParse parses content with the workspace cwd defaultCwd.
 func cpParse(t *testing.T, content string) *transcript {
 	t.Helper()
 	tr, err := copilotReader{}.parse(strings.NewReader(content), defaultCwd)
@@ -342,7 +333,6 @@ func cpParse(t *testing.T, content string) *transcript {
 	return tr
 }
 
-// cpCallOf is the call of the entry with span.
 func cpCallOf(t *testing.T, tr *transcript, span string) *call {
 	t.Helper()
 	for _, e := range tr.entries {
@@ -355,7 +345,6 @@ func cpCallOf(t *testing.T, tr *transcript, span string) *call {
 	return nil
 }
 
-// cpOffset is the offset of the entry with span.
 func cpOffset(t *testing.T, tr *transcript, span string) int64 {
 	t.Helper()
 	for _, e := range tr.entries {
@@ -404,13 +393,9 @@ func TestCopilotStatuses(t *testing.T) {
 		{"s-timeout", statusError, "timed out", true, "r-timeout"},
 		{"s-rej", statusDenied, "rejected", true, "r-rej"},
 		{"s-den", statusDenied, "denied", true, "r-den"},
-		// Denied by the permission, kept with its offset; the late
-		// complete fills the content and the exit code.
 		{"s-perm", statusDenied, "blocked", true, "p-perm"},
 		{"s-cancel", statusInterrupted, "", true, "p-cancel"},
-		// Only the first complete counts.
 		{"s-approved", statusOK, "", true, "r-approved"},
-		// The abort settles the pending call; the late complete changes nothing.
 		{"s-pending", statusInterrupted, abortedText, true, "e-ab"},
 		{"s-open", "", "", false, ""},
 	} {
@@ -451,8 +436,6 @@ func TestCopilotTolerant(t *testing.T) {
 	t.Parallel()
 	tr := cpParse(t, cpLines(
 		cpStart,
-		// Unknown members and event types are ignored; data of another
-		// type keeps the line as an entry.
 		`{"type":"user.message","data":{"content":"hi","novel":{"a":[1]}},"id":"e-1","timestamp":"2026-10-08T07:00:01.000Z","extra":true}`,
 		`{"type":"future.event","data":{"x":1},"id":"e-2","timestamp":"2026-10-08T07:00:02.000Z"}`,
 		`{"type":"user.message","data":"text","id":"e-3","timestamp":"2026-10-08T07:00:03.000Z"}`,
@@ -567,7 +550,6 @@ func TestCopilotShellExit(t *testing.T) {
 		cpCall("s-marker", "marker", "make"), cpComplete("r-marker", "marker", `"success":true,"result":{"content":"fail\n<detached command with shellId: 7 completed with exit code -1>  \n<sandbox is active here>\n<this failure may be caused by the sandbox>\n"}`),
 		cpCall("s-zero", "zero", "true"), cpComplete("r-zero", "zero", `"success":true,"result":{"content":"done\n<shellId: 3 completed with exit code 0>"}`),
 		cpCall("s-none", "none", "true"), cpComplete("r-none", "none", `"success":true,"result":{"content":"done"}`),
-		// The marker is only read from the last line.
 		cpCall("s-mid", "mid", "true"), cpComplete("r-mid", "mid", `"success":true,"result":{"content":"<shellId: 3 completed with exit code 1>\nmore"}`),
 		cpCall("s-rej", "rej", "rm"), cpComplete("r-rej", "rej", `"success":false,"error":{"message":"rejected","code":"rejected"},"shellExecution":{"exitCode":1}`),
 		cpCall("s-perm", "perm", "rm"), cpPermitted("p-perm", "perm", "denied-by-rules"),
@@ -597,8 +579,6 @@ func TestCopilotShellExit(t *testing.T) {
 
 func cpInt(n int) *int { return &n }
 
-// TestCopilotLatePermission: a permission.completed after the call's result
-// changes nothing, and one before it settles the call.
 func TestCopilotLatePermission(t *testing.T) {
 	t.Parallel()
 	tr := cpParse(t, cpLines(
@@ -622,8 +602,6 @@ func TestCopilotLatePermission(t *testing.T) {
 	}
 }
 
-// TestCopilotShellMarkerShellOnly: the exit line is read only from a shell
-// tool's result.
 func TestCopilotShellMarkerShellOnly(t *testing.T) {
 	t.Parallel()
 	const out = `"success":true,"result":{"content":"log\n<shellId: 3 completed with exit code 1>"}`
@@ -648,8 +626,6 @@ func TestCopilotShellMarkerShellOnly(t *testing.T) {
 	}
 }
 
-// TestCopilotFailedExitZero: a failed call whose native exit code is 0 is a
-// tool error without exit code.
 func TestCopilotFailedExitZero(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

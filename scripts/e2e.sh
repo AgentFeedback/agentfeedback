@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
-# jq filters passed through j() hold $vars for jq, not the shell.
 # shellcheck disable=SC2016
-# Live HTTP contract suite for AgentFeedback, asserting docs/openapi.yaml (API v1).
-# Runs against any running service: a compose deployment, a verification
-# container, or the fresh server scripts/gate-e2e.sh starts. It creates rows in
-# the service's database (submissions, one tombstone, processing marks); every
-# run uses unique keys and content, so it is safe to rerun against a persistent
-# database.
-#
-# Every request goes through `req <operationId> ...`; at the end the recorded
-# operationIds are compared with docs/openapi.yaml, and any operation neither
-# exercised nor listed in PENDING fails the run (UNCOVERED <operationId>).
-#
-# Usage: scripts/e2e.sh <API_KEY> [BASE_URL]
-#   BASE_URL defaults to http://127.0.0.1:8090
-# Needs bash, curl, jq, sha256sum. Exits non-zero on any failed check.
+# docs/implementation-rules/scripts.md#e2esh
 set -u
 if [ -z "${1:-}" ]; then
   echo "usage: $0 <API_KEY> [BASE_URL]" >&2
@@ -30,40 +16,40 @@ trap 'rm -rf "$TMP"' EXIT
 BODY="$TMP/body"
 HDRS="$TMP/headers"
 
-# Operations the suite does not exercise yet; an exercised one listed here
-# fails as STALE.
+# docs/implementation-rules/scripts.md#e2esh
 PENDING=()
 
 pass=0; fail=0
-COVFILE="$TMP/covered"; : >"$COVFILE"  # req runs in $(...) subshells, so it records to a file
-chk() { # chk <desc> <expected_status> <actual_status> [extra_ok]
+# docs/implementation-rules/scripts.md#e2esh
+COVFILE="$TMP/covered"; : >"$COVFILE"
+chk() {
   local desc=$1 want=$2 got=$3 extra=${4:-1}
   if [ "$want" = "$got" ] && [ "$extra" = 1 ]; then pass=$((pass+1)); echo "PASS  $desc";
   else fail=$((fail+1)); echo "FAIL  $desc (want $want got $got extra_ok=$extra)"; fi
 }
-ok() { # ok <desc> <1|0>: a check with no status of its own
+ok() {
   chk "$1" 1 1 "$2"
 }
-req() { # req <operationId> <curl args...>: body -> $BODY, headers -> $HDRS, prints status
+req() {
   echo "$1" >>"$COVFILE"; shift
   curl -sS -D "$HDRS" -o "$BODY" -w '%{http_code}' "$@"
 }
-j() { # j [-f file] [jq options...] <filter>: 1 if the filter is true on the body (or file), else 0
+j() {
   local f=$BODY flt
   if [ "${1:-}" = -f ]; then f=$2; shift 2; fi
   flt=${!#}; set -- "${@:1:$#-1}"
   jq -r "$@" "if ($flt) then 1 else 0 end" "$f" 2>/dev/null || echo 0
 }
-hdr() { # hdr <name>: value of a response header from the last request
+hdr() {
   grep -i "^$1:" "$HDRS" | head -n1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//'
 }
 is() { [ "$1" = "$2" ] && echo 1 || echo 0; }
-problem() { # problem <code>: Problem JSON shape with the given error code, application/json
+problem() {
   local ct; ct=$(hdr Content-Type)
   if [ "${ct%%;*}" = application/json ] && [ "$(j --arg c "$1" '.error==$c and (.message|type)=="string" and (.request_id|type)=="string"')" = 1 ]; then
     echo 1; else echo 0; fi
 }
-uuid() { # random RFC 4122 v4 UUID
+uuid() {
   local h; h=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
   printf '%s-%s-4%s-8%s-%s\n' "${h:0:8}" "${h:8:4}" "${h:13:3}" "${h:17:3}" "${h:20:12}"
 }
@@ -72,7 +58,6 @@ X=(-H "X-Api-Key: $KEY")
 JSON=(-H 'Content-Type: application/json')
 NDJSON=(-H 'Content-Type: application/x-ndjson')
 
-# --- operations endpoints (public) -----------------------------------------
 s=$(req getHealth "$BASE/health")
 chk "GET /health -> 200 OK" 200 "$s" "$(is "$(cat "$BODY")" OK)"
 s=$(req getReady "$BASE/ready")
@@ -80,7 +65,6 @@ chk "GET /ready -> 200 READY" 200 "$s" "$(is "$(cat "$BODY")" READY)"
 s=$(req getMetrics "$BASE/metrics")
 chk "GET /metrics has http_requests_total" 200 "$s" "$(grep -q http_requests_total "$BODY" && echo 1 || echo 0)"
 
-# --- auth -------------------------------------------------------------------
 s=$(req listSubmissions "$BASE/api/v1/submissions")
 chk "list without key -> 401 unauthorized" 401 "$s" "$(problem unauthorized)"
 ok "401 carries WWW-Authenticate: Bearer and Cache-Control: no-store" \
@@ -100,7 +84,6 @@ chk "valid X-Api-Key beside a wrong bearer authorises" 200 "$s"
 s=$(curl -sS -D "$HDRS" -o "$BODY" -w '%{http_code}' "$BASE/api/v1/no-such-route-$RUN")
 chk "unknown /api/v1 path without key -> 401" 401 "$s" "$(problem unauthorized)"
 
-# --- meta, schemas, openapi --------------------------------------------------
 s=$(req getMeta "${X[@]}" "$BASE/api/v1/meta")
 chk "meta shape" 200 "$s" "$(j '(.service_version|type)=="string" and .api_version=="1.0" and .export_format==2
   and (.dedupe_window_s|type)=="number" and (.limits.list_max|type)=="number" and (.limits.body_bytes|type)=="number"
@@ -120,7 +103,6 @@ chk "unknown schema version -> 404 not_found" 404 "$s" "$(problem not_found)"
 s=$(req getOpenApi "$BASE/api/v1/openapi.json")
 chk "openapi.json (no key) is JSON, openapi 3.1.x" 200 "$s" "$(j '.openapi|test("^3\\.1\\.")')"
 
-# --- create -----------------------------------------------------------------
 FR=$(jq -nc --arg k "$RUN-fr" --arg r "$RUN" '{kind:"friction",key:$k,summary:("e2e friction " + $r),
   machine:"e2e-test",model:"e2e-model",harness:"e2e",project:"e2e",context:{origin:("e2e-origin-" + $r)},
   payload:{category:"documentation",details:("details " + $r),fix_status:"none"}}')
@@ -148,7 +130,6 @@ chk "keyless create -> 201" 201 "$s"
 s=$(req createSubmission "${X[@]}" "${JSON[@]}" -d "$KL" "$BASE/api/v1/submissions")
 chk "keyless duplicate -> 200 existing record" 200 "$s" "$(j --argjson id "$id2" '.submission.id==$id')"
 
-# conformance/warnings.json: moved_to_payload, example pointer /payload/Model
 MV=$(jq -nc --arg r "$RUN" '{kind:"friction",summary:("moved " + $r),machine:"e2e-test",model:"e2e-model",Model:"x",payload:{category:"tooling",details:$r}}')
 s=$(req createSubmission "${X[@]}" "${JSON[@]}" -d "$MV" "$BASE/api/v1/submissions")
 id3=$(jq -r '.submission.id' "$BODY")
@@ -160,7 +141,6 @@ chk "array body -> 400 bad_request" 400 "$s" "$(problem bad_request)"
 s=$(req createSubmission "${X[@]}" "${JSON[@]}" -d '{"kind":' "$BASE/api/v1/submissions")
 chk "malformed JSON -> 400 bad_request" 400 "$s" "$(problem bad_request)"
 
-# --- read -------------------------------------------------------------------
 s=$(req getSubmission "${X[@]}" "$BASE/api/v1/submissions/$id1")
 chk "get by id returns the bare record" 200 "$s" "$(j --argjson id "$id1" --arg u "$uid1" '.id==$id and .uid==$u and .payload.category=="documentation"')"
 s=$(req getSubmission "${X[@]}" "$BASE/api/v1/submissions/999999999")
@@ -194,7 +174,6 @@ chk "list unknown parameter -> 400 validation_error" 400 "$s" "$(problem validat
 s=$(req listSubmissions "${X[@]}" "$BASE/api/v1/submissions?before_id=5&after_id=1")
 chk "list before_id with after_id -> 400" 400 "$s" "$(problem validation_error)"
 
-# --- processing marks -------------------------------------------------------
 s=$(req markSubmission -X PATCH "${X[@]}" "${JSON[@]}" -d '{"processed":true,"verdict":"fixed","resolution":"e2e","ref":"old","processed_by":"e2e"}' "$BASE/api/v1/submissions/$id2")
 pa=$(jq -r '.processed_at // empty' "$BODY")
 chk "mark one -> 200 with processed_at and verdict" 200 "$s" "$(j '.verdict=="fixed" and .resolution=="e2e" and (.processed_at|type)=="string"')"
@@ -249,7 +228,6 @@ chk "batch undo (processed=false)" 200 "$s" "$(j '.processed==false and (.update
 s=$(req markSubmissions "${X[@]}" "${JSON[@]}" -d '{"ids":[],"processed":true}' "$BASE/api/v1/submissions/processed")
 chk "batch with empty ids -> 400" 400 "$s" "$(problem validation_error)"
 
-# --- stats ------------------------------------------------------------------
 s=$(req getStats "${X[@]}" "$BASE/api/v1/stats?q=$RUN&by=kind,category&bucket=day&top=5")
 chk "stats shape over the run's rows" 200 "$s" \
   "$(j '.total==3 and .open==3 and .processed==0 and (.redacted|type)=="number" and (.groups|type)=="array"
@@ -263,7 +241,6 @@ chk "stats origin filter" 200 "$s" "$(j '.total==1')"
 s=$(req getStats "${X[@]}" "$BASE/api/v1/stats?by=nope")
 chk "stats by=nope -> 400" 400 "$s" "$(problem validation_error)"
 
-# --- redact -----------------------------------------------------------------
 s=$(req redactSubmission -X DELETE "${X[@]}" "$BASE/api/v1/submissions/$id1")
 chk "redact -> 200 tombstone" 200 "$s" \
   "$(j --arg u "$uid1" --arg k "$RUN-fr" '.payload=={"redacted":true} and (has("summary")|not) and (has("context")|not) and (.redacted_at|type)=="string" and .uid==$u and .key==$k and .machine=="e2e-test"')"
@@ -279,7 +256,6 @@ chk "q does not match a tombstone (summary removed)" 200 "$s" "$(j '.total==0')"
 s=$(req listSubmissions "${X[@]}" "$BASE/api/v1/submissions?key=$RUN-fr&redacted=true")
 chk "list key + redacted=true finds the tombstone" 200 "$s" "$(j --argjson id "$id1" '.total==1 and .submissions[0].id==$id')"
 
-# --- export -----------------------------------------------------------------
 after=$((id1 - 1))
 EXP="$TMP/export.ndjson"
 s=$(req exportSubmissions "${X[@]}" "$BASE/api/v1/export?after_id=$after")
@@ -307,18 +283,16 @@ chk "export kind=review over the run has no rows" 200 "$s" \
   "$( [ "$(head -n1 "$BODY" | jq -r 'if .kind=="review" then 1 else 0 end')" = 1 ] && [ "$(tail -n1 "$BODY" | jq -r 'if .count==0 then 1 else 0 end')" = 1 ] && echo 1 || echo 0)"
 s=$(req exportSubmissions "${X[@]}" "$BASE/api/v1/export?limit=0")
 chk "export limit=0 -> 400" 400 "$s" "$(problem validation_error)"
-# --head makes curl write the headers to -o as well; the body size comes from -w.
+# docs/implementation-rules/scripts.md#e2esh
 s=$(req exportSubmissionsHead --head -w '%{http_code} %{size_download}' "${X[@]}" "$BASE/api/v1/export?after_id=$after")
 chk "HEAD export -> 200 headers, no body" "200 0" "$s" \
   "$( [ "$(hdr Content-Type)" = application/x-ndjson ] && [ "$(hdr Cache-Control)" = no-store ] && echo 1 || echo 0)"
 
-# --- import -----------------------------------------------------------------
 s=$(req importSubmissions "${X[@]}" "${NDJSON[@]}" --data-binary "@$EXP" "$BASE/api/v1/import")
 chk "import round trip of the export -> all skipped" 200 "$s" \
   "$(j --argjson n "$nrec" '.imported==0 and .skipped==$n and .conflicts==[]')"
 
-# A tombstone keeps its exported hash on import, so the run's tombstone under a
-# fresh uid and a different hash is a (kind, key) conflict.
+# docs/api.md#import
 fuid=$(uuid)
 jq -c --argjson id "$id1" --arg u "$fuid" 'select(.id==$id) | .uid=$u | .content_hash=("0"*64)' "$TMP/records" >"$TMP/conf"
 cdig=$(sha256sum "$TMP/conf" | cut -d' ' -f1)
@@ -336,7 +310,6 @@ s=$(req importSubmissions "${X[@]}" "${NDJSON[@]}" --data-binary "@$TMP/bad.ndjs
 chk "import with corrupted digest -> 400 validation_error naming the line" 400 "$s" \
   "$( [ "$(problem validation_error)" = 1 ] && [ "$(j --arg l "line $lines" '.message|contains($l)')" = 1 ] && echo 1 || echo 0)"
 
-# --- discovery and guidance (public) ----------------------------------------
 s=$(req getDiscovery "$BASE/.well-known/agentfeedback.json")
 chk "GET discovery document -> 200, no Cache-Control" 200 "$s" \
   "$( [ "$(j '.service=="agentfeedback" and .api_version=="1.0" and (.version|type)=="string" and .openapi=="/api/v1/openapi.json" and .schemas=="/api/v1/schemas" and .mcp=="/mcp" and .skill=="/skill" and .auth.modes==["bearer","x-api-key"] and .docs=="https://agentfeedback.dev/docs"')" = 1 ] && [ -z "$(hdr Cache-Control)" ] && echo 1 || echo 0)"
@@ -348,11 +321,10 @@ chk "GET /skill?format=prompt names the API" 200 "$s" "$(grep -q '/api/v1' "$BOD
 s=$(req getSkill "$BASE/skill?format=cursor")
 chk "GET /skill?format=cursor -> 400" 400 "$s" "$(problem validation_error)"
 
-# --- MCP (Streamable HTTP, stateless) -----------------------------------------
 MCPH=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
 NEWP=(-H 'Mcp-Protocol-Version: 2026-07-28')
 META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
-sse() { # the JSON-RPC message of a server-sent event stream body, written back to $BODY
+sse() {
   if grep -q '^data: ' "$BODY"; then sed -n 's/^data: //p' "$BODY" | tail -n1 >"$TMP/rpc" && mv "$TMP/rpc" "$BODY"; fi
 }
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}'
@@ -389,11 +361,7 @@ chk "POST /mcp/{project} without key -> 401" 401 "$s" "$(problem unauthorized)"
 s=$(req postMcpProject "${A[@]}" "${MCPH[@]}" -d "$pcall" "$BASE/mcp/%20")
 chk "POST /mcp/{project} empty once normalised -> 400" 400 "$s" "$(problem validation_error)"
 
-# --- the generated curl recipe ------------------------------------------------
-# Every ```bash block of docs/recipes/http-curl.md runs as written, with the
-# URL and key placeholders turned into variable references set only in the
-# block's environment, so neither is pasted into the source. These calls
-# bypass req; their operations are covered above.
+# docs/implementation-rules/scripts.md#e2esh
 recipes=0
 url_ref="\${AF_RECIPE_URL}"; key_ref="\${AF_RECIPE_KEY}"
 if [ -f "$RECIPE" ]; then
@@ -423,7 +391,6 @@ for ((i = 1; i <= recipes; i++)); do
   fi
 done
 
-# --- coverage of docs/openapi.yaml --------------------------------------------
 echo
 declare -A PEND=() COVERED=()
 while read -r op; do COVERED[$op]=1; done <"$COVFILE"

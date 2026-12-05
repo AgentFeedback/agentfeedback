@@ -12,7 +12,6 @@ import (
 	"testing"
 )
 
-// openCodeEnv is a test Env whose opencode binary reports version.
 func openCodeEnv(t *testing.T, version string) Env {
 	t.Helper()
 	e := testEnv(t)
@@ -63,7 +62,6 @@ func TestOpenCodeV2Detection(t *testing.T) {
 			t.Errorf("%q: opencode-v2 detection %s", tt.version, got)
 		}
 	}
-	// The config directory alone detects V1, never V2.
 	e := testEnv(t)
 	put(t, filepath.Join(e.opencodeDir(), "opencode.json"), "{}")
 	if e.Detect("opencode-v1") != "dir" || e.Detect("opencode-v2") != "no" {
@@ -292,8 +290,6 @@ func TestOpenCodeSwitchRefusalKeepsV1(t *testing.T) {
 	if _, err := e.Run(mcpRequest("opencode-v1")); err != nil {
 		t.Fatal(err)
 	}
-	// A non-object mcp.servers: the V1 uninstall half could proceed, the V2
-	// install half cannot add its member.
 	cfg := filepath.Join(e.opencodeDir(), "opencode.json")
 	data, err := os.ReadFile(cfg)
 	if err != nil {
@@ -337,8 +333,6 @@ func TestOpenCodeSwitchKeepsModifiedV1Member(t *testing.T) {
 	}
 }
 
-// A note finalize adds for the replaced variant's file (its backup is
-// missing) still shows on the installed variant.
 func TestOpenCodeSwitchKeepsFinalizeNotes(t *testing.T) {
 	e := openCodeEnv(t, "opencode v2.2.6\n")
 	cfg := filepath.Join(e.opencodeDir(), "opencode.json")
@@ -358,7 +352,6 @@ func TestOpenCodeSwitchKeepsFinalizeNotes(t *testing.T) {
 	}
 }
 
-// treeOf maps every regular file under root to its content.
 func treeOf(t *testing.T, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -396,9 +389,6 @@ func TestOpenCodeV2StatusProblemOnV1(t *testing.T) {
 	}
 }
 
-// The switch runs in one plan: a shared file the user edited after the V1
-// install stays owned across it, so the V2 install never meets it as a
-// file the manifest does not record.
 func TestOpenCodeSwitchEditedRuleFile(t *testing.T) {
 	e := openCodeEnv(t, "opencode v2.2.6\n")
 	rule := filepath.Join(e.opencodeDir(), "AGENTS.md")
@@ -442,8 +432,7 @@ func TestOpenCodeSwitchEditedConfig(t *testing.T) {
 	}
 }
 
-// A Claude refusal comes before any file of the run, the V1 removal
-// included.
+// docs/implementation-rules/internal-harness.md#run-ordering
 func TestOpenCodeSwitchClaudeRefusalKeepsV1(t *testing.T) {
 	e := openCodeEnv(t, "opencode v2.2.6\n")
 	if _, err := e.Run(mcpRequest("opencode-v1")); err != nil {

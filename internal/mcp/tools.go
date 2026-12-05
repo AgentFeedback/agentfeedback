@@ -12,7 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/envelope"
 )
 
-// Tool names, one per core operation.
 const (
 	ToolSubmit    = "submit_feedback"
 	ToolList      = "list_submissions"
@@ -22,7 +21,6 @@ const (
 	ToolGetSchema = "get_schema"
 )
 
-// tools are the tools of one connection; preset is its project ("" none).
 type tools struct {
 	svc           *core.Service
 	preset        string
@@ -34,8 +32,7 @@ type tools struct {
 
 func ptr(b bool) *bool { return &b }
 
-// annotations sets every hint explicitly; no tool reaches outside the
-// service.
+// docs/implementation-rules/internal-mcp.md#tool-annotations-and-schemas
 func annotations(readOnly, destructive bool) *sdk.ToolAnnotations {
 	return &sdk.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: ptr(destructive), OpenWorldHint: ptr(false)}
 }
@@ -48,8 +45,7 @@ func object(props map[string]any, additional bool) map[string]any {
 	return map[string]any{"type": "object", "properties": props, "additionalProperties": additional}
 }
 
-// envelopeTypes are the JSON types the input schema states for each
-// envelope member; the write path accepts and coerces anything.
+// docs/implementation-rules/internal-mcp.md#tool-annotations-and-schemas
 var envelopeTypes = map[string]map[string]any{
 	"kind":           prop("string", "friction, review, or another kind; stored as unknown with a missing_kind warning when omitted"),
 	"schema_version": prop("integer", "version of the kind's payload schema; defaults to 1"),
@@ -79,7 +75,6 @@ func submitSchema(preset bool) map[string]any {
 	return object(props, true)
 }
 
-// filterProps are the filter arguments; project is left out under a preset.
 func filterProps(preset bool) map[string]any {
 	props := map[string]any{
 		"kind":           prop("string", "only this kind"),
@@ -149,10 +144,7 @@ const submitDescription = "File feedback at the end of a task when something slo
 	"Never include credentials, tokens or private data. Returns the stored submission and any warnings; " +
 	"an identical retry returns the existing row."
 
-// register adds every tool to s. It is the one registration point of both
-// transports: a tool added here is served over Streamable HTTP and stdio
-// alike, except the session tools, which only a server with a Sessions
-// provider (the stdio one) registers.
+// docs/implementation-rules/internal-mcp.md#transports-and-registration
 func (t *tools) register(s *sdk.Server) {
 	preset := t.preset != ""
 	var input any = submitSchema(preset)
@@ -180,7 +172,6 @@ func (t *tools) register(s *sdk.Server) {
 	}
 }
 
-// result answers with body as structured content and as one text block.
 func result(body []byte, isError bool) *sdk.CallToolResult {
 	return &sdk.CallToolResult{
 		Content:           []sdk.Content{&sdk.TextContent{Text: string(body)}},
@@ -189,8 +180,7 @@ func result(body []byte, isError bool) *sdk.CallToolResult {
 	}
 }
 
-// respond turns a core answer into a tool result: v (raw bytes as they are,
-// anything else marshalled as the REST layer does) or the REST error body.
+// docs/implementation-rules/internal-mcp.md#raw-bytes-and-number-spellings
 func (t *tools) respond(ctx context.Context, v any, err error) (*sdk.CallToolResult, error) {
 	if err == nil {
 		var body []byte
@@ -228,7 +218,7 @@ func (t *tools) submit(ctx context.Context, req *sdk.CallToolRequest) (*sdk.Call
 		t.observeCreate(res.Created, err)
 	}
 	if n := res.Scrubbed.Total(); err == nil && n > 0 {
-		// Counts only: the scrubbed text is never logged.
+		// docs/security.md#what-gets-stored
 		slog.InfoContext(ctx, "ingest scrubbed", "id", res.Record.ID, "uid", res.Record.UID,
 			"total", n, "counts", res.Scrubbed.String(), "tool", ToolSubmit)
 	}
@@ -294,7 +284,6 @@ func (t *tools) mark(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallTo
 	return t.respond(ctx, res, err)
 }
 
-// schemaList is the REST body of GET /api/v1/schemas.
 type schemaList struct {
 	Schemas any `json:"schemas"`
 }

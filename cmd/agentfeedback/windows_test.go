@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// stubWindows makes the binary behave as on Windows for the test.
 func stubWindows(t *testing.T) {
 	t.Helper()
 	orig := goos
@@ -17,8 +16,6 @@ func stubWindows(t *testing.T) {
 	t.Cleanup(func() { goos = orig })
 }
 
-// TestWindows_XDGLayout: the data, config and cache directories are the XDG
-// layout under the home directory on Windows too.
 func TestWindows_XDGLayout(t *testing.T) {
 	stubWindows(t)
 	home := t.TempDir()
@@ -42,7 +39,6 @@ func TestWindows_XDGLayout(t *testing.T) {
 	}
 }
 
-// windowsOutcome is the refusal install ends with on Windows.
 type windowsOutcome struct {
 	Status   string       `json:"status"`
 	Manual   []manualStep `json:"manual"`
@@ -60,9 +56,6 @@ func windowsInstall(t *testing.T, args ...string) (result, windowsOutcome) {
 	return r, out
 }
 
-// TestWindows_InstallManualSteps: install is refused on Windows with the
-// wiring by hand of each harness, the MCP entry the stdio entry for local
-// and for a server alike.
 func TestWindows_InstallManualSteps(t *testing.T) {
 	t.Run("local", func(t *testing.T) {
 		e := newInstallEnv(t)

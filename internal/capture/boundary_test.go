@@ -361,8 +361,7 @@ func TestSupersededRefreshFailsBeforeNewestResponseArrives(t *testing.T) {
 	}
 	start(0, oldDB, oldClient)
 	start(1, newDB, newClient)
-	// The newer request has allocated its generation but has not supplied an
-	// observation yet. Even now the old response must not grant permission.
+	// docs/implementation-rules/internal-capture.md#consent-and-policy-generations
 	close(release[0])
 	older := <-done[0]
 	if older.err == nil || older.policy.State != Error || older.policy.Enabled || older.policy.OrgID != "" {

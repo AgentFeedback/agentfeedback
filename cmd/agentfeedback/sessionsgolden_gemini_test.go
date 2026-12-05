@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// The Gemini CLI golden store: testdata/stores/gemini-cli of
-// internal/sessions under <home>/.gemini, its .project_root naming a real
-// working directory.
 func init() {
 	registerGoldenStore("gemini-cli", func(t *testing.T, home string) string {
 		t.Helper()

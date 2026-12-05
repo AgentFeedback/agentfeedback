@@ -2,11 +2,6 @@ package schema
 
 import "time"
 
-// ParseDateTime parses the contract's RFC 3339 section 5.6 subset: ASCII
-// digits, T and Z in either case, no space separator, no leap second (:60
-// does not parse), any offset with -00:00 read as UTC, fractional digits
-// beyond six truncated. The instant is returned in UTC at microsecond
-// precision; a result outside years 0001 to 9999 does not parse.
 func ParseDateTime(text string) (time.Time, bool) {
 	p := 0
 	num := func(width int) (int, bool) {
@@ -68,7 +63,7 @@ func ParseDateTime(text string) (time.Time, bool) {
 			}
 		}
 	}
-	offset := 0 // seconds to add to reach UTC
+	offset := 0
 	switch {
 	case expect('Z'), expect('z'):
 	case p < len(text) && (text[p] == '+' || text[p] == '-'):
@@ -115,15 +110,10 @@ func daysIn(year, month int) int {
 	return 31
 }
 
-// FormatDateTime writes the stored form, YYYY-MM-DDTHH:MM:SS.ffffffZ: UTC,
-// six fractional digits (truncated), the year always four digits. Callers
-// pass instants within years 0001 to 9999, which is all ParseDateTime yields.
 func FormatDateTime(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000000Z")
 }
 
-// NormalizeDateTime parses text with ParseDateTime and returns the stored
-// form, or false when it does not parse.
 func NormalizeDateTime(text string) (string, bool) {
 	t, ok := ParseDateTime(text)
 	if !ok {

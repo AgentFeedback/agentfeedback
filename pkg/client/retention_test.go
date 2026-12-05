@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// TestLocalFrictionKeeps30Days: a friction bound to LocalDestination keeps
-// the 30-day retention, so one 2 days old is delivered, not expired.
 func TestLocalFrictionKeeps30Days(t *testing.T) {
 	data, cache, stderr := t.TempDir(), t.TempDir(), &bytes.Buffer{}
 	var hits atomic.Int64
@@ -47,11 +45,6 @@ func TestLocalFrictionKeeps30Days(t *testing.T) {
 	}
 }
 
-// TestExpiredEntryIsDue: a server-bound friction past its 20 h retention,
-// even one whose not_before is later, is due for a flush bound to its
-// destination, which deletes and logs it; HasDue, which knows no
-// destination, does not count it, so an entry bound elsewhere never stays
-// due forever.
 func TestExpiredEntryIsDue(t *testing.T) {
 	var hits atomic.Int64
 	srv := acceptingServer(t, &hits)

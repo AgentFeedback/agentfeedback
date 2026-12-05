@@ -124,7 +124,7 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		if mode.Settings.APIKey.Value == "" {
 			return failErr("session push requires an installation key", "configure the key, then run agentfeedback doctor")
 		}
-		// Do not use apiClient: its start-up inbox/spool pass is unrelated to capture.
+		// docs/implementation-rules/cmd-agentfeedback.md#sessions-commands
 		c, err := client.New(client.Config{
 			URL: mode.Settings.URL.Value, APIKey: mode.Settings.APIKey.Value,
 			DataDir: data, CacheDir: cache, Now: nowFunc, Stderr: io.Discard,

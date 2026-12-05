@@ -20,12 +20,9 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// HarnessOMP is the registry name of oh-my-pi.
 const HarnessOMP = "omp"
 
-// ompReader reads the persisted journal, including retained branches, not the
-// current model context. No parent session, child transcript, blob or reasoning
-// payload is followed. Schemas: oh-my-pi session-entries.ts and ai/types.ts.
+// docs/implementation-rules/internal-sessions.md#oh-my-pi-omp
 type ompReader struct{}
 
 func init() { register(ompReader{}) }
@@ -62,8 +59,7 @@ func ompID(id string) bool {
 	return id != "" && id != "." && id != ".." && !strings.ContainsAny(id, "/\\#\x00\r\n")
 }
 
-// ompHeader consumes only the optional title and metadata, never buffering the
-// following transcript. Pretty-printed metadata is accepted within a fixed cap.
+// docs/implementation-rules/internal-sessions.md#oh-my-pi-omp
 func ompHeader(r io.Reader) ([]byte, *ompMeta, error) {
 	var prefix []byte
 	recordStart := 0
@@ -133,9 +129,7 @@ func ompHeader(r io.Reader) ([]byte, *ompMeta, error) {
 	return prefix, nil, fmt.Errorf("omp header exceeds byte limit: %w", errUnsupported)
 }
 
-// open validates every ancestor and the descriptor before any bytes are read.
-// os.Root confines resolution during ancestor replacement; the shared
-// nonblocking opener also prevents a raced FIFO from waiting for a writer.
+// docs/implementation-rules/internal-sessions.md#environment-and-opening
 func (r ompReader) open(env Env, path string) (io.ReadCloser, error) {
 	root := r.location(env)
 	before, err := cursorPathInfo(root, path)
@@ -174,7 +168,6 @@ func (r ompReader) candidates(env Env) ([]candidate, []problem, error) {
 	if root == "" {
 		return nil, nil, fs.ErrNotExist
 	}
-	// Validate directories too, without following symlinks in their ancestors.
 	checkDir := func(path string) error {
 		for p := filepath.Clean(path); ; p = filepath.Dir(p) {
 			info, err := os.Lstat(p)
@@ -229,8 +222,6 @@ func (r ompReader) candidates(env Env) ([]candidate, []problem, error) {
 			add(root, f)
 			continue
 		}
-		// A root-level custom transcript's sibling directory is child history,
-		// not a project store. Nested project transcript directories are never walked.
 		if info, err := os.Lstat(filepath.Join(root, f.Name()+".jsonl")); err == nil && !info.IsDir() {
 			continue
 		}
@@ -348,10 +339,6 @@ func ompText(raw json.RawMessage) string {
 	return joinTexts(raw, "text")
 }
 
-// parse hashes exactly the complete revision, including title bytes and malformed
-// records. An incomplete tail contributes neither events nor watermark bytes.
-// Any complete change resets the generic watermark offset; entry/call IDs remain
-// stable so rescanning a changed journal preserves finding idempotency keys.
 func (ompReader) parse(r io.Reader, meta *ompMeta) (*transcript, error) {
 	t := &transcript{sessionID: meta.ID}
 	t.addCwd(meta.Cwd)
@@ -371,8 +358,6 @@ func (ompReader) parse(r io.Reader, meta *ompMeta) (*transcript, error) {
 	hash := sha256.New()
 	br := bufio.NewReaderSize(r, 64<<10)
 	var offset int64
-	// Reuse the metadata prefix reader, so pretty headers are not classified as
-	// malformed individual JSONL lines and cannot leak title text into prompts.
 	prefix, actual, err := ompHeader(br)
 	if err != nil {
 		return nil, err
@@ -393,7 +378,6 @@ func (ompReader) parse(r io.Reader, meta *ompMeta) (*transcript, error) {
 			if len(line) == 0 && !errors.Is(readErr, bufio.ErrBufferFull) {
 				line = part
 			} else {
-				// ReadSlice reuses its buffer on the next fragment.
 				line = append(line, part...)
 			}
 			err = readErr
@@ -430,8 +414,6 @@ func (ompReader) parse(r io.Reader, meta *ompMeta) (*transcript, error) {
 				if rec.Type == "model_change" && (rec.Role == "" || rec.Role == "default") {
 					model = rec.Model
 				}
-				// User-attributed custom notices also carry generated instructions.
-				// Only skill-prompt is a source-backed human invocation.
 				if rec.Type == "custom_message" && rec.CustomType == "skill-prompt" && rec.Attribution == "user" && !rec.Synthetic {
 					var skill struct {
 						Name   string `json:"name"`
@@ -509,8 +491,7 @@ func (ompReader) parse(r io.Reader, meta *ompMeta) (*transcript, error) {
 						}
 						if m.StopReason == "aborted" {
 							e.kind = kindInterrupt
-							// Only explicit call IDs (or calls on this same assistant)
-							// establish which retained branch's tools were interrupted.
+							// docs/implementation-rules/internal-sessions.md#oh-my-pi-omp
 							for _, c := range calls {
 								text, named := m.ToolCallAbortMessages[c.id]
 								if !c.result && (named || slices.Contains(e.calls, c)) {
@@ -525,8 +506,6 @@ func (ompReader) parse(r io.Reader, meta *ompMeta) (*transcript, error) {
 						}
 						c := calls[m.ToolCallID]
 						if rec.ParentID != nil {
-							// A replay branches back to the original assistant. A result
-							// on a sibling branch is another execution, not a duplicate.
 							ancestor := *rec.ParentID
 							for ancestor != "" && ancestor != callEntries[m.ToolCallID] {
 								if resultEntries[ancestor] == m.ToolCallID {
@@ -555,7 +534,6 @@ func (ompReader) parse(r io.Reader, meta *ompMeta) (*transcript, error) {
 								Interrupted bool   `json:"__interrupted"`
 								Source      string `json:"source"`
 							}
-							// Extension tool details may be any JSON value.
 							_ = json.Unmarshal(m.Details, &details)
 							c.result, c.resultOffset = true, offset
 							c.content, c.exitCode, c.status = ompText(m.Content), details.ExitCode, statusOK

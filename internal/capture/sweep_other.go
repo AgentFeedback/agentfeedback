@@ -9,7 +9,7 @@ import (
 )
 
 func openSweepLock(string) (*os.File, bool, error) {
-	// Automatic sweeps are a successful no-op without platform locking.
+	// docs/implementation-rules/internal-capture.md#automatic-sweep
 	return nil, false, nil
 }
 

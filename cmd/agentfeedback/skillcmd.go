@@ -15,9 +15,6 @@ import (
 
 const skillSynopsis = "skill render <form> [--server URL] | skill render docs|marketplace --out DIR | skill render agent-plugin --out DIR [--server URL] | skill reminder"
 
-// runSkill prints a rendered form of the submission guidance, or the
-// one-line session-start reminder, on stdout; skill render docs, agent-plugin
-// and marketplace write a directory into a new or empty --out instead.
 func runSkill(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help") {
 		fmt.Fprintf(stderr, "usage: agentfeedback %s\n%s", skillSynopsis, skillForms())
@@ -108,8 +105,7 @@ func skillForms() string {
 		strings.Join(skillgen.Forms(), ", "), skillgen.FormDocs, skillgen.FormAgentPlugin, skillgen.FormMarketplace)
 }
 
-// renderDir writes a rendered directory into dir, which must not exist or be
-// an empty directory, so a render never mixes with other files.
+// docs/implementation-rules/cmd-agentfeedback.md#skill-renders
 func renderDir(dir string, files []skillgen.File) error {
 	info, err := os.Lstat(dir)
 	switch {
@@ -127,8 +123,6 @@ func renderDir(dir string, files []skillgen.File) error {
 			return errSkillOutNotEmpty(dir)
 		}
 	}
-	// The files are rendered beside dir and renamed into place, so a failed
-	// render leaves nothing behind.
 	parent := filepath.Dir(dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return errSkillOutDir(parent, err)
@@ -146,8 +140,6 @@ func renderDir(dir string, files []skillgen.File) error {
 	return nil
 }
 
-// renderInto writes files into tmp and renames it to dir, replacing dir
-// when it is an empty directory.
 func renderInto(tmp, dir string, files []skillgen.File) error {
 	if err := os.Chmod(tmp, 0o755); err != nil {
 		return errSkillOutDir(tmp, err)
@@ -164,7 +156,7 @@ func renderInto(tmp, dir string, files []skillgen.File) error {
 		if err := os.WriteFile(path, f.Data, mode); err != nil {
 			return errSkillOutWrite(path, err)
 		}
-		// WriteFile's mode passes through the umask; the render's does not.
+		// docs/implementation-rules/cmd-agentfeedback.md#skill-renders
 		if err := os.Chmod(path, mode); err != nil {
 			return errSkillOutWrite(path, err)
 		}
@@ -179,8 +171,7 @@ func renderInto(tmp, dir string, files []skillgen.File) error {
 	return nil
 }
 
-// parseInterspersed parses flags wherever they appear among the positional
-// arguments, so `skill render prompt --server URL` reads as documented.
+// docs/implementation-rules/cmd-agentfeedback.md#skill-renders
 func parseInterspersed(fs *flag.FlagSet, args []string, stderr io.Writer) ([]string, error) {
 	var positional []string
 	for {

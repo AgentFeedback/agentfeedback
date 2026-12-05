@@ -8,19 +8,13 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// details holds the warnings of one decode as a trie keyed by the path of
-// the member they point at (unescaped reference tokens). Parse-time warnings
-// point into the body as sent; inference moves content around, and with it
-// the warnings: dropping those under a discarded duplicate, remapping a moved
-// member's, collapsing a coerced value's onto the member. Each is a subtree
-// operation, so the cost is the size of the subtree, never a scan of every
-// warning; a body with a warning per member stays linear.
+// docs/implementation-rules/pkg-envelope.md#warnings-budget
 type details struct {
 	root *node
 }
 
 type node struct {
-	own      []entry // warnings at exactly this path
+	own      []entry
 	children map[string]*node
 }
 
@@ -31,7 +25,6 @@ type entry struct {
 
 func newDetails() *details { return &details{root: &node{}} }
 
-// child returns the child for token, creating it.
 func (n *node) child(token string) *node {
 	if c, ok := n.children[token]; ok {
 		return c
@@ -48,7 +41,6 @@ func (n *node) add(code, message string) {
 	n.own = append(n.own, entry{code, message})
 }
 
-// at returns the node at path, creating the path.
 func (d *details) at(path ...string) *node {
 	n := d.root
 	for _, token := range path {
@@ -57,7 +49,6 @@ func (d *details) at(path ...string) *node {
 	return n
 }
 
-// lookup returns the node at path, or nil.
 func (d *details) lookup(path []string) *node {
 	n := d.root
 	for _, token := range path {
@@ -74,8 +65,6 @@ func (d *details) add(path []string, code, message string) {
 	d.at(path...).add(code, message)
 }
 
-// detach removes the subtree at path and returns it, or nil when there is
-// nothing there. The root is never detached.
 func (d *details) detach(path []string) *node {
 	if len(path) == 0 {
 		return nil
@@ -92,8 +81,6 @@ func (d *details) detach(path []string) *node {
 	return n
 }
 
-// remap moves every warning under old (old itself included) under new,
-// joining any warnings already there.
 func (d *details) remap(old, new []string) {
 	moved := d.detach(old)
 	if moved == nil {
@@ -116,8 +103,6 @@ func merge(dst, src *node) {
 	}
 }
 
-// collapse moves every warning below path onto path itself: a structured
-// value became one string, so its parts no longer exist.
 func (d *details) collapse(path []string) {
 	n := d.lookup(path)
 	if n == nil {
@@ -136,8 +121,6 @@ func gather(dst, src *node) {
 	}
 }
 
-// flatten returns every warning with its RFC 6901 pointer, in pointer order
-// so that the output is deterministic.
 func (d *details) flatten() []schema.Detail {
 	var out []schema.Detail
 	var walk func(n *node, pointer string)

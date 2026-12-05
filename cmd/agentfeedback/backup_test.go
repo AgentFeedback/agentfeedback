@@ -13,8 +13,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// A backup taken while the database is being written is a consistent,
-// usable database holding a snapshot between the counts before and after.
+// docs/implementation-rules/cmd-agentfeedback.md#backup
 func TestBackup_ConsistentWhileWriting(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
@@ -39,8 +38,6 @@ func TestBackup_ConsistentWhileWriting(t *testing.T) {
 		}
 	}
 
-	// The writer commits at least one insert before the backup starts and
-	// keeps inserting until it returns.
 	var started, stop atomic.Bool
 	var during atomic.Int64
 	firstDone := make(chan struct{})
@@ -97,7 +94,6 @@ func TestBackup_ConsistentWhileWriting(t *testing.T) {
 		t.Fatalf("backup holds %d row(s), want between %d and %d", n, before, after)
 	}
 
-	// A backup command that clobbers an existing backup is a data-loss command.
 	if r := runCLI(t, "", "backup", dest); r.code != 1 || !strings.Contains(r.stderr, "already exists") {
 		t.Fatalf("overwrite: %+v", r)
 	}

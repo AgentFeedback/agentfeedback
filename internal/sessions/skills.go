@@ -15,17 +15,13 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// Skill scopes.
 const (
 	ScopeProject = "project"
 	ScopeGlobal  = "global"
 )
 
-// skillFrontMatterMax is the most of a SKILL.md read for its front matter.
 const skillFrontMatterMax = 64 << 10
 
-// Skill is one SKILL.md and every harness that reads the directory it lies
-// in. Name, Path and Description are scrubbed.
 type Skill struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
@@ -34,51 +30,37 @@ type Skill struct {
 	Harnesses   []string `json:"harnesses"`
 }
 
-// SkillProblem is a SKILL.md, or a skill directory, that could not be
-// read; Path and Reason are scrubbed.
 type SkillProblem struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
 }
 
-// Inventory is Skills' result.
 type Inventory struct {
 	Skills   []Skill        `json:"skills"`
 	Problems []SkillProblem `json:"problems"`
 }
 
-// SkillsRequest selects the skills to list: those of the projects at
-// Projects (absolute paths) and, with Global, the user-level ones.
 type SkillsRequest struct {
 	Projects []string
 	Global   bool
 }
 
-// ErrNoSkillScope: neither a project nor Global was asked for.
 var ErrNoSkillScope = errors.New("skills: give a project or global")
 
-// SessionSkill is a skill a session used: the skill's front-matter name
-// and the span of its first use.
 type SessionSkill struct {
 	Name string `json:"name"`
 	Span string `json:"span"`
 }
 
-// foundSkill is one parsed SKILL.md: path is where it was found, not
-// resolved.
 type foundSkill struct {
 	name, description, path string
 }
 
-// skillScan is the result of reading one skill directory.
 type skillScan struct {
 	skills   []foundSkill
 	problems []SkillProblem
 }
 
-// skillIndex reads skill directories once per call: a List or Digest reads
-// each directory and each project walk at most once however many sessions
-// need it.
 type skillIndex struct {
 	env    Env
 	scans  map[string]skillScan
@@ -91,11 +73,6 @@ func newSkillIndex(env Env) *skillIndex {
 	return &skillIndex{env: env, scans: map[string]skillScan{}, walks: map[string][]string{}}
 }
 
-// Skills lists the skills req selects. A project the [collect] policy
-// disables or denies is not read and is named in Problems. A SKILL.md that
-// is not a regular file, has no front matter block, front matter that is
-// not YAML or no name is named in Problems, not listed; a skill directory
-// that is absent is skipped.
 func Skills(env Env, req SkillsRequest) (Inventory, error) {
 	if len(req.Projects) == 0 && !req.Global {
 		return Inventory{}, ErrNoSkillScope
@@ -171,12 +148,6 @@ func Skills(env Env, req SkillsRequest) (Inventory, error) {
 	return out, nil
 }
 
-// walk is the directories a harness looks in for the project at p: p and
-// its ancestors up to and including the nearest one that holds a .git
-// entry, or p alone when none does. The walk stops below the home
-// directory: neither home nor a directory above it is a project directory,
-// so a .git in home does not make the user-level skill directories project
-// ones, and p at or above home has none.
 func (idx *skillIndex) walk(p string) []string {
 	p = filepath.Clean(p)
 	if w, ok := idx.walks[p]; ok {
@@ -200,9 +171,6 @@ func (idx *skillIndex) walk(p string) []string {
 	return w
 }
 
-// scan reads the skills of one skill directory: every <root>/<name>/SKILL.md,
-// one level deep, a symbolically linked skill directory followed. An
-// absent root has none; one that cannot be listed is a problem.
 func (idx *skillIndex) scan(root string) skillScan {
 	if sc, ok := idx.scans[root]; ok {
 		return sc
@@ -238,20 +206,12 @@ func (idx *skillIndex) scan(root string) skillScan {
 	return sc
 }
 
-// reasonAbsent is readSkillFrontMatter's reason for a directory without a
-// SKILL.md: not a skill, and not a problem.
 const reasonAbsent = "absent"
 
-// reasonNotRegular is the problem of a SKILL.md that is not a regular file.
 const reasonNotRegular = "not a regular file"
 
-// readSkillFrontMatter reads the name and description of the front matter
-// of the SKILL.md at p: the block between a first line "---" and the next
-// line "---", within the first skillFrontMatterMax bytes. reason is ""
-// when they were read.
 func readSkillFrontMatter(p string) (name, description, reason string) {
-	// Only a regular file is opened: opening a FIFO or a device would block
-	// or read without end.
+	// docs/implementation-rules/internal-sessions.md#environment-and-opening
 	info, err := os.Stat(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", "", reasonAbsent
@@ -292,8 +252,6 @@ func readSkillFrontMatter(p string) (name, description, reason string) {
 	return strings.TrimSpace(fm.Name), strings.TrimSpace(fm.Description), ""
 }
 
-// frontMatter is the YAML between a first line "---" and the next line
-// "---" of b, a UTF-8 byte order mark and CRLF line ends allowed.
 func frontMatter(b []byte) ([]byte, bool) {
 	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 	first, rest, ok := bytes.Cut(b, []byte("\n"))
@@ -315,9 +273,6 @@ func frontMatter(b []byte) ([]byte, bool) {
 	return nil, false
 }
 
-// known is every skill a session that ran in cwds could use: the
-// user-level skills of every harness and the project skills of each cwd's
-// walk, by every harness's project directories.
 func (idx *skillIndex) known(cwds []string) []foundSkill {
 	if !idx.ready {
 		for _, d := range idx.env.SkillDirs {
@@ -344,18 +299,11 @@ func (idx *skillIndex) known(cwds []string) []foundSkill {
 	return out
 }
 
-// usedSkill is a skill's first use at or after a digest's start, with the
-// offset of the line that records it.
 type usedSkill struct {
 	SessionSkill
 	offset int64
 }
 
-// matched matches the transcript's skill hits at or after from against
-// the skills its session could use and returns the first use of each, in
-// log order, scrubbed. A hit by name matches a skill by its front-matter
-// name; a hit by a SKILL.md path, by the skill directory's base name. Hits
-// no known skill matches are left out.
 func (idx *skillIndex) matched(tr *transcript, from int64) []usedSkill {
 	if tr == nil || len(tr.skillHits) == 0 {
 		return nil
@@ -378,13 +326,10 @@ func (idx *skillIndex) matched(tr *transcript, from int64) []usedSkill {
 	return out
 }
 
-// used is matched's skills.
 func (idx *skillIndex) used(tr *transcript, from int64) []SessionSkill {
 	return skillsBefore(idx.matched(tr, from), -1)
 }
 
-// skillsBefore is the skills of used first used before the offset to (all
-// of them when to is negative), never nil when used is not.
 func skillsBefore(used []usedSkill, to int64) []SessionSkill {
 	if used == nil {
 		return nil
@@ -399,7 +344,6 @@ func skillsBefore(used []usedSkill, to int64) []SessionSkill {
 	return out
 }
 
-// matchSkill is the front-matter name of the first known skill h matches.
 func matchSkill(h skillHit, known []foundSkill) (string, bool) {
 	for _, s := range known {
 		if (h.dir != "" && filepath.Base(filepath.Dir(s.path)) == h.dir) || (h.dir == "" && s.name == h.name) {

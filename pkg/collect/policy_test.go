@@ -10,8 +10,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// minimalRepo makes dir a repository root: .git with HEAD is all the walk
-// needs.
 func minimalRepo(t *testing.T, dir string) string {
 	t.Helper()
 	write(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
@@ -144,8 +142,6 @@ func TestCheckRepoFile(t *testing.T) {
 	}
 }
 
-// TestCheckUserBeforeRepo: the user rules decide first; the repository file
-// cannot re-enable what they switched off.
 func TestCheckUserBeforeRepo(t *testing.T) {
 	base := t.TempDir()
 	repo := minimalRepo(t, filepath.Join(base, "repo"))
@@ -168,9 +164,6 @@ func TestDisabledDecisionOutcome(t *testing.T) {
 	}
 }
 
-// TestLint: every setting problem is listed whatever Check decides: the
-// user's relative path entries (even with collection disabled or opt-in off)
-// and the repository file's warnings.
 func TestLint(t *testing.T) {
 	base := t.TempDir()
 	home := mkdir(t, filepath.Join(base, "home"))
@@ -198,9 +191,6 @@ func TestLint(t *testing.T) {
 	}
 }
 
-// TestCheckDetectNudge: a repository file's detect.nudge = false switches
-// the hook's note off without disabling collection; true is accepted and
-// changes nothing; another type is a warning.
 func TestCheckDetectNudge(t *testing.T) {
 	base := t.TempDir()
 	repo := minimalRepo(t, filepath.Join(base, "repo"))
@@ -252,7 +242,6 @@ func TestSessionPush(t *testing.T) {
 			} else if len(warnings) != 1 || !strings.Contains(warnings[0], tt.warning) {
 				t.Fatalf("warnings = %q, want %q", warnings, tt.warning)
 			}
-			// Repository push=true never overrides an existing collection veto.
 			if d := Check(root, "", Policy{Disabled: true}); !d.Disabled {
 				t.Fatal("repository expanded the user policy")
 			}

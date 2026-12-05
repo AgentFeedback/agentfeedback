@@ -15,7 +15,7 @@ import (
 
 const captureTimeLayout = time.RFC3339Nano
 
-// PushOptions controls one manual batch. No transcript is persisted or spooled.
+// docs/sessions.md#push
 type PushOptions struct {
 	Policy        Options
 	Config        Config
@@ -29,8 +29,7 @@ type PushOptions struct {
 	Log           func(string)
 }
 
-// PushResult exposes only scrubbed metadata and fixed outcome reasons. Preview
-// is an in-memory, scrubbed UTF-8 prefix returned only for successful dry runs.
+// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 type PushResult struct {
 	Ref           string `json:"ref"`
 	Revision      string `json:"revision,omitempty"`
@@ -81,7 +80,7 @@ func suppressed(c sessions.CaptureCandidate, rows []store.SessionPush, cap int) 
 		if (r.Status == "pushed" || r.Status == "replayed") && r.Revision == captureRevision(c) && r.Head == c.Head {
 			return "replayed", "already_pushed"
 		}
-		// Only the latest outcome of a session controls size/rotation suppression.
+		// docs/implementation-rules/internal-capture.md#envelope-and-parts
 		return "", ""
 	}
 	return "", ""
@@ -101,8 +100,7 @@ type pushRun struct {
 
 func (r *pushRun) stopped() bool { return r.ctx.Err() != nil || !r.clock().Before(r.deadline) }
 
-// authorized checks the same generation immediately before every network stage.
-// It never upgrades a cached observation to new consent.
+// docs/implementation-rules/internal-capture.md#consent-and-policy-generations
 func (r *pushRun) authorized() bool {
 	ok := false
 	err := r.db.Read(r.ctx, func(q store.Querier) error {
@@ -152,9 +150,8 @@ func (r *pushRun) record(c sessions.CaptureCandidate, result PushResult, hash st
 	return nil
 }
 
-// Push refreshes effective consent before enumerating or opening any session.
-// Named refs bypass quiet time, never filesystem policy or consent. Since is an
-// explicit replacement for the consent cutoff, not an automatic widening.
+// docs/implementation-rules/internal-capture.md#consent-and-policy-generations
+// docs/sessions.md#push
 func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env, opts PushOptions) ([]PushResult, error) {
 	clock := opts.Policy.Clock
 	if clock == nil {
@@ -401,7 +398,7 @@ func (r *pushRun) pushOne(env sessions.Env, c sessions.CaptureCandidate) (PushRe
 			}
 			return r.uploadFailure(c, result, errManifestChanged, hash)
 		}
-		// A retry must not restore context removed by current collection rules.
+		// docs/sessions.md#push
 		oldContext, _ := pending.Envelope["context"].(map[string]any)
 		newContext, _ := envelope["context"].(map[string]any)
 		for key := range oldContext {
@@ -481,7 +478,7 @@ func captureReadFailure(result PushResult, err error) PushResult {
 	return result
 }
 
-// These errors are private fixed sentinels; no HTTP body or reader bytes escape.
+// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 var (
 	errBudget  = errors.New("push budget exhausted")
 	errConsent = errors.New("capture consent changed")

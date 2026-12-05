@@ -36,57 +36,43 @@ const (
 )
 
 type doctorReport struct {
-	Status   string        `json:"status"`
-	Problems []string      `json:"problems"`
-	Mode     string        `json:"mode"`
-	Database databaseCheck `json:"database"`
-	Config   configCheck   `json:"config"`
-	URL      resolvedValue `json:"url"`
-	APIKey   keyCheck      `json:"api_key"`
-	Meta     metaCheck     `json:"meta"`
-	Versions versionCheck  `json:"versions"`
-	Spool    spoolCheck    `json:"spool"`
-	// LegacySpool counts the files of the spool a previous version kept in
-	// the cache directory; anything there is a problem naming the remedy.
-	LegacySpool spoolCheck     `json:"legacy_spool"`
-	Recent      recentOutcomes `json:"recent"`
-	// Harnesses are the binaries the CLI-mode harnesses' hooks run, and
-	// Path the agentfeedback a shell finds, which the skill runs.
-	Harnesses []harnessBinary `json:"harnesses"`
-	Path      pathCheck       `json:"path"`
-	Collect   collectCheck    `json:"collect"`
-	Capture   capture.Policy  `json:"capture"`
-	LastPush  capture.LastRun `json:"last_push"`
+	Status      string          `json:"status"`
+	Problems    []string        `json:"problems"`
+	Mode        string          `json:"mode"`
+	Database    databaseCheck   `json:"database"`
+	Config      configCheck     `json:"config"`
+	URL         resolvedValue   `json:"url"`
+	APIKey      keyCheck        `json:"api_key"`
+	Meta        metaCheck       `json:"meta"`
+	Versions    versionCheck    `json:"versions"`
+	Spool       spoolCheck      `json:"spool"`
+	LegacySpool spoolCheck      `json:"legacy_spool"`
+	Recent      recentOutcomes  `json:"recent"`
+	Harnesses   []harnessBinary `json:"harnesses"`
+	Path        pathCheck       `json:"path"`
+	Collect     collectCheck    `json:"collect"`
+	Capture     capture.Policy  `json:"capture"`
+	LastPush    capture.LastRun `json:"last_push"`
 }
 
-// harnessBinary is the binary one CLI-mode harness's hooks run, and when
-// its hook last ran; cli is set for a CLI-mode harness with a hook.
 type harnessBinary struct {
-	Name    string `json:"name"`
-	Binary  string `json:"binary"`
-	Version string `json:"version"`
-	// HookLastRun is the time the hook last ran, from the file it writes.
+	Name        string `json:"name"`
+	Binary      string `json:"binary"`
+	Version     string `json:"version"`
 	HookLastRun string `json:"hook_last_run,omitempty"`
 	cli         bool
 }
 
-// pathCheck is the agentfeedback on PATH, as found (a symlink is kept).
 type pathCheck struct {
 	Binary  string `json:"binary,omitempty"`
 	Version string `json:"version,omitempty"`
 	Found   bool   `json:"found"`
 }
 
-// collectCheck lists the problems in the collection settings for the
-// working directory; each is also a problem of the report.
 type collectCheck struct {
 	Warnings []string `json:"warnings"`
 }
 
-// databaseCheck is the local database: its path and whether it exists. Both
-// are empty in remote mode. Loose lists the paths under the data directory
-// (the directory, spool/, rejected/, the database files) whose mode lets
-// other users in, in either mode; each is also a problem.
 type databaseCheck struct {
 	Path   string   `json:"path"`
 	Exists bool     `json:"exists"`
@@ -99,7 +85,7 @@ type configCheck struct {
 	Mode   string `json:"mode,omitempty"`
 }
 
-// keyCheck reports whether a key is set and where from; never the key.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 type keyCheck struct {
 	Set    bool   `json:"set"`
 	Source string `json:"source"`
@@ -118,8 +104,7 @@ type metaCheck struct {
 type versionCheck struct {
 	Client     string `json:"client"`
 	MinVersion string `json:"min_version,omitempty"`
-	// Compare is ok, too_old, or unknown (an uncomparable build, or no min_version).
-	Compare string `json:"compare"`
+	Compare    string `json:"compare"`
 }
 
 type spoolCheck struct {
@@ -133,11 +118,8 @@ type recentOutcomes struct {
 	Redacted int               `json:"redacted"`
 }
 
-// runDoctor checks the client setup and prints one line per check, or one
-// JSON object with --json. --init hands over to runDoctorInit, --e2e to
-// runDoctorE2E.
 func runDoctor(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	// doctor delivers nothing, --e2e included: its one submission is its own.
+	// docs/operate.md#local-mode-no-server
 	skipStartupPass = true
 	fs := newFlagSet("doctor")
 	urlFlag := fs.String("url", "", "server base URL (overrides AGENT_FEEDBACK_URL and the config file)")
@@ -220,21 +202,18 @@ func runDoctor(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// isInitArg reports whether a raw argument asks for --init, so a command line
-// that fails to parse still ends with the JSON outcome --init promises.
+// docs/implementation-rules/cmd-agentfeedback.md#doctor
 func isInitArg(a string) bool {
 	return a == "-init" || a == "--init" || strings.HasPrefix(a, "-init=") || strings.HasPrefix(a, "--init=")
 }
 
-// redactURL is the only form in which doctor shows a URL: userinfo is replaced,
-// query and fragment credentials are omitted, and malformed URLs are not echoed.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func redactURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return "<unparseable URL>"
 	}
 	if u.User != nil {
-		// A user part alone can be a token, so the whole userinfo goes.
 		u.User = url.User("REDACTED")
 	}
 	u.RawQuery, u.Fragment, u.RawFragment = "", "", ""
@@ -243,9 +222,6 @@ func redactURL(raw string) string {
 	return u.String()
 }
 
-// diagnose checks the setup without delivering reports. Remote mode refreshes
-// the session policy cache; local mode still reports a missing database without
-// creating one.
 func diagnose(getenv func(string) string, mf modeFlags, clientVer string) (doctorReport, error) {
 	r := doctorReport{
 		Problems: []string{}, Recent: recentOutcomes{Lines: []json.RawMessage{}},
@@ -281,8 +257,7 @@ func diagnose(getenv func(string) string, mf modeFlags, clientVer string) (docto
 		}
 	}
 
-	// The mode is resolved over the file already loaded: a config file that
-	// does not parse is a problem to report, not the end of the report.
+	// docs/implementation-rules/cmd-agentfeedback.md#doctor
 	mode, err := resolveModeFrom(mf, getenv, file)
 	if err != nil {
 		return r, err
@@ -360,11 +335,7 @@ func diagnose(getenv func(string) string, mf modeFlags, clientVer string) (docto
 	return r, nil
 }
 
-// checkHarnessBinaries lists the binary each CLI-mode harness the install
-// manifest records runs from its hooks, with its version. A missing binary
-// is a problem, and so is one older than the running client: the newer
-// binary migrates the local database and the older one then fails. Nothing
-// is checked on Windows, where install does not run.
+// docs/operate.md#upgrading-and-downgrading
 func checkHarnessBinaries(clientVer string, problem func(error)) []harnessBinary {
 	out := []harnessBinary{}
 	if goos == "windows" {
@@ -422,9 +393,6 @@ func checkHarnessBinaries(clientVer string, problem func(error)) []harnessBinary
 	return out
 }
 
-// checkHookRun reads when the harness's hook last ran, and reports as a
-// problem a plugin's record of failing to start the hook that is newer than
-// the last run.
 func checkHookRun(cache, name string, problem func(error)) string {
 	var last time.Time
 	ts := ""
@@ -456,9 +424,7 @@ func checkHookRun(cache, name string, problem func(error)) string {
 	return ts
 }
 
-// checkMeta fetches <url>/api/v1/meta with the key and reports what the
-// server says about itself and the client versions it accepts. Redirects are
-// not followed: the key is for the configured server only.
+// docs/security.md#access-and-network
 func checkMeta(base, key, clientVer string, problem func(error)) metaCheck {
 	m := metaCheck{Checked: true}
 	endpoint := strings.TrimRight(base, "/") + "/api/v1/meta"
@@ -504,9 +470,7 @@ func checkMeta(base, key, clientVer string, problem func(error)) metaCheck {
 	return parseMeta(m, io.LimitReader(resp.Body, metaBodyLimit), shown, problem)
 }
 
-// checkLocal checks the local database: whether it exists and, when it does,
-// what /api/v1/meta says when served in-process. Opening it checks the
-// schema stamp. A missing database is not a problem and is not created.
+// docs/implementation-rules/cmd-agentfeedback.md#doctor
 func checkLocal(mode clientMode, getenv func(string) string, db *databaseCheck, problem func(error)) metaCheck {
 	m := metaCheck{}
 	err := localmode.Stat(mode.Database)
@@ -550,7 +514,6 @@ func checkLocal(mode clientMode, getenv func(string) string, db *databaseCheck, 
 	return parseMeta(m, bytes.NewReader(resp.Body), shown, problem)
 }
 
-// parseMeta reads a 2xx /api/v1/meta body into m.
 func parseMeta(m metaCheck, body io.Reader, shown string, problem func(error)) metaCheck {
 	var meta *struct {
 		ServiceVersion string `json:"service_version"`
@@ -579,25 +542,15 @@ func parseMeta(m metaCheck, body io.Reader, shown string, problem func(error)) m
 	return m
 }
 
-// pseudoVersion matches the tail of a Go pseudo-version
-// (v1.0.2-0.20260929105946-6e0e23d761c5), which the toolchain stamps on an
-// untagged build: its MAJOR.MINOR.PATCH is not a release and compares as
-// unknown.
 var pseudoVersion = regexp.MustCompile(`[0-9]{14}-[0-9a-f]{12}$`)
 
-// gitBuildVersion identifies describe and dirty builds, whose distance from
-// a release cannot be expressed by prerelease ordering.
 var gitBuildVersion = regexp.MustCompile(`(-[0-9]+-g[0-9a-f]+|-dirty)$`)
 
-// semver is a parsed MAJOR.MINOR.PATCH with its prerelease identifiers.
 type semver struct {
 	core [3]int
 	pre  []string
 }
 
-// parseVersion reads MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD] with an optional
-// leading "v"; build metadata is ignored. Go pseudo-versions and git builds
-// are unparseable.
 func parseVersion(s string) (semver, bool) {
 	var out semver
 	s, _, _ = strings.Cut(s, "+")
@@ -627,8 +580,6 @@ func parseVersion(s string) (semver, bool) {
 	return out, true
 }
 
-// compareVersions returns -1, 0 or 1 by semver 2.0 precedence; ok is false
-// when either is unparseable.
 func compareVersions(a, b string) (int, bool) {
 	va, okA := parseVersion(a)
 	vb, okB := parseVersion(b)
@@ -655,8 +606,6 @@ func compareVersions(a, b string) (int, bool) {
 	return cmpInt(len(va.pre), len(vb.pre)), true
 }
 
-// comparePrerelease orders one identifier: numeric ones numerically and
-// below alphanumeric ones, alphanumeric ones lexically.
 func comparePrerelease(a, b string) int {
 	na, errA := strconv.ParseUint(a, 10, 64)
 	nb, errB := strconv.ParseUint(b, 10, 64)
@@ -683,13 +632,7 @@ func cmpInt(a, b int) int {
 	return 0
 }
 
-// checkModes reports the paths under the data directory whose mode lets
-// other users in: the directory itself, spool/, rejected/, the inbox with
-// its done/ and rejected/, and the database files (the database, -wal and
-// -shm), each that exists, as a problem with the chmod to run. It runs in both modes, since the spool is
-// the only copy of a pending report in either. Nothing is changed: the
-// client tightens what it creates and leaves what it finds. Modes mean
-// nothing on Windows.
+// docs/operate.md#data-directory
 func checkModes(data string, problem func(error)) []string {
 	if goos == "windows" {
 		return nil
@@ -717,12 +660,6 @@ func checkModes(data string, problem func(error)) []string {
 	return loose
 }
 
-// countSpool counts the client spool under root (the data directory, or the
-// cache directory a previous version used): pending submissions are the
-// regular files directly in spool/ (not the dot-prefixed temporary files,
-// not the *.rejected ones); rejected ones are the *.rejected files in spool/
-// plus the regular files in the sibling rejected/. A missing directory holds
-// none.
 func countSpool(root string, problem func(error)) spoolCheck {
 	var s spoolCheck
 	for _, name := range listFiles(client.SpoolDir(root), problem) {
@@ -739,8 +676,6 @@ func countSpool(root string, problem func(error)) spoolCheck {
 	return s
 }
 
-// listFiles returns the names of the regular files directly in dir. A
-// missing dir holds none; any other failure is a problem.
 func listFiles(dir string, problem func(error)) []string {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -761,10 +696,7 @@ func listFiles(dir string, problem func(error)) []string {
 	return names
 }
 
-// tailLog returns the last lines of the client log, read from at most its
-// final 64 KiB. A line cut by that window is dropped rather than counted as
-// invalid, and a line holding the API key is dropped and counted as redacted.
-// A missing log holds none; any other failure is a problem.
+// docs/implementation-rules/cmd-agentfeedback.md#doctor
 func tailLog(path, key string, problem func(error)) recentOutcomes {
 	out := recentOutcomes{Lines: []json.RawMessage{}}
 	data, err := readTail(path)
@@ -802,8 +734,6 @@ func tailLog(path, key string, problem func(error)) recentOutcomes {
 	return out
 }
 
-// readTail reads at most the final logTailBytes of path, starting after the
-// first newline when the window cuts into the file.
 func readTail(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

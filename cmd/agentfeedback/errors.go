@@ -12,9 +12,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// userError is the one shape of every error a person or an agent reads from
-// this binary: what is wrong, then the next action, as one sentence.
-// Usage errors (a wrong command line) exit 2; every other one exits 1.
+// docs/implementation-rules/cmd-agentfeedback.md#errors-and-exit-codes
 type userError struct {
 	problem string
 	next    string
@@ -24,11 +22,8 @@ type userError struct {
 
 func (e *userError) Error() string { return e.problem + "; " + e.next + "." }
 
-// Unwrap returns the underlying error the problem was built from, or nil, so
-// errors.Is sees through the user-facing wording.
 func (e *userError) Unwrap() error { return e.cause }
 
-// exitCode maps an error returned by a command to the process exit status.
 func exitCode(err error) int {
 	var es exitStatus
 	if errors.As(err, &es) {
@@ -50,13 +45,11 @@ func failErr(problem, next string) *userError {
 	return &userError{problem: problem, next: next}
 }
 
-// Router and command-line errors.
-
 func errUnknownCommand(name string) error {
 	return usageErr(fmt.Sprintf("unknown command %q", name), "run agentfeedback help to list the commands")
 }
 
-// errFlags passes flag.ErrHelp through: -h is a request, not a mistake.
+// docs/implementation-rules/cmd-agentfeedback.md#errors-and-exit-codes
 func errFlags(command string, err error) error {
 	if errors.Is(err, flag.ErrHelp) {
 		return err
@@ -73,8 +66,6 @@ func errArgs(command, synopsis string) error {
 	return usageErr(fmt.Sprintf("wrong number of arguments for %s", command), "use agentfeedback "+synopsis)
 }
 
-// Server configuration errors (serve, import, backup).
-
 func errAPIKeyUnset() error {
 	return failErr("API_KEY is not set", "export it before running agentfeedback serve")
 }
@@ -83,7 +74,7 @@ func errAPIKeyBoth() error {
 	return failErr("API_KEY and API_KEY_FILE are both set", "set only one of them")
 }
 
-// errAPIKeyFile names the key file, never its content.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func errAPIKeyFile(path, reason string) error {
 	return failErr(fmt.Sprintf("API_KEY_FILE %s %s", path, reason),
 		"fix the file so it holds exactly one key, or rerun agentfeedback serve --init --force")
@@ -97,8 +88,7 @@ func errIngestScrub(got string) error {
 	return failErr(fmt.Sprintf("INGEST_SCRUB must be on or off, got %q", got), "set INGEST_SCRUB to on or off, or unset it")
 }
 
-// errPublicURL states why PUBLIC_URL was refused without repeating the
-// value, which may carry credentials.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func errPublicURL(err error) error {
 	reason := err.Error()
 	var se *skillgen.ServerError
@@ -148,8 +138,6 @@ func errBackupStat(dest string, err error) error {
 	return failErr(fmt.Sprintf("cannot check destination %s: %v", dest, err), "check the destination directory exists and is readable")
 }
 
-// Client configuration errors.
-
 func errConfigInvalid(path string, err error) error {
 	return failErr(fmt.Sprintf("config file %s is not valid: %s", path, oneLine(err.Error())),
 		"fix the file or rerun agentfeedback doctor --init --force")
@@ -162,8 +150,6 @@ func errConfigRead(path string, err error) error {
 func errNoHome(err error) error {
 	return failErr(fmt.Sprintf("cannot find the home directory: %v", err), "set HOME or XDG_CONFIG_HOME and XDG_CACHE_HOME")
 }
-
-// doctor errors and problems.
 
 func errConfigMode(path string, mode string) error {
 	return failErr(fmt.Sprintf("config file %s has mode %s and is readable by other users", path, mode), "chmod 600 "+path)
@@ -193,8 +179,6 @@ func errMetaRedirect(url string, status int, location string) error {
 		"set the server URL to that address")
 }
 
-// errUnreachable names the URL once: a *url.Error already repeats it, so only
-// its cause is kept.
 func errUnreachable(shown string, err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
@@ -213,13 +197,10 @@ func errPathUnreadable(path string, err error) error {
 	return failErr(fmt.Sprintf("cannot read %s: %v", path, err), "check its permissions")
 }
 
-// errLooseMode: a data directory or database file other users can reach.
 func errLooseMode(path, mode string, want os.FileMode) error {
 	return failErr(fmt.Sprintf("%s has mode %s and is reachable by other users", path, mode), fmt.Sprintf("chmod %o %s", want, path))
 }
 
-// errLegacySpool: files left in the spool a previous version kept under the
-// cache directory; nothing reads them any more.
 func errLegacySpool(cache string, n int, data string) error {
 	return failErr(fmt.Sprintf("the cache directory %s holds %d spool file(s) written by a previous version; the spool now lives in %s", cache, n, data),
 		fmt.Sprintf("remove %s and %s, after sending them with the previous binary's flush if they matter", client.SpoolDir(cache), client.RejectedDir(cache)))
@@ -229,8 +210,6 @@ func errClientTooOld(have, minimum string) error {
 	return failErr(fmt.Sprintf("this client is %s but the server requires at least %s", have, minimum),
 		"upgrade the agentfeedback binary")
 }
-
-// doctor --init errors.
 
 func errInitNeedsStdin() error {
 	return usageErr("--init reads the API key from stdin only", "pass --key-from-stdin and pipe the key in")
@@ -274,8 +253,6 @@ func errInitWrite(path string, err error) error {
 	return failErr(fmt.Sprintf("cannot write config file %s: %v", path, err), "check the directory is writable")
 }
 
-// doctor --e2e errors.
-
 func errE2EOnlyFlags() error {
 	return usageErr("--e2e cannot be combined with --init, --key-from-stdin or --force", "run agentfeedback doctor --e2e on its own")
 }
@@ -283,8 +260,6 @@ func errE2EOnlyFlags() error {
 func errE2ECheck(step, reason string) error {
 	return failErr(fmt.Sprintf("the install check failed at %s: %s", step, reason), "run agentfeedback doctor to check the setup")
 }
-
-// serve --init and server install errors.
 
 func errServeInitOnlyFlags() error {
 	return usageErr("--dir, --db, --port and --force only apply to --init", "pass --init to write the server files, or run agentfeedback serve alone")
@@ -294,7 +269,7 @@ func errServeInitPort(port int) error {
 	return usageErr(fmt.Sprintf("--port %d is not a TCP port", port), "pass a port from 1 to 65535")
 }
 
-// errUnsafePath exists because the server files are written without escaping.
+// docs/implementation-rules/cmd-agentfeedback.md#errors-and-exit-codes
 func errUnsafePath(what, path, reason string) error {
 	return failErr(fmt.Sprintf("%s %q %s, which the server files cannot hold unescaped", what, path, reason),
 		"use a path made of letters, digits and / . _ - + @ , = only")
@@ -368,8 +343,6 @@ func errServerBinary(err error) error {
 	return failErr(fmt.Sprintf("cannot resolve the agentfeedback binary path: %v", err), "run agentfeedback from its installed path")
 }
 
-// schema errors.
-
 func errSchemaKind(kind string, known []string) error {
 	return usageErr(fmt.Sprintf("no schema of kind %q; the kinds are %s", kind, strings.Join(known, ", ")),
 		"run agentfeedback schema to list them")
@@ -379,8 +352,6 @@ func errSchemaVersion(kind, version string, known []string) error {
 	return usageErr(fmt.Sprintf("no version %s of schema %q; its versions are %s", version, kind, strings.Join(known, ", ")),
 		"run agentfeedback schema to list them")
 }
-
-// skill errors.
 
 func errSkillForm(form string, known []string) error {
 	return usageErr(fmt.Sprintf("no skill form %q; the forms are %s", form, strings.Join(known, ", ")),
@@ -416,8 +387,7 @@ func errSkillVerb(verb string) error {
 		"use agentfeedback "+skillSynopsis)
 }
 
-// errSkillServer never shows credentials: a URL that carries them is refused
-// for that reason, and the refusal must not print them.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func errSkillServer(raw, reason string) error {
 	shown := shownURL(raw)
 
@@ -425,9 +395,7 @@ func errSkillServer(raw, reason string) error {
 		"pass an http or https URL without credentials, query or fragment")
 }
 
-// shownURL is raw with its whole userinfo, user name included (it can be a
-// key), replaced by REDACTED; a URL that does not parse but holds an @ is
-// not shown at all.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func shownURL(raw string) string {
 	u, err := url.Parse(raw)
 	switch {
@@ -441,9 +409,6 @@ func shownURL(raw string) string {
 
 	return raw
 }
-
-// Read and processing command errors (list, get, stats, done, undo, redact,
-// rekind, export, digest).
 
 func errClientSetup(err error) error {
 	return failErr(fmt.Sprintf("the client cannot be set up: %s", oneLine(err.Error())), "run agentfeedback doctor")
@@ -554,16 +519,13 @@ func errDigestWrite(path string, err error) error {
 	return failErr(fmt.Sprintf("cannot write %s: %v", path, err), "check the directory is writable")
 }
 
-// errDigestContaminated exits 2: the pull is not the queue it claims to be.
+// docs/implementation-rules/cmd-agentfeedback.md#digest
 func errDigestContaminated(n int) error {
 	return usageErr(fmt.Sprintf("%d pulled row(s) already have processed_at set, so the pull is contaminated", n),
 		"run agentfeedback digest again before trusting it")
 }
 
-// oneLine keeps a multi-line library message on one line of output.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-// submit and flush errors.
 
 func errSubmitKind(got string) error {
 	return usageErr(fmt.Sprintf("%q is not a kind", got), "use agentfeedback "+submitSynopsis)
@@ -595,8 +557,7 @@ func errSummaryRequired() error {
 	return usageErr("submit friction needs a summary", "pass --summary or a summary member on stdin")
 }
 
-// migrate errors. The target's key is the key read from stdin; no message
-// names AGENT_FEEDBACK_API_KEY for it, and none shows either key.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 
 func errMigrateNeedsTo() error {
 	return usageErr("migrate needs a target", "pass --to cloud or --to https://your-server")
@@ -606,7 +567,7 @@ func errMigrateNeedsStdin() error {
 	return usageErr("migrate reads the target's API key from stdin only", "pass --to-key-from-stdin and pipe the key in")
 }
 
-// errMigrateBadTo never shows credentials, as errSkillServer.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func errMigrateBadTo(raw, reason string) error {
 	shown := shownURL(raw)
 
@@ -642,7 +603,6 @@ func errMigrateRecordTooLarge(uid string, limit int) error {
 		"export it with agentfeedback export and move it by hand, or pass filters that leave it out")
 }
 
-// errMigrateStopped carries the counts of a run that stopped part way.
 func errMigrateStopped(reason string, sent, imported, skipped int) error {
 	return failErr(fmt.Sprintf("migration stopped after %d records sent (%d imported, %d skipped): %s",
 		sent, imported, skipped, oneLine(reason)),
@@ -654,10 +614,6 @@ func errWorkdir(err error) error {
 		"run agentfeedback from a directory that exists")
 }
 
-// install and uninstall errors.
-
-// errInstallWindows refuses install and uninstall; install prints the
-// wiring by hand before it.
 func errInstallWindows(command string) error {
 	next := "use the steps printed above to wire the harness by hand"
 	if command == "uninstall" {
@@ -708,9 +664,7 @@ func errInstallNoServer() error {
 	return failErr("no server was named", "answer local, cloud or a URL, or pass --server")
 }
 
-// errInstallBadServer never shows credentials, as errSkillServer. A bad
-// --server is a command-line error; a bad configured, recorded or typed
-// server is not.
+// docs/implementation-rules/cmd-agentfeedback.md#secrets-in-output
 func errInstallBadServer(source, raw, reason string) error {
 	problem := fmt.Sprintf("%s %q is not usable: %s", source, shownURL(raw), reason)
 	next := "use cloud or an http or https URL with a host and no credentials, query, fragment or shell-unsafe characters"
@@ -725,8 +679,6 @@ func errInstallServerDiffers(flagURL, configured, source string) error {
 	return failErr(fmt.Sprintf("--server %s differs from %s (%s), and install never changes the configured server", flagURL, configured, source),
 		"drop --server, or change the server with agentfeedback doctor --init --force first (or unset the variable)")
 }
-
-// doctor checks of the harness binaries and the collection settings.
 
 func errHarnessStatus(err error) error {
 	return failErr(fmt.Sprintf("cannot read the install manifest: %s", oneLine(err.Error())),

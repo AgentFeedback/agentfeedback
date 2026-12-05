@@ -24,10 +24,6 @@ type decodeExpectation struct {
 	} `json:"warnings"`
 }
 
-// TestCreateDecodeFixtures runs every decode fixture through Create on a
-// fresh database: a rejection is a Problem with the fixture's status and
-// code; an accepted body is 201 with the fixture's warning multiset and the
-// stored envelope equal to stored.json.
 func TestCreateDecodeFixtures(t *testing.T) {
 	t.Parallel()
 	for _, dir := range decodeFixtures(t) {
@@ -86,8 +82,6 @@ func TestCreateDecodeFixtures(t *testing.T) {
 	}
 }
 
-// TestCreateHashVectors stores every hash vector through Create and checks
-// content_hash against the vector's sha256.
 func TestCreateHashVectors(t *testing.T) {
 	t.Parallel()
 	s, _, _ := newTestService(t)
@@ -114,10 +108,7 @@ func TestCreateHashVectors(t *testing.T) {
 	}
 }
 
-// TestFixturesRoundTrip stores every accepted fixture and hash vector,
-// exports, imports into an empty database and exports again: the record
-// lines are byte-equal, so the decoder is idempotent on its own output and
-// number spellings, hashes and the inferred kind survive.
+// docs/implementation-rules/internal-core.md#import
 func TestFixturesRoundTrip(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -128,9 +119,9 @@ func TestFixturesRoundTrip(t *testing.T) {
 		res, err := src.Create(ctx, fixtureBody(t, dir))
 		if err != nil {
 			if p := asProblem(t, err); p.Status == 409 {
-				continue // a key reused by another fixture
+				continue
 			}
-			continue // a rejected fixture
+			continue
 		}
 		if res.Record.Kind == store.KindUnknown {
 			unknownKind++
@@ -161,8 +152,6 @@ func TestFixturesRoundTrip(t *testing.T) {
 	}
 }
 
-// TestRoundTripOverBodyLimit stores an envelope larger than BodyLimit
-// (invalid UTF-8 expands to U+FFFD) and imports its export.
 func TestRoundTripOverBodyLimit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

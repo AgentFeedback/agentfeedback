@@ -21,40 +21,12 @@ import (
 
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 
-	_ "modernc.org/sqlite" // database/sql driver "sqlite"
+	_ "modernc.org/sqlite"
 )
 
-// HarnessOpenCode is the registry name of OpenCode V1.
 const HarnessOpenCode = "opencode-v1"
 
-// opencodeReader reads OpenCode's SQLite session store, in the schema of
-// OpenCode 1.18.35 (tables session, message and part; message and part
-// rows carry their content as JSON in data).
-//
-// The database is Env.OpenCodeDB when set (an absolute path as is, a
-// relative one under DataHome/opencode), else every opencode.db and
-// opencode-*.db in DataHome/opencode, opencode.db first. Only root
-// sessions are listed: a sub-agent session is a child session (parent_id
-// set) and is not read.
-//
-// The database is never written: it is opened with
-// "file:<path>?immutable=1", so no lock is taken and no -wal or -shm file
-// is opened or created (SQLite opens -shm read-write, creating it, even
-// under mode=ro). A read during which the database file or its -wal file
-// changed (existence, size or mtime) is discarded and done once more; a
-// second change fails the read. Rows still only in OpenCode's write-ahead
-// log, not yet checkpointed into the database file, are not seen until
-// OpenCode checkpoints them, at the latest when it exits; the session then
-// reads as appended.
-//
-// A session is laid out as a virtual append-only log: one record per
-// message (ordered by time_created, id), followed by one per part of it
-// (ordered by id), each the compact JSON of its kind, id and the fields of
-// its data that are final once it is complete, plus '\n'. A user message
-// is complete when it has a part, an assistant message when its
-// time.completed is set, a tool part when its state is completed or error,
-// any other part always; the first incomplete record and everything after
-// it are not counted, like a final line without '\n'.
+// docs/implementation-rules/internal-sessions.md#formats-followed
 type opencodeReader struct{}
 
 func init() { register(opencodeReader{}) }
@@ -70,8 +42,6 @@ func (opencodeReader) location(env Env) string {
 	return filepath.Join(env.DataHome, "opencode")
 }
 
-// opencodeDBPath is Env.OpenCodeDB, a relative one joined to
-// DataHome/opencode.
 func opencodeDBPath(env Env) string {
 	if filepath.IsAbs(env.OpenCodeDB) {
 		return env.OpenCodeDB
@@ -80,8 +50,6 @@ func opencodeDBPath(env Env) string {
 	return filepath.Join(env.DataHome, "opencode", env.OpenCodeDB)
 }
 
-// databases lists the database files from directory entries alone. No
-// database, or no absolute place to look for one, is fs.ErrNotExist.
 func (r opencodeReader) databases(env Env) ([]string, error) {
 	if err := env.context().Err(); err != nil {
 		return nil, err
@@ -137,22 +105,16 @@ func (r opencodeReader) databases(env Env) ([]string, error) {
 	return out, nil
 }
 
-// opencodeColumns are the tables and columns the reader needs; a database
-// without one of them is not in a format it understands.
 var opencodeColumns = map[string][]string{
 	"session": {"id", "parent_id", "directory", "time_created", "time_updated"},
 	"message": {"id", "session_id", "time_created", "data"},
 	"part":    {"id", "message_id", "session_id", "data"},
 }
 
-// checkSchema reports errUnsupported when a needed table or column is
-// missing.
 func checkSchema(ctx context.Context, db *sql.DB) error {
 	return checkColumns(ctx, db, []string{"session", "message", "part"}, opencodeColumns)
 }
 
-// checkColumns reports errUnsupported when one of tables lacks a column
-// cols names for it; a missing table has no columns.
 func checkColumns(ctx context.Context, db *sql.DB, tables []string, cols map[string][]string) error {
 	for _, table := range tables {
 		rows, err := db.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
@@ -190,7 +152,6 @@ func checkColumns(ctx context.Context, db *sql.DB, tables []string, cols map[str
 	return nil
 }
 
-// ocHasTable reports whether the database has a table of that name.
 func ocHasTable(ctx context.Context, db *sql.DB, table string) (bool, error) {
 	var n int
 	err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&n)
@@ -198,24 +159,17 @@ func ocHasTable(ctx context.Context, db *sql.DB, table string) (bool, error) {
 	return n > 0, err
 }
 
-// errOtherVariant: the database belongs to the other OpenCode reader. A
-// database with a session_v2 table is OpenCode 2's: OpenCode 2 migrates a
-// V1 database in place, adding session_v2 rows with the same session ids
-// and keeping V1's session, message and part tables, so reading it with
-// both readers would list every migrated session twice.
+// docs/sessions.md#harnesses
 var errOtherVariant = errors.New("database of the other OpenCode variant")
 
-// opencodeDSN is the immutable DSN of the database at path, so no lock is
-// taken and no -wal or -shm file is opened or created. The path is
-// percent-encoded (store.FileURI).
+// docs/implementation-rules/internal-sessions.md#opencode
 func opencodeDSN(path string) string {
 	return store.FileURI(path, url.Values{"immutable": {"1"}})
 }
 
-// opencodeStat stats the database file and its -wal file; tests replace it.
+// docs/implementation-rules/internal-sessions.md#tests
 var opencodeStat = os.Stat
 
-// ocStamp is what a writer changes in the database file and its -wal file.
 type ocStamp struct {
 	size     int64
 	mtime    time.Time
@@ -224,8 +178,6 @@ type ocStamp struct {
 	walMtime time.Time
 }
 
-// ocStampOf stats the database at path and its -wal file. A -wal file that
-// does not exist is no error.
 func ocStampOf(path string) (ocStamp, error) {
 	info, err := opencodeStat(path)
 	if err != nil {
@@ -247,10 +199,7 @@ func (a ocStamp) equal(b ocStamp) bool {
 	return a.size == b.size && a.mtime.Equal(b.mtime) && a.wal == b.wal && a.walSize == b.walSize && a.walMtime.Equal(b.walMtime)
 }
 
-// readOpenCode runs fn over an immutable connection to the database at
-// path, closed afterwards. A read during which the database file or its
-// -wal file changed is discarded and done once more; when that one changes
-// too the read fails. fn may run twice and must start afresh each time.
+// docs/implementation-rules/internal-sessions.md#opencode
 func readOpenCode(path string, fn func(db *sql.DB) error) error {
 	for range 2 {
 		before, err := ocStampOf(path)
@@ -258,7 +207,6 @@ func readOpenCode(path string, fn func(db *sql.DB) error) error {
 			return err
 		}
 		err = withOpenCode(opencodeDSN(path), fn)
-		// The other variant's database is skipped whatever the stamp says.
 		if errors.Is(err, errOtherVariant) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
@@ -281,11 +229,6 @@ func withOpenCode(dsn string, fn func(db *sql.DB) error) error {
 	return fn(db)
 }
 
-// candidates lists the root sessions of every database from the session
-// table alone; no message is read. A database that cannot be read, or a
-// session id already listed from an earlier database, is reported in
-// problems. When no database could be read the first error is returned.
-// A database with a session_v2 table is skipped silently (errOtherVariant).
 func (r opencodeReader) candidates(env Env) ([]candidate, []problem, error) {
 	return ocCandidates(env, r.databases, func(ctx context.Context, db *sql.DB, p string) ([]candidate, error) {
 		if v2, err := ocHasTable(ctx, db, "session_v2"); err != nil {
@@ -301,8 +244,6 @@ func (r opencodeReader) candidates(env Env) ([]candidate, []problem, error) {
 	})
 }
 
-// ocRootSessions runs query, which selects id, directory, time_created
-// and time_updated, into candidates of the database at p.
 func ocRootSessions(ctx context.Context, db *sql.DB, p, query string) ([]candidate, error) {
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
@@ -325,10 +266,6 @@ func ocRootSessions(ctx context.Context, db *sql.DB, p, query string) ([]candida
 	return cands, rows.Err()
 }
 
-// ocCandidates lists the candidates list returns for every database. A
-// database for which list returns errOtherVariant is skipped without a
-// problem; when every database was skipped the store is absent
-// (fs.ErrNotExist).
 func ocCandidates(env Env, databases func(Env) ([]string, error), list func(ctx context.Context, db *sql.DB, p string) ([]candidate, error)) ([]candidate, []problem, error) {
 	ctx := env.context()
 	if err := ctx.Err(); err != nil {
@@ -392,13 +329,10 @@ func ocCandidates(env Env, databases func(Env) ([]string, error), list func(ctx 
 	return out, problems, nil
 }
 
-// gate applies the user policy to the session row's directory.
 func (opencodeReader) gate(env Env, c candidate) (state, reason string) {
 	return gateCwd(env, c)
 }
 
-// opencodeLoadHook, when set, is called with each candidate before its
-// messages are read.
 var opencodeLoadHook func(c candidate)
 
 type ocRow struct {
@@ -437,10 +371,8 @@ type ocPart struct {
 		Output   string          `json:"output"`
 		Error    string          `json:"error"`
 		Metadata struct {
-			Interrupted bool `json:"interrupted"`
-			// Exit is the shell tool's exit code: an integer, or null when
-			// the command was aborted or timed out.
-			Exit json.RawMessage `json:"exit"`
+			Interrupted bool            `json:"interrupted"`
+			Exit        json.RawMessage `json:"exit"`
 		} `json:"metadata"`
 		Time ocTime `json:"time"`
 	} `json:"state"`
@@ -450,29 +382,22 @@ type ocPart struct {
 }
 
 const (
-	// ocSkillTool is the tool OpenCode loads a skill with; V1's input is
-	// {"name"}, OpenCode 2's {"id"}.
-	ocSkillTool   = "skill"
-	ocAborted     = "MessageAbortedError"
-	ocToolAborted = "Tool execution aborted"
-	ocRejected    = "The user rejected permission to use this specific tool call"
-	ocRuleDenied  = "The user has specified a rule which prevents you from using this specific tool call"
-	ocDismissed   = "The user dismissed this question"
-	// The shell tool's notes in the <shell_metadata> block of its output.
+	ocSkillTool    = "skill"
+	ocAborted      = "MessageAbortedError"
+	ocToolAborted  = "Tool execution aborted"
+	ocRejected     = "The user rejected permission to use this specific tool call"
+	ocRuleDenied   = "The user has specified a rule which prevents you from using this specific tool call"
+	ocDismissed    = "The user dismissed this question"
 	ocShellMeta    = "<shell_metadata>"
 	ocShellAborted = "User aborted the command"
 	ocShellTimeout = "shell tool terminated command after exceeding timeout"
 )
 
-// load reads the session's messages and parts and lays them out as the
-// virtual log.
 func (r opencodeReader) load(env Env, c candidate) (*transcript, error) {
 	return r.loadCapture(env, c, nil)
 }
 
-// loadCapture renders the same virtual records used for digest offsets.
-// Message and part cursors share one read transaction, so nested part reads
-// do not need another connection from the single-connection database.
+// docs/implementation-rules/internal-sessions.md#opencode
 func (opencodeReader) loadCapture(env Env, c candidate, raw io.Writer) (*transcript, error) {
 	ctx := env.context()
 	if err := ctx.Err(); err != nil {
@@ -518,10 +443,7 @@ func (opencodeReader) loadCapture(env Env, c candidate, raw io.Writer) (*transcr
 	return t, nil
 }
 
-// readOpenCodeCapture is readOpenCode, except that a streamed read is
-// done once: a stream cannot retract an earlier attempt, so a source
-// changed during it is ErrCaptureChanged instead of a retry appended to
-// bytes already emitted.
+// docs/implementation-rules/internal-sessions.md#opencode
 func readOpenCodeCapture(path string, stream bool, read func(db *sql.DB) error) error {
 	if !stream {
 		return readOpenCode(path, read)
@@ -541,10 +463,6 @@ func readOpenCodeCapture(path string, stream bool, read func(db *sql.DB) error) 
 	return err
 }
 
-// The fields of a message and of a part that the virtual log records:
-// only those that are final once the row is complete, since OpenCode
-// rewrites rows later (a user message gains its summary after the turn, a
-// finished tool part a compaction time).
 var (
 	ocMessageFields = [][]string{
 		{"role"}, {"time", "created"}, {"modelID"}, {"providerID"}, {"path", "cwd"}, {"error", "name"},
@@ -567,10 +485,6 @@ var (
 	ocTextFields = [][]string{{"text"}}
 )
 
-// ocRecord is the canonical record of a message or part row: the compact
-// JSON of its kind, id and the projection of its data onto the recorded
-// fields, and whether its data parsed as an object. Data that is not an
-// object is kept as a string.
 func ocRecord(kind, id string, data []byte) ([]byte, bool) {
 	rec := map[string]any{"kind": kind, "id": id}
 	var obj map[string]json.RawMessage
@@ -607,7 +521,6 @@ func ocRecord(kind, id string, data []byte) ([]byte, bool) {
 	return append(b, '\n'), true
 }
 
-// ocPick is the value at path in obj.
 func ocPick(obj map[string]json.RawMessage, path []string) (json.RawMessage, bool) {
 	for i, k := range path {
 		v, ok := obj[k]
@@ -626,7 +539,6 @@ func ocPick(obj map[string]json.RawMessage, path []string) (json.RawMessage, boo
 	return nil, false
 }
 
-// ocPut sets the value at path in rec, adding the objects on the way.
 func ocPut(rec map[string]any, path []string, v json.RawMessage) {
 	for _, k := range path[:len(path)-1] {
 		next, ok := rec[k].(map[string]any)
@@ -639,10 +551,7 @@ func ocPut(rec map[string]any, path []string, v json.RawMessage) {
 	rec[path[len(path)-1]] = v
 }
 
-// layout adds complete virtual records and their entry metadata to t.
-// Ordered cursors carry IDs only: even without ordering indexes, SQLite
-// cannot buffer or spill transcript bodies in its sort. Prepared lookups
-// decode only the current message and part in the same read snapshot.
+// docs/implementation-rules/internal-sessions.md#opencode
 func (t *transcript) layout(ctx context.Context, tx *sql.Tx, raw io.Writer) error {
 	messageData, err := tx.PrepareContext(ctx, "SELECT data FROM message WHERE id = ?")
 	if err != nil {
@@ -688,7 +597,6 @@ func (t *transcript) layout(ctx context.Context, tx *sql.Tx, raw io.Writer) erro
 	return messages.Err()
 }
 
-// ocAdd counts a record only after its bytes have been emitted.
 func (t *transcript) ocAdd(raw io.Writer, rec []byte, ok bool) (int64, error) {
 	at := t.size
 	if raw != nil {
@@ -710,9 +618,7 @@ func (t *transcript) ocAdd(raw io.Writer, rec []byte, ok bool) (int64, error) {
 	return at, nil
 }
 
-// layoutMessage returns false at the first incomplete virtual record.
-// An aborted assistant still inspects later parts for an interrupted tool:
-// those parts suppress a duplicate message interrupt even beyond the prefix.
+// docs/implementation-rules/internal-sessions.md#opencode
 func (t *transcript) layoutMessage(ctx context.Context, m ocRow, parts *sql.Rows, partData *sql.Stmt, hasParts bool, raw io.Writer) (bool, error) {
 	if err := parts.Err(); err != nil {
 		return false, err
@@ -858,13 +764,6 @@ func ocInterrupted(p *ocPart) bool {
 	return status == statusInterrupted
 }
 
-// toolStatus classifies a complete tool part and returns the exit code it
-// records. A completed part is ok unless its metadata carries an exit: a
-// non-zero integral number is an error with that exit code; null with the shell
-// tool's abort note in the output is interrupted, with its timeout note an
-// error without exit code. An error part is interrupted when aborted,
-// denied when the user or a rule refused it or a question was dismissed,
-// else an error.
 func toolStatus(p *ocPart) (string, *int) {
 	st := &p.State
 	if st.Status == "completed" {

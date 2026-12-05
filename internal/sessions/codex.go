@@ -16,29 +16,9 @@ import (
 	"time"
 )
 
-// HarnessCodex is the registry name of Codex.
 const HarnessCodex = "codex"
 
-// codexReader reads Codex's rollout files, in the format of openai/codex
-// rust-v0.161.0: one JSON object per line, {"timestamp", "type",
-// "payload"}. Sessions live at <CodexHome>/sessions/YYYY/MM/DD/ and, once
-// archived, flat in <CodexHome>/archived_sessions/, named
-// rollout-<local time>-<thread id>.jsonl, or
-// rollout-<local time>-<thread id>_<rollout id>.jsonl after a revert; the
-// session id is the name after the time, without the extension. A
-// compressed rollout (.jsonl.zst) is listed unsupported-format and never
-// decompressed. A paginated rollout's history_base, a prefix kept in
-// another file, is not read.
-//
-// Prompts come from event_msg user_message and from item_completed
-// UserMessage items, never from response_item user messages, which also
-// carry injected context; assistant text comes from response_item
-// assistant messages only. A tool call's result is its first output line;
-// a later item_completed item, patch_apply_end or mcp_tool_call_end with
-// the same call id refines its status and exit code, moving the result to
-// its line when the status changes. A turn_aborted with reason "interrupted" interrupts every call
-// still without a result. Entries without an id of their own take the span
-// "L" and their line offset in decimal.
+// docs/implementation-rules/internal-sessions.md#format-baselines
 type codexReader struct{}
 
 func init() { register(codexReader{}) }
@@ -54,13 +34,11 @@ const (
 	codexPrefix     = "rollout-"
 	codexTimeLayout = "2006-01-02T15-04-05"
 	codexZstSuffix  = ".jsonl.zst"
-	// codexFirstLineCap bounds the first line gate reads: the session
-	// metadata may carry long base instructions.
+	// docs/implementation-rules/internal-sessions.md#codex-rollouts
 	codexFirstLineCap = 1 << 20
 )
 
-// codexSessionID is the session id of a rollout file name, ok false when
-// the name is not a rollout's.
+// docs/implementation-rules/internal-sessions.md#codex-rollouts
 func codexSessionID(name string) (id string, compressed, ok bool) {
 	stem, found := strings.CutSuffix(name, codexZstSuffix)
 	compressed = found
@@ -81,11 +59,6 @@ func codexSessionID(name string) (id string, compressed, ok bool) {
 	return stem[n+1:], compressed, true
 }
 
-// candidates lists the rollout files under sessions (any depth) and
-// archived_sessions (flat) from directory entries alone; no rollout is
-// opened. The store is absent when neither directory exists. A directory
-// that cannot be listed, or a rollout whose entry cannot be read, is
-// reported in problems and its sessions are not listed.
 func (r codexReader) candidates(env Env) ([]candidate, []problem, error) {
 	if err := env.context().Err(); err != nil {
 		return nil, nil, err
@@ -156,7 +129,6 @@ func (r codexReader) candidates(env Env) ([]candidate, []problem, error) {
 	} else if !errors.Is(archErr, fs.ErrNotExist) {
 		problems = append(problems, problem{path: archived, dir: true, reason: ioReason(archErr)})
 	}
-	// A session in both directories is listed from sessions.
 	live := map[string]string{}
 	for _, c := range out {
 		if filepath.Dir(c.path) != archived {
@@ -178,28 +150,15 @@ func (r codexReader) candidates(env Env) ([]candidate, []problem, error) {
 	return kept, problems, nil
 }
 
-// gatedMeta is the session metadata the gate read: its cwd, and whether
-// the first line could not be read as session metadata.
 type gatedMeta struct {
 	cwd    string
 	failed bool
 }
 
-// codexMetaUnread is the reason a session is refused when the policy
-// restricts paths and its metadata could not be read.
 const codexMetaUnread = "the session metadata could not be read, so the policy could not be checked"
 
-// errCodexChanged: the rollout's metadata changed between the gate and the
-// read.
 var errCodexChanged = errors.New("the session changed since its policy was checked")
 
-// gate applies the user policy before the rollout is read: unless
-// collection is disabled, the first line (the session metadata) is read
-// before the policy is applied, and its cwd is checked like a recorded
-// one. A first line that is not session metadata, does not decode or is
-// longer than codexFirstLineCap refuses the session as denied when the
-// policy has deny_paths or opt_in_only, else leaves only the user-level
-// switch.
 func (codexReader) gate(env Env, c candidate) (state, reason string) {
 	if env.Policy.Disabled || strings.HasSuffix(c.path, codexZstSuffix) {
 		return gateCwd(env, c)
@@ -220,11 +179,6 @@ func (codexReader) gate(env Env, c candidate) (state, reason string) {
 	return gateCwd(env, c)
 }
 
-// codexFirstLine reads the first line of r one byte at a time, so nothing
-// after its '\n' is consumed, and at most codexFirstLineCap+1 bytes. It
-// returns the bytes read, the absolute cwd of the session metadata ("" when
-// it records none), and failed when the line is incomplete, longer than
-// the cap, not session metadata or does not decode.
 func codexFirstLine(r io.Reader) (line []byte, cwd string, failed bool, err error) {
 	var b [1]byte
 	complete := false
@@ -264,15 +218,11 @@ func codexFirstLine(r io.Reader) (line []byte, cwd string, failed bool, err erro
 	return line, cwd, false, nil
 }
 
-// errCompressed is a compressed rollout: its state's reason is the error's
-// text alone.
 type errCompressed struct{}
 
 func (errCompressed) Error() string        { return "compressed rollout" }
 func (errCompressed) Is(target error) bool { return target == errUnsupported }
 
-// load reads the first line, refuses the session when its metadata cwd is
-// not the one the gate checked, and then parses the whole rollout.
 func (r codexReader) load(env Env, c candidate) (*transcript, error) {
 	if strings.HasSuffix(c.path, codexZstSuffix) {
 		return nil, errCompressed{}
@@ -343,15 +293,13 @@ type cxText struct {
 	Text string `json:"text"`
 }
 
-// codexParse is the state of one rollout's read.
 type codexParse struct {
 	t     *transcript
 	calls map[string]*call
-	open  []*call // calls without a result, in order
-	model string  // latest model named by turn metadata
+	open  []*call
+	model string
 }
 
-// parse reads the complete lines of r into a transcript.
 func (codexReader) parse(r io.Reader) (*transcript, error) {
 	p := &codexParse{t: &transcript{captureOnly: readerCaptureOnly(r)}, calls: map[string]*call{}}
 	if err := scanJSONL(r, p.t, p.line); err != nil {
@@ -362,8 +310,6 @@ func (codexReader) parse(r io.Reader) (*transcript, error) {
 	return p.t, nil
 }
 
-// line adds the entry of one line and reports whether it parsed: an object
-// whose type is a string.
 func (p *codexParse) line(offset int64, body []byte) bool {
 	var l cxLine
 	if err := json.Unmarshal(body, &l); err != nil {
@@ -574,9 +520,6 @@ func (p *codexParse) eventMsg(e *entry, offset int64, pl cxPayload) {
 	}
 }
 
-// addCall makes e the tool call entry of c, spanned by its call id, and
-// records each SKILL.md its command or a path argument names as a skill
-// use: Codex has no skill tool, and reading the file is how it loads one.
 func (p *codexParse) addCall(e *entry, c *call) {
 	e.kind = kindToolCall
 	e.calls = append(e.calls, c)
@@ -596,10 +539,6 @@ func (p *codexParse) addCall(e *entry, c *call) {
 	}
 }
 
-// codexAgentsMD heads the user message Codex injects with the AGENTS.md
-// instructions of a directory: "# AGENTS.md instructions for <dir>", then
-// the text inside <INSTRUCTIONS>...</INSTRUCTIONS>. The files it joined are
-// not named.
 const (
 	codexAgentsMD       = "# AGENTS.md instructions"
 	codexInstructionsOn = "<INSTRUCTIONS>"
@@ -607,8 +546,6 @@ const (
 	codexSkillsOn       = "<skills_instructions>"
 )
 
-// agentsMD records the AGENTS.md instructions of a user message's
-// input_text items, by the directory the heading names.
 func (p *codexParse) agentsMD(raw json.RawMessage) {
 	var items []cxText
 	if json.Unmarshal(raw, &items) != nil {
@@ -629,10 +566,6 @@ func (p *codexParse) agentsMD(raw json.RawMessage) {
 	}
 }
 
-// skillListing records the skills a developer message's
-// <skills_instructions> lists: the "- <name>: ..." lines under "###
-// Available skills" (a first listing) or "### Added or updated skills:" (a
-// later one), as openai/codex's ext/skills catalog renders them.
 func (p *codexParse) skillListing(raw json.RawMessage) {
 	var items []cxText
 	if json.Unmarshal(raw, &items) != nil {
@@ -662,19 +595,10 @@ func (p *codexParse) skillListing(raw json.RawMessage) {
 }
 
 var (
-	// codexSkillBlock is the block Codex injects as a user message when the
-	// user mentions a skill as $<name>.
 	codexSkillBlock = regexp.MustCompile(`<skill>\s*<name>([^<]+)</name>`)
-	// skillFilePath is a path to a SKILL.md one level below a skills (or
-	// OpenCode's skill) directory, with / or native Windows \ separators;
-	// its group is the skill directory's name.
-	skillFilePath = regexp.MustCompile(`[/\\]skills?[/\\]([^/\\\s"'\x60]+)[/\\]SKILL\.md`)
+	skillFilePath   = regexp.MustCompile(`[/\\]skills?[/\\]([^/\\\s"'\x60]+)[/\\]SKILL\.md`)
 )
 
-// refine sets the status of the call id names from a completion record;
-// it sets the result offset when no output line came first or the status
-// changes, the exit code when the record carries one, and the content only
-// when there is none yet. An empty status changes nothing.
 func (p *codexParse) refine(id string, offset int64, status string, exit *int, content string) {
 	c := p.calls[id]
 	if c == nil || status == "" {
@@ -692,8 +616,6 @@ func (p *codexParse) refine(id string, offset int64, status string, exit *int, c
 	}
 }
 
-// codexOutcome maps a completion status to a call status, "" when the
-// call has not finished.
 func codexOutcome(s string) string {
 	switch s {
 	case "completed":
@@ -707,8 +629,6 @@ func codexOutcome(s string) string {
 	return ""
 }
 
-// codexArguments is a function call's input: the decoded object when the
-// arguments are a string holding JSON, else the arguments as given.
 func codexArguments(raw json.RawMessage) json.RawMessage {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
@@ -726,16 +646,11 @@ func codexArguments(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
-// codexShells and codexShellFlags are the shell wrappers argvCommand
-// unwraps.
 var (
 	codexShells     = []string{"bash", "sh", "zsh", "dash"}
 	codexShellFlags = []string{"-c", "-lc", "-cl"}
 )
 
-// argvCommand is the command of an argv array: the script of exactly
-// [<shell>, <flag>, <script>] with a known shell (by base name) and flag,
-// else the elements joined with spaces; a string is taken as is.
 func argvCommand(raw json.RawMessage) (string, bool) {
 	var argv []string
 	if json.Unmarshal(raw, &argv) == nil && argv != nil {
@@ -753,7 +668,6 @@ func argvCommand(raw json.RawMessage) (string, bool) {
 	return "", false
 }
 
-// joinTexts joins the non-blank text of the content items of type typ.
 func joinTexts(raw json.RawMessage, typ string) string {
 	var items []cxText
 	if json.Unmarshal(raw, &items) != nil {
@@ -791,15 +705,6 @@ var (
 	}
 )
 
-// codexOutput reads a tool output: a string, or content items whose text
-// is joined. The oldest form is a JSON string {"output", "metadata":
-// {"exit_code"}}, classified by its exit code alone. Otherwise only the
-// harness's text is classified: the header lines before the first line
-// that is exactly "Output:". An exit code of 0 there is ok; a denial or an
-// "aborted by user" line in the header decides the status, and without an
-// "Output:" line a denial only when the text starts with it; else a
-// non-zero exit code makes it an error with that exit code, and anything
-// else is ok. The content is the text after the header (codexOutputBody).
 func codexOutput(raw json.RawMessage) (content, status string, exit *int) {
 	var s string
 	if json.Unmarshal(raw, &s) != nil {
@@ -875,9 +780,6 @@ func codexDenied(s string) bool {
 	return false
 }
 
-// codexOutputBody is the text after the first line that is exactly
-// "Output:", the whole text when there is no such line: the header lines
-// before it are the tool's, not the command's.
 func codexOutputBody(s string) string {
 	if strings.HasPrefix(s, "Output:\n") {
 		return s[len("Output:\n"):]

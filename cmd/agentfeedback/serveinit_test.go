@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// isolateServer points HOME and the XDG directories at temporary ones and
-// clears the server's key variables.
 func isolateServer(t *testing.T) (home string) {
 	t.Helper()
 	isolate(t)
@@ -26,7 +24,6 @@ func isolateServer(t *testing.T) (home string) {
 	return home
 }
 
-// serveInit runs serve --init and parses its last stdout line.
 func serveInit(t *testing.T, args ...string) (serveInitOutcome, result) {
 	t.Helper()
 	r := runCLI(t, "", append([]string{"serve", "--init"}, args...)...)
@@ -74,7 +71,6 @@ func TestServeInit(t *testing.T) {
 		t.Fatal("serve.env holds the key")
 	}
 
-	// serve reads the key from the file serve.env names.
 	t.Setenv("API_KEY_FILE", out.KeyFile)
 	t.Setenv("DATABASE_PATH", wantDB)
 	cfg, err := loadConfig(true)
@@ -83,7 +79,6 @@ func TestServeInit(t *testing.T) {
 	}
 	t.Setenv("API_KEY_FILE", "")
 
-	// A second run without --force changes nothing.
 	keyBefore, _ := os.ReadFile(out.KeyFile)
 	again, r2 := serveInit(t)
 	if r2.code != 1 || again.Status != "error" || !strings.Contains(again.Message, "--force") {
@@ -95,7 +90,6 @@ func TestServeInit(t *testing.T) {
 		t.Fatal("a refused run changed the files")
 	}
 
-	// --force rotates the key.
 	rotated, r3 := serveInit(t, "--force", "--port", "18189")
 	keyRotated, _ := os.ReadFile(out.KeyFile)
 	if r3.code != 0 || rotated.APIKey == out.APIKey || string(keyRotated) != rotated.APIKey+"\n" || rotated.Listen != "127.0.0.1:18189" {
@@ -187,7 +181,6 @@ func TestLoadConfig_APIKeyFile(t *testing.T) {
 	if cfg, err := loadConfig(true); err != nil || cfg.APIKey != "k-123" {
 		t.Fatalf("loadConfig: %+v %v", cfg, err)
 	}
-	// backup and import ignore keys.
 	if _, err := loadConfig(false); err != nil {
 		t.Fatal(err)
 	}
@@ -245,10 +238,6 @@ func TestServeInit_ForceKeyWriteFails(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	envBefore, _ := os.ReadFile(first.EnvFile)
-	// Make the key path a non-empty directory holding the old key, so the
-	// rename over it fails. serve.env is written first and replaced with
-	// content equal to the old one (same dir, database and port); what sits
-	// at the key path, the old key with it, must be untouched.
 	if err := os.Remove(first.KeyFile); err != nil {
 		t.Fatal(err)
 	}
@@ -269,8 +258,6 @@ func TestServeInit_ForceKeyWriteFails(t *testing.T) {
 func TestServeInit_KeyWriteFailsLeavesNothing(t *testing.T) {
 	home := isolateServer(t)
 	dir := filepath.Join(home, "s")
-	// Without force the key path is checked first, so no file can make the
-	// key write fail afterwards; the failure is injected instead.
 	orig := placeFileHook
 	placeFileHook = func(path string) error {
 		if filepath.Base(path) == keyFileName {

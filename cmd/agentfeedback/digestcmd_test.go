@@ -11,9 +11,6 @@ import (
 	"time"
 )
 
-// seedDigest fills the live server: two exact repeats, a row without a
-// summary, an unknown kind without project or category, a long summary, an
-// install-check row (6) and a processed row (7).
 func seedDigest(t *testing.T, l *live) {
 	t.Helper()
 	for _, body := range []string{
@@ -156,7 +153,6 @@ func TestDigest_OutputSafety(t *testing.T) {
 		_, _ = io.WriteString(w, `{"error":"internal_error","message":"internal error","request_id":"r"}`)
 	})
 
-	// A directory digest made is removed on failure; one that existed stays.
 	if r := runCLI(t, "", "digest"); r.code != 1 {
 		t.Fatalf("default %+v", r)
 	}

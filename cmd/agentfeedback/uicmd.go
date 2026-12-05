@@ -20,7 +20,6 @@ import (
 
 const uiSynopsis = "ui [--addr ADDR] [--local | --server URL]"
 
-// runUI serves the read-only page until SIGINT or SIGTERM.
 func runUI(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -28,8 +27,6 @@ func runUI(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return serveUI(ctx, args, stdout, stderr)
 }
 
-// serveUI parses args, listens on the loopback address, prints the page's
-// URL with its launch token as one stdout line and serves until ctx ends.
 func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("ui")
 	mf := addModeFlags(fs)
@@ -65,8 +62,7 @@ func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return failErr(fmt.Sprintf("agentfeedback ui cannot listen on %s: %s", listen, oneLine(err.Error())), "pick another --addr port")
 	}
 	bound := ln.Addr().String()
-	// Cancel initialization on shutdown, then drain session readers before
-	// invocation cleanup closes their shared local database.
+	// docs/implementation-rules/cmd-agentfeedback.md#ui
 	ctx, cancelSessions := context.WithCancel(ctx)
 	var sessionsActive sync.RWMutex
 	var sessionsStopped bool
@@ -89,8 +85,6 @@ func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error
 			if err := ctx.Err(); err != nil {
 				return sessions.StatusOutput{}, err
 			}
-			// Cache only successful initialization; a corrected config or
-			// transient open failure must not require restarting the UI.
 			sessionsMu.Lock()
 			var initErr error
 			if sessionsSvc == nil {
@@ -140,8 +134,6 @@ func serveUI(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	return nil
 }
 
-// uiListenAddr checks --addr: the host must be a loopback IP literal or
-// localhost, which listens on 127.0.0.1.
 func uiListenAddr(addr string) (string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -158,8 +150,7 @@ func uiListenAddr(addr string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// uiServerHost is the server URL's host alone: no credentials, path or
-// query reach the page.
+// docs/implementation-rules/cmd-agentfeedback.md#ui
 func uiServerHost(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {

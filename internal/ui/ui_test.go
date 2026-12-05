@@ -26,10 +26,6 @@ const (
 
 var testNow = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 
-// fixture opens a local target over a temporary database and submits:
-// 1 alpha friction (documentation, origin agent, processed), 2 beta friction
-// without a model whose summary is markup (tooling, origin inbox), 3 a note
-// of another kind in alpha.
 func fixture(t *testing.T) *client.Client {
 	t.Helper()
 	dir := t.TempDir()
@@ -136,7 +132,6 @@ func TestNew_Refuses(t *testing.T) {
 	}
 }
 
-// AC1: the token gates every page.
 func TestToken(t *testing.T) {
 	h, token := newHandler(t, fixture(t))
 	wrong := strings.Repeat("A", len(token))
@@ -174,14 +169,12 @@ func checkHeaders(t *testing.T, label string, w *httptest.ResponseRecorder) {
 	}
 }
 
-// AC2: host, origin and method checks on every route, the headers on every
-// response, and nothing of the API or /mcp mounted.
 func TestRequestChecks(t *testing.T) {
 	h, token := newHandler(t, fixture(t))
 	p := "/" + token + "/"
 	routes := []struct {
 		path string
-		ok   bool // 200 on a valid GET
+		ok   bool
 	}{
 		{p, true},
 		{p + "submissions/1", true},
@@ -256,7 +249,6 @@ func TestRequestChecks(t *testing.T) {
 			}
 		}
 	}
-	// A CORS preflight is refused like any other non-GET.
 	r := httptest.NewRequest(http.MethodOptions, "http://x"+p, nil)
 	r.Host = testAddr
 	r.Header.Set("Origin", "http://evil.example")
@@ -279,7 +271,6 @@ func TestStaticContentTypes(t *testing.T) {
 	}
 }
 
-// rowIDs returns the ids the queue page links to, in page order.
 var rowLink = regexp.MustCompile(`<td><a href="/[A-Za-z0-9_-]+/submissions/([0-9]+)">`)
 
 func rowIDs(body string) string {
@@ -291,7 +282,6 @@ func rowIDs(body string) string {
 	return strings.Join(ids, ",")
 }
 
-// AC3: the queue lists the rows and applies each filter.
 func TestQueue(t *testing.T) {
 	h, token := newHandler(t, fixture(t))
 	base := "/" + token + "/"
@@ -335,7 +325,6 @@ func TestQueue(t *testing.T) {
 	}
 }
 
-// The since preset is computed from the injected clock.
 func TestQueue_SinceFromClock(t *testing.T) {
 	src := &fakeSource{bodies: map[string]string{submissionsPath: `{"submissions":[],"total":0,"has_more":false}`}}
 	h, token := newHandler(t, src)
@@ -447,9 +436,6 @@ func TestUpstreamErrors(t *testing.T) {
 	}
 }
 
-// remoteRef is a URL reference in an asset: an optional scheme and two
-// slashes followed by a host character, after a quote, paren, equals sign,
-// whitespace or the start of a line.
 var remoteRef = regexp.MustCompile(`(?im)(^|[\s"'(=])(https?:)?//[a-z0-9]`)
 
 func TestAssets_NoExternalURL(t *testing.T) {
@@ -477,8 +463,6 @@ func TestAssets_NoExternalURL(t *testing.T) {
 	}
 }
 
-// fakeSource answers from canned bodies by path, or fails with err, and
-// records the last query and refuses any method but GET.
 type fakeSource struct {
 	bodies map[string]string
 	err    error
@@ -504,7 +488,7 @@ func (f *fakeSource) Do(_ context.Context, method, path string, q url.Values, bo
 	return &client.Response{Status: 200, Body: []byte(b)}, nil
 }
 
-// No response before the token is verified carries the token.
+// docs/implementation-rules/internal-ui.md#request-checks
 func TestRejected_NoToken(t *testing.T) {
 	h, token := newHandler(t, fixture(t))
 	wrong := strings.Repeat("A", len(token))
@@ -562,7 +546,7 @@ func TestRecord_IDShape(t *testing.T) {
 	}
 }
 
-// The origin filter is sent as typed: it is exact and stored verbatim.
+// docs/operate.md#web-ui
 func TestQueue_OriginVerbatim(t *testing.T) {
 	c := fixture(t)
 	o := c.Submit(context.Background(), []byte(`{"kind":"friction","summary":"padded","machine":"m","model":"x","harness":"h","project":"gamma","context":{"origin":" agent "},"payload":{"category":"tooling","details":"d"}}`))

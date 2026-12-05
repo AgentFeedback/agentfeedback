@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// GET /skill?format=prompt serves the checked-in curl recipe with the request's
-// base URL in place of the placeholder, so the recipe e2e runs is the one
-// agents read.
 func TestSkill_PromptIsTheCurlRecipe(t *testing.T) {
 	recipe, err := os.ReadFile("../../docs/recipes/http-curl.md")
 	if err != nil {

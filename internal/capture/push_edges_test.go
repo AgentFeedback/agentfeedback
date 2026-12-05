@@ -220,7 +220,7 @@ func TestPushSummaryTooLargeOnlyAndOfflineCredentialMiss(t *testing.T) {
 	if err != nil || len(out) != 0 {
 		t.Fatalf("credential miss %+v %v", out, err)
 	}
-	// Public result JSON contains no private policy scope material.
+	// docs/implementation-rules/internal-capture.md#discovery-and-error-text
 	b, _ := json.Marshal(p)
 	if strings.Contains(string(b), "other-key") {
 		t.Fatal("private scope serialized")

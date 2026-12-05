@@ -8,9 +8,7 @@ import (
 	"syscall"
 )
 
-// tryLock tries once to take an exclusive advisory lock on f without
-// waiting. It reports false only when another process holds the lock; a
-// file system that cannot lock goes on without one.
+// docs/implementation-rules/internal-detect.md#locking
 func tryLock(f *os.File) bool {
 	err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 

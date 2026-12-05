@@ -38,7 +38,6 @@ func TestSourceParses(t *testing.T) {
 	}
 	for _, f := range frags {
 		want := []string{ChannelCLI, ChannelHTTP, ChannelMCP}
-		// A fragment wholly in one block has content for its channels only.
 		if own := f.lines[0].channels; own != nil {
 			want = own
 		}
@@ -50,7 +49,6 @@ func TestSourceParses(t *testing.T) {
 	}
 }
 
-// paragraphs splits text at blank lines.
 func paragraphs(s string) []string {
 	var out []string
 	for _, p := range strings.Split(s, "\n\n") {
@@ -62,8 +60,6 @@ func paragraphs(s string) []string {
 	return out
 }
 
-// Every fragment's shared text appears in every form; headings may sit one
-// level deeper (the agents-md snippet nests under its own heading).
 func TestEveryFragmentInEveryForm(t *testing.T) {
 	_, frags, err := Source()
 	if err != nil {
@@ -113,8 +109,6 @@ func TestCheckedInSkillMDIsTheRender(t *testing.T) {
 
 var anyURL = regexp.MustCompile(`[a-z][a-z0-9+.-]*://`)
 
-// No form names a URL unless a server is given, and a server changes only
-// the forms that carry one.
 func TestServerOnlyInTheFormsThatCarryIt(t *testing.T) {
 	for _, form := range Forms() {
 		plain, with := render(t, form, ""), render(t, form, testServer+"/")
@@ -136,7 +130,6 @@ func TestServerOnlyInTheFormsThatCarryIt(t *testing.T) {
 	}
 }
 
-// The prompt form is enough for an agent that has only HTTP.
 func TestPromptIsHTTPOnly(t *testing.T) {
 	out := render(t, FormPrompt, testServer)
 	for _, want := range []string{
@@ -164,8 +157,6 @@ func TestPromptIsHTTPOnly(t *testing.T) {
 	}
 }
 
-// The prompt form writes the request for curl, the prompt-powershell form
-// for PowerShell; the forms that run the binary write neither.
 func TestPromptRecipes(t *testing.T) {
 	const curl, ps = "curl -sS -X POST", "Invoke-RestMethod -Method Post"
 	for form, want := range map[string][2]bool{
@@ -211,7 +202,6 @@ func TestChannelsTeachTheirOwnPath(t *testing.T) {
 
 var exampleCaption = regexp.MustCompile(`(?m)^([A-Z][a-z]+) agent\b`)
 
-// Every example set pairs a coding case with a non-coding one.
 func TestExamplesPairCodingWithNonCoding(t *testing.T) {
 	for _, form := range Forms() {
 		out := render(t, form, "")
@@ -321,7 +311,6 @@ func TestParseFragmentErrors(t *testing.T) {
 	}
 }
 
-// A fragment whose heading opens inside a block is that block's alone.
 func TestFragmentInOneBlock(t *testing.T) {
 	f, err := parseFragment("t", "<!-- only: skill -->\n## H\n\nbody\n<!-- end -->\n")
 	if err != nil {
@@ -332,8 +321,6 @@ func TestFragmentInOneBlock(t *testing.T) {
 	}
 }
 
-// The Setup section names this skill's own scripts, so only the SKILL.md
-// form (and the plugin bundle's copy of it) carries it.
 func TestSetupOnlyInSkillMD(t *testing.T) {
 	const marker = "## Setup"
 	const step = "scripts/install.sh` installs the"
@@ -378,7 +365,6 @@ func TestYAMLString(t *testing.T) {
 	}
 }
 
-// A block's text reaches only the forms of its channel.
 func TestBlocksStayInTheirChannel(t *testing.T) {
 	_, frags, err := Source()
 	if err != nil {
@@ -423,7 +409,6 @@ func TestLoadRejectsABrokenSource(t *testing.T) {
 	}
 }
 
-// The short prime names the command and the skill and stays small.
 func TestPrime(t *testing.T) {
 	out := string(Prime())
 	if len(out) > 1200 {
@@ -436,8 +421,6 @@ func TestPrime(t *testing.T) {
 	}
 }
 
-// The whole prime is the cli channel only, without the file inbox fallback,
-// and small enough for a session-start hook; the rules point at prime.
 func TestPrimeFull(t *testing.T) {
 	out, err := PrimeFull()
 	if err != nil {
@@ -513,7 +496,6 @@ func embeddedReferences(t *testing.T) []string {
 	return out
 }
 
-// Every embedded file is in the tree once, byte for byte, and listed once.
 func TestDocsListsEveryReference(t *testing.T) {
 	files := docs(t)
 	if files[0].Path != "SKILL.md" {
@@ -590,7 +572,6 @@ func TestDocsFrontmatter(t *testing.T) {
 	}
 }
 
-// The checked-in skills/agentfeedback-docs/ is the render, with nothing more.
 func TestCheckedInDocsSkillIsTheRender(t *testing.T) {
 	const dir = "../../skills/agentfeedback-docs"
 	want := map[string][]byte{}

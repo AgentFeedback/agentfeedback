@@ -1,20 +1,5 @@
-// Package canonjson writes canonical JSON as the v1 contract defines it,
-// byte by byte, from the write path's JSON tree.
-//
-// Canonical form is UTF-8 with no whitespace. Object members are sorted by
-// the byte order of their UTF-8 keys, which is code point order, at every
-// level. Arrays keep their order. Numbers are written verbatim from their
-// json.Number spelling. Strings are escaped minimally: '"', '\\', LF, CR and
-// TAB by name, the other C0 controls as \u00xx, everything else raw.
-//
-// The writer never uses encoding/json's encoder: it HTML-escapes and escapes
-// U+2028 and U+2029, which canonical form forbids.
-//
-// The tree is map[string]any, []any, string, json.Number, bool and nil. Any
-// other Go value is a programming error and panics, like pkg/schema; so is a
-// json.Number that is not spelled as a JSON number or a string that is not
-// valid UTF-8, since either would make the output not JSON. The decoder
-// never produces them; the checks guard hand-built trees.
+// docs/implementation-rules/pkg-canonjson.md#never-encodingjson
+// docs/implementation-rules/pkg-canonjson.md#input-contract
 package canonjson
 
 import (
@@ -28,19 +13,15 @@ import (
 
 const hexDigits = "0123456789abcdef"
 
-// Marshal returns the canonical form of v.
 func Marshal(v any) []byte {
 	return Append(nil, v)
 }
 
-// Sum returns the lower-case hex SHA-256 digest of the canonical form of v:
-// the content identity digest when v is the identity tree.
 func Sum(v any) string {
 	digest := sha256.Sum256(Marshal(v))
 	return hex.EncodeToString(digest[:])
 }
 
-// Append appends the canonical form of v to dst and returns the result.
 func Append(dst []byte, v any) []byte {
 	switch x := v.(type) {
 	case nil:
@@ -93,10 +74,7 @@ func Append(dst []byte, v any) []byte {
 	}
 }
 
-// AppendString appends s as a canonical JSON string to dst and returns the
-// result. It assumes s is valid UTF-8 and copies every byte that needs no
-// escape through unchanged, so non-ASCII text is never re-encoded. Append
-// checks validity before calling it; direct callers own that check.
+// docs/implementation-rules/pkg-canonjson.md#input-contract
 func AppendString(dst []byte, s string) []byte {
 	dst = append(dst, '"')
 	for i := 0; i < len(s); i++ {
@@ -123,8 +101,6 @@ func AppendString(dst []byte, s string) []byte {
 	return append(dst, '"')
 }
 
-// isNumber reports whether s is spelled as an RFC 8259 number:
-// -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
 func isNumber(s string) bool {
 	i, n := 0, len(s)
 	if i < n && s[i] == '-' {

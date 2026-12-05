@@ -1,8 +1,3 @@
-// Package harness wires the agentfeedback binary into the coding-agent
-// harnesses it knows: a skill and the hooks running agentfeedback hook (or an
-// MCP entry instead) per harness, recorded in a manifest so uninstall removes exactly what install
-// added. User files are edited byte for byte and backed up before the first
-// change.
 package harness
 
 import (
@@ -25,25 +20,21 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// Modes of a wired harness.
 const (
 	ModeCLI = "cli"
 	ModeMCP = "mcp"
 )
 
-// Item kinds recorded in the manifest.
 const (
-	KindSkillFile  = "skill_file"
-	KindJSONMember = "json_member"
-	KindJSONElem   = "json_element"
-	KindTOMLBlock  = "toml_block"
-	KindPluginFile = "plugin_file"
-	KindClaudeMCP  = "claude_mcp"
-	// KindManagedSection is the marked section in an instruction file.
+	KindSkillFile      = "skill_file"
+	KindJSONMember     = "json_member"
+	KindJSONElem       = "json_element"
+	KindTOMLBlock      = "toml_block"
+	KindPluginFile     = "plugin_file"
+	KindClaudeMCP      = "claude_mcp"
 	KindManagedSection = "managed_section"
 )
 
-// Roles group items into the columns a status shows.
 const (
 	RoleSkill    = "skill"
 	RoleMCP      = "mcp"
@@ -54,34 +45,21 @@ const (
 	RoleRule     = "rule"
 )
 
-// Env is everything the package reads from the machine; tests replace each
-// part.
 type Env struct {
 	Home     string
 	Getenv   func(string) string
 	LookPath func(string) (string, error)
-	// Exec runs a command and returns its combined output. setenv overrides
-	// variables of the environment; an empty value unsets one.
-	Exec func(ctx context.Context, setenv map[string]string, name string, args ...string) ([]byte, error)
-	// Version, when set, reports the version of an agentfeedback binary;
-	// Status fills HarnessStatus.BinaryVersion with it.
-	Version func(path string) string
+	Exec     func(ctx context.Context, setenv map[string]string, name string, args ...string) ([]byte, error)
+	Version  func(path string) string
 
-	// codexAt, claudeAt, geminiAt and copilotAt are the locations a manifest
-	// recorded, used instead of the environment's for a harness it records;
-	// claudeAtSet is whether CLAUDE_CONFIG_DIR was set at that install.
 	codexAt, claudeAt, geminiAt, copilotAt string
 	claudeAtSet                            bool
 
-	// Only production environments opt in; manually constructed test Envs
-	// probe their current Exec on every call.
 	openCodeVersion *openCodeVersionCache
 }
 
-// Names lists every harness the package knows.
 func Names() []string { return append([]string(nil), names...) }
 
-// CanonicalName resolves the legacy OpenCode input alias.
 func CanonicalName(name string) string {
 	if name == "opencode" {
 		return "opencode-v1"
@@ -89,7 +67,6 @@ func CanonicalName(name string) string {
 	return name
 }
 
-// Known reports whether name is a harness the package knows.
 func Known(name string) bool {
 	name = CanonicalName(name)
 	for _, n := range names {
@@ -109,7 +86,6 @@ func (e Env) xdgConfig() string {
 	return filepath.Join(e.Home, ".config")
 }
 
-// xdgCache is ${XDG_CACHE_HOME:-~/.cache}.
 func (e Env) xdgCache() string {
 	if d := e.Getenv("XDG_CACHE_HOME"); d != "" && filepath.IsAbs(d) {
 		return d
@@ -118,10 +94,8 @@ func (e Env) xdgCache() string {
 	return filepath.Join(e.Home, ".cache")
 }
 
-// SpawnErrorPath is the file a plugin writes when it cannot start the hook
-// command for the harness.
 func (e Env) SpawnErrorPath(name string) string {
-	// Keep the existing plugin-owned error file location.
+	// docs/implementation-rules/internal-harness.md#manifest-compatibility
 	if name == "opencode-v1" {
 		name = "opencode"
 	}
@@ -139,8 +113,6 @@ func (e Env) codexHome() string {
 	return filepath.Join(e.Home, ".codex")
 }
 
-// geminiCLIDir is Gemini CLI's .gemini directory: $GEMINI_CLI_HOME/.gemini
-// when the variable is an absolute path, otherwise ~/.gemini.
 func (e Env) geminiCLIDir() string {
 	if e.geminiAt != "" {
 		return e.geminiAt
@@ -152,8 +124,6 @@ func (e Env) geminiCLIDir() string {
 	return e.geminiDir()
 }
 
-// claudeDir is ${CLAUDE_CONFIG_DIR:-~/.claude}; Claude Code keeps its
-// settings and skills there.
 func (e Env) claudeDir() string {
 	if e.claudeAt != "" {
 		return e.claudeAt
@@ -165,8 +135,6 @@ func (e Env) claudeDir() string {
 	return filepath.Join(e.Home, ".claude")
 }
 
-// claudeSet reports whether CLAUDE_CONFIG_DIR is in force, even when it
-// names ~/.claude: Claude Code then keeps .claude.json inside it.
 func (e Env) claudeSet() bool {
 	if e.claudeAt != "" {
 		return e.claudeAtSet
@@ -176,9 +144,6 @@ func (e Env) claudeSet() bool {
 	return d != "" && filepath.IsAbs(d)
 }
 
-// claudeJSON is the file holding Claude Code's user-scope MCP servers:
-// $CLAUDE_CONFIG_DIR/.claude.json when the variable is set, otherwise
-// ~/.claude.json.
 func (e Env) claudeJSON() string {
 	if e.claudeSet() {
 		return filepath.Join(e.claudeDir(), ".claude.json")
@@ -187,17 +152,13 @@ func (e Env) claudeJSON() string {
 	return filepath.Join(e.Home, ".claude.json")
 }
 
-// withRecorded returns e using the Codex, Claude Code, Gemini CLI and Copilot
-// locations the manifest recorded for the harnesses it records, with a note
-// per harness whose location differs from the environment's.
 func (e Env) withRecorded(m *Manifest) (Env, map[string]string) {
 	notes := map[string]string{}
 	if m.Harnesses["codex"] != nil && m.CodexHome != "" && m.CodexHome != e.codexHome() {
 		e.codexAt = m.CodexHome
 		notes["codex"] = "codex was installed with CODEX_HOME=" + m.CodexHome + "; using that location"
 	}
-	// A manifest without gemini_cli_home was written by a build that
-	// always used ~/.gemini.
+	// docs/implementation-rules/internal-harness.md#manifest-compatibility
 	gemini := m.GeminiCLIHome
 	if gemini == "" {
 		gemini = filepath.Join(e.Home, ".gemini")
@@ -206,7 +167,7 @@ func (e Env) withRecorded(m *Manifest) (Env, map[string]string) {
 		e.geminiAt = gemini
 		notes["gemini-cli"] = "gemini-cli was installed into " + gemini + "; using that location"
 	}
-	// Legacy manifests always installed Copilot into ~/.copilot.
+	// docs/operate.md#wire-the-harnesses
 	copilot := m.CopilotHome
 	if copilot == "" {
 		copilot = filepath.Join(e.Home, ".copilot")
@@ -215,8 +176,6 @@ func (e Env) withRecorded(m *Manifest) (Env, map[string]string) {
 		e.copilotAt = copilot
 		notes["copilot"] = "copilot was installed into " + copilot + "; using that location"
 	}
-	// A manifest without claude_config_dir_set names a directory other
-	// than ~/.claude only when CLAUDE_CONFIG_DIR was set.
 	set := m.ClaudeConfigDirSet || m.ClaudeConfigDir != filepath.Join(e.Home, ".claude")
 	if m.Harnesses["claude-code"] != nil && m.ClaudeConfigDir != "" &&
 		(m.ClaudeConfigDir != e.claudeDir() || set != e.claudeSet()) {
@@ -231,8 +190,6 @@ func (e Env) withRecorded(m *Manifest) (Env, map[string]string) {
 	return e, notes
 }
 
-// recordLocations stores the locations the run used for the harnesses the
-// manifest keeps.
 func (e Env) recordLocations(m *Manifest) {
 	m.CodexHome, m.ClaudeConfigDir, m.ClaudeConfigDirSet, m.GeminiCLIHome = "", "", false, ""
 	m.CopilotHome = ""
@@ -252,12 +209,10 @@ func (e Env) recordLocations(m *Manifest) {
 
 func (e Env) opencodeDir() string { return filepath.Join(e.xdgConfig(), "opencode") }
 
-// ManifestPath is ${XDG_CONFIG_HOME:-~/.config}/agentfeedback/install.json.
 func (e Env) ManifestPath() string {
 	return filepath.Join(e.xdgConfig(), "agentfeedback", "install.json")
 }
 
-// Detect reports how the harness was found: "binary", "dir" or "no".
 func (e Env) Detect(name string) string {
 	name = CanonicalName(name)
 	if name == "opencode-v1" {
@@ -269,7 +224,7 @@ func (e Env) Detect(name string) string {
 		}
 	}
 	if name == "opencode-v2" {
-		// The shared config directory alone detects V1, never V2.
+		// docs/operate.md#wire-the-harnesses
 		if _, err := e.LookPath("opencode"); err == nil && e.OpenCodeMajor() == 2 {
 			return "binary"
 		}
@@ -284,8 +239,6 @@ func (e Env) Detect(name string) string {
 		if err != nil {
 			continue
 		}
-		// "agent" is a common name; it counts only when it resolves into a
-		// Cursor installation.
 		if name == "cursor" && b == "agent" {
 			resolved, err := filepath.EvalSymlinks(p)
 			if err != nil || !strings.Contains(strings.ToLower(resolved), "cursor") {
@@ -304,7 +257,6 @@ func (e Env) Detect(name string) string {
 	return "no"
 }
 
-// OpenCodeUnknownVersion explains the fail-closed automatic detection policy.
 const OpenCodeUnknownVersion = "cannot determine a supported OpenCode version (1.x or 2.x); automatic OpenCode wiring was skipped; name opencode-v1 or opencode-v2 explicitly once you have verified the version"
 
 type openCodeVersionCache struct {
@@ -312,9 +264,7 @@ type openCodeVersionCache struct {
 	major int
 }
 
-// WithOpenCodeVersionCache returns an Env whose copies share a lazy version
-// probe. Call it after configuring Exec and LookPath; call it again after
-// replacing either dependency to start a fresh cache.
+// docs/implementation-rules/internal-harness.md#opencode-version-probe
 func (e Env) WithOpenCodeVersionCache() Env {
 	e.openCodeVersion = &openCodeVersionCache{}
 	return e
@@ -322,8 +272,7 @@ func (e Env) WithOpenCodeVersionCache() Env {
 
 var openCodeVersionLine = regexp.MustCompile(`^(?:opencode )?v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
 
-// OpenCodeMajor returns the installed binary's major version, or zero when
-// unavailable or unparseable. Version probing never uses the API credential.
+// docs/implementation-rules/internal-harness.md#opencode-version-probe
 func (e Env) OpenCodeMajor() int {
 	if cache := e.openCodeVersion; cache != nil {
 		cache.once.Do(func() { cache.major = e.probeOpenCodeMajor() })
@@ -358,8 +307,6 @@ func (e Env) probeOpenCodeMajor() int {
 	return major
 }
 
-// SkillPath is the SKILL.md install writes for the harness, in its first
-// skills directory; "" for a harness without one.
 func (e Env) SkillPath(name string) string {
 	d := e.skillDirs(name)
 	if len(d) == 0 {
@@ -369,8 +316,6 @@ func (e Env) SkillPath(name string) string {
 	return filepath.Join(d[0], "agentfeedback", "SKILL.md")
 }
 
-// SkillPaths is every SKILL.md install writes for the harness, one per
-// skills directory.
 func (e Env) SkillPaths(name string) []string {
 	var out []string
 	for _, d := range e.skillDirs(name) {
@@ -380,9 +325,6 @@ func (e Env) SkillPaths(name string) []string {
 	return out
 }
 
-// DocsDir is the agentfeedback-docs skill directory install --docs writes
-// for the harness, in its first skills directory; "" for a harness without
-// one.
 func (e Env) DocsDir(name string) string {
 	d := e.skillDirs(name)
 	if len(d) == 0 {
@@ -392,20 +334,12 @@ func (e Env) DocsDir(name string) string {
 	return filepath.Join(d[0], "agentfeedback-docs")
 }
 
-// TriageDir is the name of the agentfeedback-triage skill directory in a
-// skills directory.
 const TriageDir = "agentfeedback-triage"
 
-// ruleSection is the global instruction section; a variable so tests can
-// stand in for another binary's version of it.
 var ruleSection = RuleSection
 
-// docsFiles is the docs skill tree; a variable so tests can stand in for
-// another binary's version of it.
 var docsFiles = skillgen.Docs
 
-// triageFiles is the triage skill tree; a variable so tests can stand in for
-// another binary's version of it.
 var triageFiles = skillgen.Triage
 
 func jsonString(s string) []byte {
@@ -417,8 +351,6 @@ func jsonString(s string) []byte {
 	return bytes.TrimSpace(buf.Bytes())
 }
 
-// obj builds a compact JSON object from ordered key/value pairs; a value is
-// raw JSON.
 func obj(kv ...string) []byte {
 	var b strings.Builder
 	b.WriteByte('{')
@@ -437,52 +369,31 @@ func obj(kv ...string) []byte {
 
 func str(s string) string { return string(jsonString(s)) }
 
-// commandHook is the Claude Code and Codex hook group running command.
 func commandHook(command string) []byte {
 	return obj("hooks", "["+string(obj("type", str("command"), "command", str(command), "timeout", "5"))+"]")
 }
 
-// desire is what install wants for one harness, plus the notes it reports.
 type desire struct {
 	items []Item
 	notes []string
 }
 
-// Options is the requested wiring.
 type Options struct {
-	Mode     string
-	Reminder bool
-	// ReminderAsked is whether Reminder was given on the command line; the
-	// notes about a reminder that does not apply appear only then.
+	Mode          string
+	Reminder      bool
 	ReminderAsked bool
-	// NoHooks leaves out every hook, the session-start reminder included.
-	NoHooks bool
-	// Docs adds the agentfeedback-docs skill, in either mode.
-	Docs bool
-	// Triage adds the agentfeedback-triage skill, in either mode.
-	Triage bool
-	// noSkillDir is set per harness by wiring: the harness has no skills
-	// directory, so its session-start hook prints the whole guidance.
-	noSkillDir bool
-	Server     string
-	Binary     string
+	NoHooks       bool
+	Docs          bool
+	Triage        bool
+	noSkillDir    bool
+	Server        string
+	Binary        string
 }
 
-// ServerLocal is the Server of the local target: no URL, the data-directory
-// database. Its MCP entry is a stdio entry running Binary's mcp command.
 const ServerLocal = "local"
 
-// stdio reports whether the MCP entry for o is a stdio entry: always when
-// the binary is known, so a server target gets the same entry as the local
-// one (agentfeedback mcp --server relays to it and the key stays out of
-// the harness files); the URL entry only for a server target whose
-// binary is unknown.
 func (o Options) stdio() bool { return o.Server == ServerLocal || o.Binary != "" }
 
-// stdioArgs are the arguments of the stdio entry's command: mcp for the
-// local target, which follows the configuration as every command does, and
-// mcp --server <URL> for a server target, so the entry always relays to
-// that server and never falls back to the local database.
 func (o Options) stdioArgs() []string {
 	if o.Server == ServerLocal {
 		return []string{"mcp"}
@@ -491,8 +402,6 @@ func (o Options) stdioArgs() []string {
 	return []string{"mcp", "--server", o.Server}
 }
 
-// desired computes the items for name; files are read through p so the
-// choice of an OpenCode config file sees the planned state.
 func (p *plan) desired(name string, o Options) (desire, error) {
 	d, err := p.wiring(name, o)
 	if err != nil {
@@ -531,17 +440,8 @@ func (p *plan) desired(name string, o Options) (desire, error) {
 	return p.settleRoots(d), nil
 }
 
-// externalTrees are the skill directories that, found unrecorded and not
-// adoptable, are left as they are rather than refused: a skills CLI or a hub
-// installs these two.
 var externalTrees = []string{"agentfeedback", TriageDir}
 
-// settleRoots decides, per skill directory the items write into, what an
-// existing directory the manifest records nothing of becomes: one holding
-// only files the items write, byte for byte, is adopted (see adoptableDir);
-// any other agentfeedback or agentfeedback-triage directory, or a link, is
-// left as it is, its items dropped and a note added (external); any other
-// one is refused when its files are added.
 func (p *plan) settleRoots(d desire) desire {
 	want := map[string]map[string][]byte{}
 	var roots []string
@@ -582,8 +482,6 @@ func externalNote(root string) string {
 	return root + " already exists and agentfeedback install did not write it; left as is (remove it and run agentfeedback install again to get this binary's " + filepath.Base(root) + " skill)"
 }
 
-// unrecorded reports whether root exists (a directory or a link) while the
-// manifest records nothing of it as written by install.
 func (p *plan) unrecorded(root string) bool {
 	if _, err := os.Lstat(root); err != nil {
 		return false
@@ -592,11 +490,6 @@ func (p *plan) unrecorded(root string) bool {
 	return !p.ownsBelow(root) && !slices.Contains(p.man.DirsCreated, root)
 }
 
-// adoptableDir reports whether root is a directory, not a link, holding at
-// least one file and nothing but files of want with exactly its bytes, in
-// directories want's files lie in; it then returns those directories, root first, parents
-// before children. Such a directory is what an install interrupted before
-// its manifest write leaves, and install records it as its own.
 func adoptableDir(root string, want map[string][]byte) ([]string, bool) {
 	info, err := os.Lstat(root)
 	if err != nil || !info.IsDir() {
@@ -640,8 +533,6 @@ func adoptableDir(root string, want map[string][]byte) ([]string, bool) {
 	return dirs, true
 }
 
-// treeWant is what install writes into the skill directory root, by its
-// name, for the status of an unrecorded one.
 func treeWant(root string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	switch filepath.Base(root) {
@@ -664,20 +555,9 @@ func treeWant(root string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// pluginNote is the note of a harness whose agentfeedback plugin provides
-// the skill.
 const pluginNote = "the agentfeedback plugin provides the skill; install wires the rule and hooks only"
 
-// pluginSkill reports whether the harness's plugin registry lists an
-// enabled user-scope agentfeedback plugin, which carries the skill itself:
-// Claude Code's plugins/installed_plugins.json with an
-// agentfeedback@<marketplace> entry holding a "scope": "user" record, not
-// set to false under enabledPlugins in settings.json (claude plugin disable
-// writes false; install writes true), or a
-// [plugins."agentfeedback@<marketplace>"] table in Codex's config.toml whose
-// enabled is absent or true. The registries are only read, and one that is
-// missing or does not parse lists no plugin; a settings.json that cannot be
-// read disables none.
+// docs/implementation-rules/internal-harness.md#skill-directories-and-status
 func (e Env) pluginSkill(name string) bool {
 	const prefix = "agentfeedback@"
 	switch name {
@@ -737,8 +617,6 @@ func (e Env) pluginSkill(name string) bool {
 	return false
 }
 
-// wiring is the skill, the hook and the rule in the global instruction
-// file, or the MCP entry, of the mode.
 func (p *plan) wiring(name string, o Options) (desire, error) {
 	var d desire
 	a := adapterOf(name)
@@ -795,10 +673,6 @@ func (p *plan) wiring(name string, o Options) (desire, error) {
 	return d, nil
 }
 
-// ManualMCP is the MCP entry install --mcp would add for the harness against
-// server (a stdio entry running binary when binary is known), for wiring it by
-// hand; it writes nothing. The OpenCode config file is chosen from what is
-// on disk.
 func (e Env) ManualMCP(name, server, binary string) (Item, error) {
 	p := newPlan(e, newManifest())
 	d, err := p.wiring(name, Options{Mode: ModeMCP, Server: server, Binary: binary})
@@ -826,9 +700,6 @@ func fileItem(kind, role, path string, content []byte) Item {
 	return Item{Kind: kind, Role: role, File: path, SHA256: sha(content), content: content}
 }
 
-// opencodeConfig picks the OpenCode file for the MCP entry: the first of
-// opencode.jsonc and opencode.json with a top-level mcp member, else an
-// existing opencode.jsonc, else opencode.json.
 func (p *plan) opencodeConfig() (string, error) {
 	dir := p.env.opencodeDir()
 	jsonc, plain := filepath.Join(dir, "opencode.jsonc"), filepath.Join(dir, "opencode.json")
@@ -859,11 +730,7 @@ func (p *plan) opencodeConfig() (string, error) {
 	return plain, nil
 }
 
-// pluginHelper is the code every plugin and extension shares: run spawns
-// the hook with the payload on stdin, collects its stdout and resolves with
-// it, or with "" after 5 s (2 s for Cline) or on any failure; a failure to start the hook
-// is recorded in SPAWN_ERR for doctor. It never throws. typed adds the
-// TypeScript annotations.
+// docs/implementation-rules/internal-harness.md#generated-plugins
 func pluginHelper(bin, spawnErr, harness string, typed bool) string {
 	t := func(ts string) string {
 		if typed {
@@ -874,7 +741,7 @@ func pluginHelper(bin, spawnErr, harness string, typed bool) string {
 	}
 	timeout := "5000"
 	if harness == "cline" {
-		// Cline gives hooks three seconds; return before its hook timeout.
+		// docs/operate.md#wire-the-harnesses
 		timeout = "2000"
 	}
 
@@ -1027,8 +894,7 @@ export const AgentFeedback = async ({ client, directory }) => ({
 `)
 }
 
-// opencodeV2Plugin is the OpenCode 2 plugin: a plain { id, setup } default
-// export (Plugin.define is the identity, so no dependency is needed).
+// docs/implementation-rules/internal-harness.md#generated-plugins
 func opencodeV2Plugin(bin, spawnErr string) []byte {
 	return []byte(pluginHelper(bin, spawnErr, "opencode-v2", false) + `
 // The event stream reaches every loaded location instance of the plugin, so
@@ -1156,8 +1022,6 @@ export default function (pi: any) {
 `)
 }
 
-// candidateFiles lists every file install can write for any harness under
-// this environment.
 func (e Env) candidateFiles() []string {
 	var out []string
 	for _, a := range registry {
@@ -1175,8 +1039,6 @@ func (e Env) candidateFiles() []string {
 	return out
 }
 
-// ancestors lists the directories above path up to, not including, home or
-// the filesystem root.
 func ancestors(path, home string) []string {
 	var out []string
 	for d := filepath.Dir(path); d != home && filepath.Dir(d) != d; d = filepath.Dir(d) {
@@ -1186,8 +1048,7 @@ func ancestors(path, home string) []string {
 	return out
 }
 
-// validateManifest refuses a manifest that names a path install never
-// writes, so uninstall cannot be pointed at an arbitrary file.
+// docs/implementation-rules/internal-harness.md#manifest-safety
 func (e Env) validateManifest(m *Manifest, mpath string) error {
 	files := map[string]bool{}
 	backups := map[string]bool{}
@@ -1202,10 +1063,6 @@ func (e Env) validateManifest(m *Manifest, mpath string) error {
 	for _, d := range ancestors(mpath, e.Home) {
 		dirs[d] = true
 	}
-	// The docs and triage skills' files follow the binary's version, so any
-	// clean path beneath one of their directories is accepted, and so are
-	// those directories; treeRole maps each directory to the role of the
-	// items beneath it.
 	treeRole := map[string]string{}
 	for _, a := range registry {
 		for _, sd := range a.SkillDirs(e) {
@@ -1219,7 +1076,6 @@ func (e Env) validateManifest(m *Manifest, mpath string) error {
 			}
 		}
 	}
-	// roleUnder is the role of the skill tree x lies beneath, or "".
 	roleUnder := func(x string) string {
 		if !filepath.IsAbs(x) || filepath.Clean(x) != x {
 			return ""
@@ -1244,7 +1100,6 @@ func (e Env) validateManifest(m *Manifest, mpath string) error {
 			if it.File == "" || files[it.File] {
 				continue
 			}
-			// Only a skill tree's own files lie beneath its directory.
 			if role := roleUnder(it.File); role == "" || it.Kind != KindSkillFile || it.Role != role {
 				return bad(it.File)
 			}

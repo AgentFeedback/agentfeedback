@@ -23,8 +23,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// installEnv is a hermetic machine: HOME holds every file install may
-// touch (the XDG directories included), PATH holds only bin.
 type installEnv struct {
 	home, bin, exe, claudeLog string
 }
@@ -59,8 +57,6 @@ func newInstallEnv(t *testing.T) installEnv {
 	return e
 }
 
-// fakeClaude puts a claude on PATH that logs its arguments; add-json fails
-// with "already exists" when the marker file exists.
 func (e installEnv) fakeClaude(t *testing.T) string {
 	t.Helper()
 	marker := filepath.Join(filepath.Dir(e.bin), "claude-has-agentfeedback")
@@ -86,9 +82,6 @@ func putFile(t *testing.T, path, data string, mode fs.FileMode) {
 	}
 }
 
-// snapshot is every directory under root, and every file with its content
-// and, under "<file> (mode)", its mode; a symbolic link is recorded as
-// "-> target" and not followed.
 func snapshot(t *testing.T, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -141,7 +134,6 @@ func sameTree(t *testing.T, what string, got, want map[string]string) {
 	}
 }
 
-// seed writes realistic existing configuration for every harness.
 func (e installEnv) seed(t *testing.T) {
 	t.Helper()
 	h := e.home
@@ -299,7 +291,6 @@ func TestInstall_EveryAdapterRoundTrip(t *testing.T) {
 							t.Errorf("backup %s does not equal the original (%v)", path, err)
 						}
 					}
-					// The seeded files each combination edits in place.
 					edits := map[string]bool{
 						"claude-code/cli": true, "codex/mcp": true, "cursor/cli": true, "cursor/mcp": true, "opencode-v1/mcp": true, "opencode-v2/mcp": true, "omp/mcp": true,
 						"copilot/mcp": true, "antigravity/cli": true, "antigravity/mcp": true, "devin/cli": true, "devin/mcp": true,
@@ -378,7 +369,6 @@ func TestInstall_WiredContent(t *testing.T) {
 		t.Errorf("settings.json mode %v, want 0600 kept", st.Mode().Perm())
 	}
 
-	// --mcp on opencode puts the member into the jsonc file that has mcp.
 	if r, _ := installRun(t, "install", "opencode", "--mcp"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
@@ -464,7 +454,6 @@ func TestInstall_ForeignRefusals(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newInstallEnv(t)
 			e.seed(t)
-			// Another harness planned first must not be written either.
 			mustName := tt.setup(e, t)
 			before := snapshot(t, e.home)
 			args := append([]string{"install", "pi", tt.harness}, tt.args...)
@@ -472,17 +461,13 @@ func TestInstall_ForeignRefusals(t *testing.T) {
 			if r.code != 1 || out["status"] != "error" || !strings.Contains(out["message"].(string), mustName) {
 				t.Fatalf("%+v", r)
 			}
-			// Steps with claude commands run first, so even claude's own
-			// refusal comes before pi's files are written, and the run's
-			// first manifest write is taken back.
+			// docs/implementation-rules/cmd-agentfeedback.md#install
 			sameTree(t, "after a refusal", snapshot(t, e.home), before)
 		})
 	}
 }
 
-// TestInstall_ClaudeMCPServerChangeRemovesFirst: the entry names its
-// server, so a change of server changes the entry, which claude cannot
-// update in place: the old one is removed first.
+// docs/implementation-rules/cmd-agentfeedback.md#install
 func TestInstall_ClaudeMCPServerChangeRemovesFirst(t *testing.T) {
 	e := newInstallEnv(t)
 	e.fakeClaude(t)
@@ -517,7 +502,6 @@ func TestInstall_ModifiedSkillRefused(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	sameTree(t, "after refusal", snapshot(t, e.home), before)
-	// Uninstall leaves the edited file and says so.
 	r, _ = installRun(t, "uninstall", "claude-code")
 	if r.code != 0 || !strings.Contains(r.stdout, "modified since install and is left in place") {
 		t.Fatalf("%+v", r)
@@ -561,8 +545,6 @@ func TestInstall_ServerResolution(t *testing.T) {
 	}
 
 	t.Run("none configured, not a terminal", func(t *testing.T) {
-		// Nothing configured and no manifest installs for local mode: there
-		// is nothing to configure, so no next step.
 		e := newInstallEnv(t)
 		r, out := installRun(t, "install", "claude-code")
 		if r.code != 0 || out["status"] != "installed" || out["next"] != nil || strings.Contains(r.stderr, "next:") ||
@@ -571,8 +553,6 @@ func TestInstall_ServerResolution(t *testing.T) {
 		}
 	})
 	t.Run("--mcp in local mode", func(t *testing.T) {
-		// Nothing configured resolves to local, whose MCP entry is a stdio
-		// entry: no URL and no key, so no key warning.
 		e := newInstallEnv(t)
 		r, out := installRun(t, "install", "omp", "--mcp")
 		if r.code != 0 || out["status"] != "installed" || manifestServer(t, e) != serverLocal ||
@@ -727,8 +707,6 @@ func TestSkillReminder(t *testing.T) {
 	}
 }
 
-// spoolOne writes one due entry bound to destination into the data
-// directory's spool, the way the client spools it.
 func spoolOne(t *testing.T, data, destination string) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -779,9 +757,6 @@ func TestFlushHook(t *testing.T) {
 		_, cache := isolate(t)
 		oldSend, old, oldFlush := flushHookSend, flushHookDeadline, flushHookFlush
 		flushHookSend, flushHookDeadline = 300*time.Millisecond, 3*time.Second
-		// The bookkeeping after the cancelled send is stretched well past
-		// the send deadline, so a hook that stops waiting at the send
-		// deadline returns before it, every time.
 		var finished atomic.Bool
 		flushHookFlush = func(ctx context.Context, c *client.Client) client.FlushReport {
 			rep := c.Flush(ctx)
@@ -817,8 +792,6 @@ func TestFlushHook(t *testing.T) {
 		if !finished.Load() {
 			t.Fatal("the hook returned before the flush finished its bookkeeping")
 		}
-		// The flush finished its bookkeeping after the cancelled send: the
-		// entry is released, not left claimed, with one more attempt.
 		entries, _ := os.ReadDir(client.SpoolDir(data))
 		if len(entries) != 1 || strings.Contains(entries[0].Name(), "inflight") {
 			t.Fatalf("spool after the hook: %v", entries)
@@ -859,8 +832,6 @@ func TestFlushHook(t *testing.T) {
 		}
 	})
 	t.Run("other destination", func(t *testing.T) {
-		// An entry bound to another server is left in place without a
-		// request, a log line or a word.
 		isolate(t)
 		var hits atomic.Int64
 		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
@@ -884,8 +855,6 @@ func TestFlushHook(t *testing.T) {
 		}
 	})
 	t.Run("malformed config", func(t *testing.T) {
-		// A due entry makes the hook read the config; a malformed one is
-		// logged once, and the hook still prints nothing and exits 0.
 		cfg, cache := isolate(t)
 		putFile(t, cfg, "url = [\n", 0o600)
 		data := dataRoot(t)
@@ -900,8 +869,6 @@ func TestFlushHook(t *testing.T) {
 		}
 	})
 	t.Run("inbox only", func(t *testing.T) {
-		// The hook never ingests the inbox, so an inbox file alone makes it
-		// return before reading the config: a malformed one logs nothing.
 		cfg, cache := isolate(t)
 		putFile(t, cfg, "url = [\n", 0o600)
 		putFile(t, filepath.Join(dataRoot(t), "inbox", "a.json"), `{"kind":"friction","summary":"s"}`, 0o600)
@@ -914,9 +881,6 @@ func TestFlushHook(t *testing.T) {
 		}
 	})
 	t.Run("undecodable entry", func(t *testing.T) {
-		// An entry that cannot be decoded counts as due, so the hook goes on
-		// to Flush (which quarantines it) instead of returning early. The
-		// hook flushes in remote mode only.
 		isolate(t)
 		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		defer srv.Close()
@@ -963,7 +927,6 @@ func notesOf(out map[string]any) string {
 	return b.String()
 }
 
-// readOnly makes dir unwritable until the test ends or restore is called.
 func readOnly(t *testing.T, dir string) (restore func()) {
 	t.Helper()
 	if os.Getuid() == 0 {
@@ -1079,7 +1042,6 @@ func TestUninstall_EntriesRemovedByHand(t *testing.T) {
 	if r, _ := installRun(t, "install", "omp", "--mcp"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	// The user takes the entry out again by hand.
 	putFile(t, omp, before[".omp/agent/mcp.json"], 0o644)
 	r, out := installRun(t, "uninstall", "omp")
 	if r.code != 0 || out["backups"] != nil {
@@ -1093,7 +1055,6 @@ func TestInstall_OrphanBackup(t *testing.T) {
 	e.seed(t)
 	omp := filepath.Join(e.home, ".omp", "agent", "mcp.json")
 	before := snapshot(t, e.home)
-	// An interrupted run left a backup equal to the file: it is taken over.
 	putFile(t, omp+harness.BackupSuffix, before[".omp/agent/mcp.json"], 0o644)
 	if r, _ := installRun(t, "install", "omp", "--mcp"); r.code != 0 {
 		t.Fatalf("%+v", r)
@@ -1105,7 +1066,6 @@ func TestInstall_OrphanBackup(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	sameTree(t, "after uninstall", snapshot(t, e.home), before)
-	// One that differs from the file is still refused.
 	putFile(t, omp+harness.BackupSuffix, "{}\n", 0o644)
 	if r, out := installRun(t, "install", "omp", "--mcp"); r.code != 1 || !strings.Contains(fmt.Sprint(out["message"]), "already exists and the install manifest does not record it") {
 		t.Fatalf("%+v", r)
@@ -1153,9 +1113,6 @@ func TestInstall_ClaudeConfigDir(t *testing.T) {
 	}
 	sameTree(t, "after uninstall", snapshot(t, e.home), before)
 
-	// With a relocated configuration the entry is read from
-	// <dir>/.claude.json: listed without the entry, uninstall leaves claude
-	// alone; ~/.claude.json naming it does not count.
 	if r, _ := installRun(t, "install", "claude-code", "--mcp", "--server", "https://feedback.example.test"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
@@ -1185,8 +1142,6 @@ func TestInstall_SymlinkedSkillDir(t *testing.T) {
 	if err := os.Symlink(src, link); err != nil {
 		t.Fatal(err)
 	}
-	// A linked skill directory install did not write is left as it is: the
-	// rest is wired and the skill reads as external, until uninstall.
 	before := snapshot(t, src)
 	r, out := installRun(t, "install", "claude-code")
 	if r.code != 0 || harnessField(t, out, "claude-code", "skill") != "external" || harnessField(t, out, "claude-code", "hook") != "wired" ||
@@ -1242,9 +1197,6 @@ func TestUninstall_BackupMissingOrReplaced(t *testing.T) {
 	}
 }
 
-// writeClaudeJSON stands in for the state claude keeps in the .claude.json
-// at path: no entry for "", a stdio entry running entry's mcp command for
-// an absolute path (with args, default mcp), else a URL entry.
 func writeClaudeJSON(t *testing.T, path, entry string, args ...string) {
 	t.Helper()
 	servers := ""
@@ -1384,7 +1336,6 @@ func TestInstall_DivergedFile(t *testing.T) {
 	}
 	path := filepath.Join(e.home, ".claude", "settings.json")
 	data, _ := os.ReadFile(path)
-	// The harness rewrites its own file; the next install still edits it.
 	putFile(t, path, strings.Replace(string(data), `"model": "opus",`, `"model": "opus", "theme": "dark",`, 1), 0o600)
 	if r, _ := installRun(t, "install", "claude-code", "--with-reminder"); r.code != 0 {
 		t.Fatalf("%+v", r)
@@ -1392,7 +1343,6 @@ func TestInstall_DivergedFile(t *testing.T) {
 	if m := readManifest(t, e); !m.Files[path].Diverged {
 		t.Fatalf("not marked diverged: %+v", m.Files[path])
 	}
-	// A later install leaves the mark in place.
 	if r, _ := installRun(t, "install", "claude-code"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
@@ -1547,8 +1497,6 @@ func TestInstall_SymlinkedConfig(t *testing.T) {
 	}
 	sameTree(t, "after uninstall", snapshot(t, e.home), before)
 
-	// Every configuration file kind: a JSONC member, a TOML block, a JSON
-	// member at the top level.
 	for _, tt := range []struct{ harness, file, mode string }{
 		{"cursor", ".cursor/mcp.json", "--mcp"},
 		{"codex", ".codex/config.toml", "--mcp"},
@@ -1683,7 +1631,6 @@ func TestInstall_ClaudeRunsWithRecordedConfigDir(t *testing.T) {
 	if r, _ := installRun(t, "uninstall", "claude-code"); r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	// Installed with the default directory: claude runs with it unset.
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	if r, _ := installRun(t, "install", "claude-code", "--mcp", "--server", "https://feedback.example.test"); r.code != 0 {
 		t.Fatalf("%+v", r)
@@ -1717,8 +1664,6 @@ func TestInstall_SymlinkedPluginFile(t *testing.T) {
 	}
 }
 
-// docsTree is the docs skill as install --docs writes it, relative to its
-// directory, with the directories it holds.
 func docsTree(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := skillgen.Docs()
@@ -1792,7 +1737,6 @@ func TestInstall_Docs(t *testing.T) {
 				}
 				sameTree(t, "second install", snapshot(t, e.home), installed)
 
-				// Without --docs the docs skill goes, directories and all.
 				r, out = installRun(t, args...)
 				if r.code != 0 || out["status"] != "installed" || harnessField(t, out, name, "docs") != "-" {
 					t.Fatalf("install without --docs: %+v", r)
@@ -1854,8 +1798,6 @@ func TestInstall_DocsForeignAndModified(t *testing.T) {
 	}
 }
 
-// A manifest written by another version names docs files this binary does
-// not have; it is still valid, and its files are removed.
 func TestInstall_ManifestValidationDocs(t *testing.T) {
 	e := newInstallEnv(t)
 	e.seed(t)
@@ -1894,8 +1836,6 @@ func TestInstall_ManifestValidationDocs(t *testing.T) {
 	}
 }
 
-// claudeStub puts a claude on PATH that logs CLAUDE_CONFIG_DIR and its
-// arguments, one line per call, to the returned file.
 func (e installEnv) claudeStub(t *testing.T) string {
 	t.Helper()
 	log := filepath.Join(filepath.Dir(e.bin), "claude-env.log")
@@ -1904,7 +1844,6 @@ func (e installEnv) claudeStub(t *testing.T) string {
 	return log
 }
 
-// rawManifest is the manifest as JSON members.
 func rawManifest(t *testing.T, e installEnv) map[string]any {
 	t.Helper()
 	var m map[string]any
@@ -1919,10 +1858,9 @@ func rawManifest(t *testing.T, e installEnv) map[string]any {
 func TestInstall_ClaudeConfigDirLocations(t *testing.T) {
 	const srv, mcpURL = "https://feedback.example.test", "https://feedback.example.test/mcp"
 	for _, tt := range []struct {
-		name string
-		dir  string // CLAUDE_CONFIG_DIR below HOME; "" leaves it unset
-		json string // the .claude.json Claude Code reads, below HOME
-		// wrong are the other candidate .claude.json files, below HOME.
+		name  string
+		dir   string
+		json  string
 		wrong []string
 	}{
 		{"set to home .claude", ".claude", ".claude/.claude.json", []string{".claude.json"}},
@@ -1954,7 +1892,6 @@ func TestInstall_ClaudeConfigDirLocations(t *testing.T) {
 			if m.ClaudeConfigDir != dir || m.ClaudeConfigDirSet != (tt.dir != "") {
 				t.Errorf("manifest records %q set=%v", m.ClaudeConfigDir, m.ClaudeConfigDirSet)
 			}
-			// omitempty: a manifest from before the member means unset.
 			set, present := rawManifest(t, e)["claude_config_dir_set"]
 			if tt.dir == "" && present || tt.dir != "" && set != true {
 				t.Errorf("claude_config_dir_set = %v, present %v", set, present)
@@ -2023,8 +1960,6 @@ func TestInstall_ClaudeConfigDirLocations(t *testing.T) {
 	}
 }
 
-// The set-ness install recorded decides how claude runs later, even when
-// the directory is the same ~/.claude.
 func TestInstall_ClaudeRecordedSetness(t *testing.T) {
 	const srv = "https://feedback.example.test"
 	t.Run("installed set, uninstalled unset", func(t *testing.T) {
@@ -2064,9 +1999,6 @@ func TestInstall_ClaudeRecordedSetness(t *testing.T) {
 	})
 }
 
-// A manifest written before claude_config_dir_set existed recorded a
-// directory other than ~/.claude only when CLAUDE_CONFIG_DIR was set, and
-// claude ran with it: later runs keep both.
 func TestInstall_ClaudeLegacyRelocatedManifest(t *testing.T) {
 	for _, env := range []string{"same", "unset"} {
 		t.Run(env, func(t *testing.T) {
@@ -2103,8 +2035,7 @@ func TestInstall_ClaudeLegacyRelocatedManifest(t *testing.T) {
 	}
 }
 
-// The manifest written before claude mcp remove still names the location,
-// so an uninstall interrupted there is retried against the same file.
+// docs/implementation-rules/cmd-agentfeedback.md#install
 func TestUninstall_CheckpointKeepsClaudeLocation(t *testing.T) {
 	cp, err := exec.LookPath("cp")
 	if err != nil {
@@ -2135,7 +2066,6 @@ func TestUninstall_CheckpointKeepsClaudeLocation(t *testing.T) {
 
 func readLogFile(path string) string { data, _ := os.ReadFile(path); return string(data) }
 
-// compactJSON is doc in compact form, for comparing JSON values.
 func compactJSON(t *testing.T, doc []byte) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -2221,8 +2151,6 @@ func TestInstall_SecondWaveContent(t *testing.T) {
 	}
 	run("uninstall", "all")
 
-	// Against a server the entry is the stdio entry running mcp --server
-	// with that server: it relays there, and no key reference is written.
 	out = run("install", "copilot", "antigravity", "devin", "kiro", "cline", "amp", "vscode", "--mcp")
 	stdio := stdioMember(e.exe, "mcp", "--server", "https://feedback.example.test")
 	for _, n := range []string{"copilot", "antigravity", "devin", "kiro", "cline", "amp", "vscode"} {
@@ -2233,7 +2161,6 @@ func TestInstall_SecondWaveContent(t *testing.T) {
 	}
 	run("uninstall", "all")
 
-	// Amp's settings.jsonc wins when it exists.
 	putFile(t, filepath.Join(h, ".config", "amp", "settings.jsonc"), "{\n  // mine\n}\n", 0o644)
 	run("install", "amp", "--mcp")
 	member(".config/amp/settings.jsonc", []string{"amp.mcpServers"}, stdioMember(e.exe, "mcp", "--server", "https://feedback.example.test")["amp"].want)
@@ -2435,16 +2362,12 @@ func TestInstall_SymlinkedManifestStillWritten(t *testing.T) {
 	if err := os.Symlink(real, mpath); err != nil {
 		t.Fatal(err)
 	}
-	// A run that changes the manifest is not refused because the manifest is
-	// a link.
 	if r, out := installRun(t, "install", "claude-code", "--with-reminder"); r.code != 0 || out["status"] != "installed" {
 		t.Fatalf("%+v", r)
 	}
 }
 
-// A Homebrew cask links <prefix>/bin/agentfeedback to a versioned Caskroom
-// directory that the next brew upgrade deletes; install must wire the link,
-// never the versioned target (on Linux os.Executable reports the target).
+// docs/operate.md#wire-the-harnesses
 func TestInstall_WiresPackageManagerSymlink(t *testing.T) {
 	e := newInstallEnv(t)
 	cask := filepath.Join(filepath.Dir(e.bin), "Caskroom", "agentfeedback", "4.6.2", "agentfeedback")

@@ -23,18 +23,14 @@ import (
 )
 
 const (
-	submissionsPath = "/api/v1/submissions"
-	// listMax and listMaxWithPayload are the server's list limits.
+	submissionsPath    = "/api/v1/submissions"
 	listMax            = 500
 	listMaxWithPayload = 100
 	installCheckKind   = "install-check"
 )
 
-// nowFunc is the clock relative --since and --until count back from.
 var nowFunc = time.Now
 
-// apiErr maps a failed request to a userError. A 400's details go to stderr
-// one per line; a 404 is reported by the caller when it names an id.
 func apiErr(err error, stderr io.Writer) error {
 	var ae *client.APIError
 	var te *client.TransportError
@@ -64,8 +60,6 @@ func apiErr(err error, stderr io.Writer) error {
 	return err
 }
 
-// describeErr is the message apiErr would give, without printing details;
-// it is for errors reported inside another message.
 func describeErr(err error) string {
 	var ae *client.APIError
 	if errors.As(err, &ae) && ae.Status == http.StatusBadRequest {
@@ -75,13 +69,10 @@ func describeErr(err error) string {
 	return apiErr(err, io.Discard).Error()
 }
 
-// submissionPath is the route of one submission, built from the parsed id.
 func submissionPath(id int64) string {
 	return submissionsPath + "/" + strconv.FormatInt(id, 10)
 }
 
-// idErr is apiErr for a request that names one submission: 404 is that
-// submission missing.
 func idErr(err error, id int64, stderr io.Writer) error {
 	var ae *client.APIError
 	if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
@@ -91,8 +82,6 @@ func idErr(err error, id int64, stderr io.Writer) error {
 	return apiErr(err, stderr)
 }
 
-// parseInterleaved parses flags given anywhere among the positional
-// arguments; "--" ends the flags.
 func parseInterleaved(fs *flag.FlagSet, args []string, stderr io.Writer) ([]string, error) {
 	var pos []string
 	for {
@@ -111,8 +100,7 @@ func parseInterleaved(fs *flag.FlagSet, args []string, stderr io.Writer) ([]stri
 	}
 }
 
-// flagsTerminated examines only tokens consumed by a successful flag parse.
-// A string flag may consume "--" as its value, not as a terminator.
+// docs/implementation-rules/cmd-agentfeedback.md#read-commands
 func flagsTerminated(fs *flag.FlagSet, consumed []string) bool {
 	for i := 0; i < len(consumed); i++ {
 		arg := consumed[i]
@@ -130,7 +118,6 @@ func flagsTerminated(fs *flag.FlagSet, consumed []string) bool {
 	return false
 }
 
-// parseIDs reads positive submission ids.
 func parseIDs(args []string) ([]int64, error) {
 	ids := make([]int64, 0, len(args))
 	for _, a := range args {
@@ -144,13 +131,11 @@ func parseIDs(args []string) ([]int64, error) {
 	return ids, nil
 }
 
-// multiFlag is a repeatable string flag.
 type multiFlag []string
 
 func (m *multiFlag) String() string     { return strings.Join(*m, ",") }
 func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
-// filterParams maps the plain filter flags to their query parameters.
 var filterParams = []struct{ flag, param, usage string }{
 	{"kind", "kind", "only this kind (lifts the default install-check exclusion)"},
 	{"schema-version", "schema_version", "only this schema version"},
@@ -169,7 +154,6 @@ var filterParams = []struct{ flag, param, usage string }{
 	{"q", "q", "case-insensitive substring of the summary or a payload string"},
 }
 
-// filters holds the shared filter flags of list and stats.
 type filters struct {
 	fs        *flag.FlagSet
 	values    map[string]*string
@@ -196,8 +180,7 @@ func addFilters(fs *flag.FlagSet) *filters {
 	return f
 }
 
-// query returns the parameters of the flags given; the server rejects empty
-// values, so a flag not given is never sent.
+// docs/implementation-rules/cmd-agentfeedback.md#read-commands
 func (f *filters) query() (url.Values, error) {
 	set := visited(f.fs)
 	if *f.open && *f.processed {
@@ -232,8 +215,6 @@ func (f *filters) query() (url.Values, error) {
 	return q, nil
 }
 
-// defaultExclusion adds exclude_kind=install-check unless a kind is named or
-// --include-kind names install-check.
 func defaultExclusion(q url.Values, kindGiven bool, include []string) {
 	if kindGiven {
 		return
@@ -246,7 +227,6 @@ func defaultExclusion(q url.Values, kindGiven bool, include []string) {
 	q.Add("exclude_kind", installCheckKind)
 }
 
-// visited is the set of flags given on the command line.
 func visited(fs *flag.FlagSet) map[string]bool {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -256,11 +236,8 @@ func visited(fs *flag.FlagSet) map[string]bool {
 
 var relativeTime = regexp.MustCompile(`^([0-9]+)([mhdw])$`)
 
-// maxRelative bounds a relative time: 100 years.
 const maxRelative = 100 * 8766 * time.Hour
 
-// parseTimeFlag accepts RFC 3339 as given or <n>m|h|d|w, turned into now
-// minus n as UTC RFC 3339.
 func parseTimeFlag(name, v string) (string, error) {
 	if m := relativeTime.FindStringSubmatch(v); m != nil {
 		n, err := strconv.ParseInt(m[1], 10, 64)
@@ -281,7 +258,6 @@ func parseTimeFlag(name, v string) (string, error) {
 	return v, nil
 }
 
-// listPage is the part of a list response the commands read.
 type listPage struct {
 	Submissions  []json.RawMessage `json:"submissions"`
 	Total        int64             `json:"total"`
@@ -290,9 +266,6 @@ type listPage struct {
 	NextAfterID  *int64            `json:"next_after_id"`
 }
 
-// nextCursor returns the cursor of the next page, nil at the end. The
-// cursor must move strictly in its direction, and a page that claims more
-// must not be empty.
 func nextCursor(p listPage, prev *int64, after bool) (*int64, error) {
 	if !p.HasMore {
 		return nil, nil
@@ -314,7 +287,6 @@ func nextCursor(p listPage, prev *int64, after bool) (*int64, error) {
 	return next, nil
 }
 
-// row is a list item or record, as the human and TSV output read it.
 type row struct {
 	ID            int64           `json:"id"`
 	UID           string          `json:"uid"`
@@ -336,7 +308,6 @@ type row struct {
 	Payload       json.RawMessage `json:"payload"`
 }
 
-// truncate keeps the first n characters and marks a cut with an ellipsis.
 func truncate(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -345,14 +316,12 @@ func truncate(s string, n int) string {
 	return string([]rune(s)[:n]) + "…"
 }
 
-// clean folds runs of line breaks and tabs into one space and makes every
-// other control character visible as U+FFFD.
+// docs/implementation-rules/cmd-agentfeedback.md#read-commands
 func clean(s string) string {
 	return safe(strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' || r == '\t' }), " "))
 }
 
-// safe replaces C0 controls other than line feed, DEL and C1 controls with
-// U+FFFD, so nothing a submitter wrote can drive a terminal.
+// docs/implementation-rules/cmd-agentfeedback.md#read-commands
 func safe(s string) string {
 	return strings.Map(func(r rune) rune {
 		if (r < 0x20 && r != '\n') || (r >= 0x7f && r <= 0x9f) {
@@ -415,7 +384,6 @@ func tsvRow(w io.Writer, r row, payload bool) {
 	fmt.Fprintln(w, strings.Join(vals, "\t"))
 }
 
-// writeBody prints an API body as one line.
 func writeBody(w io.Writer, body []byte) error {
 	body = bytes.TrimRight(body, "\n")
 	_, err := w.Write(append(body[:len(body):len(body)], '\n'))
@@ -423,7 +391,6 @@ func writeBody(w io.Writer, body []byte) error {
 	return err
 }
 
-// writeCompact prints an API body as one compact line.
 func writeCompact(w io.Writer, body []byte) error {
 	var buf bytes.Buffer
 	if err := json.Compact(&buf, body); err != nil {
@@ -435,7 +402,6 @@ func writeCompact(w io.Writer, body []byte) error {
 
 const listSynopsis = "list [filters] [--limit N] [--before-id N | --after-id N] [--include payload] [--all] [--json | --tsv] [--local | --server URL]"
 
-// runList prints one page of submissions, or every page with --all.
 func runList(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("list")
 	mf := addModeFlags(fs)
@@ -474,11 +440,9 @@ func runList(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 		cursor = beforeID
 	}
 	if set["before-id"] && after {
-		// Sent as given: the server names the conflict.
 		q.Set("before_id", strconv.FormatInt(*beforeID, 10))
 	}
-	// A given --limit is always sent, 0 included, so the server names a bad
-	// one; only --all's page size is implicit.
+	// docs/implementation-rules/cmd-agentfeedback.md#read-commands
 	switch {
 	case set["limit"]:
 		q.Set("limit", strconv.Itoa(*limit))
@@ -511,8 +475,6 @@ func runList(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 		if err := json.Unmarshal(res.Body, &page); err != nil {
 			return errBadResponse("list", err)
 		}
-		// The header waits for the first page, so a failed request prints
-		// nothing on stdout.
 		if *asTSV && !headerDone {
 			tsvHeader(stdout, withPayload)
 			headerDone = true
@@ -557,7 +519,6 @@ func runList(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	}
 }
 
-// listFooter prints the count and, when there is more, the flag that pages on.
 func listFooter(w io.Writer, page listPage, shown int, after bool) {
 	fmt.Fprintf(w, "%d of %d", shown, page.Total)
 	switch {
@@ -569,7 +530,6 @@ func listFooter(w io.Writer, page listPage, shown int, after bool) {
 	fmt.Fprintln(w)
 }
 
-// runGet prints one record.
 func runGet(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("get")
 	mf := addModeFlags(fs)
@@ -601,8 +561,6 @@ func runGet(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return printRecord(stdout, res.Body)
 }
 
-// printRecord prints the scalar members as name: value lines in record
-// order, then each object or array member as indented JSON.
 func printRecord(w io.Writer, body []byte) error {
 	members, err := orderedMembers(body)
 	if err != nil {
@@ -632,13 +590,11 @@ func printRecord(w io.Writer, body []byte) error {
 	return nil
 }
 
-// member is one top-level member of a JSON object.
 type member struct {
 	name string
 	raw  json.RawMessage
 }
 
-// orderedMembers returns an object's members in document order, values raw.
 func orderedMembers(body []byte) ([]member, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
@@ -661,7 +617,6 @@ func orderedMembers(body []byte) ([]member, error) {
 	return out, nil
 }
 
-// statsBody is the part of a stats response the human output reads.
 type statsBody struct {
 	Total     int64 `json:"total"`
 	Open      int64 `json:"open"`
@@ -689,7 +644,6 @@ type statsBody struct {
 	} `json:"series"`
 }
 
-// runStats prints the aggregates over the filtered rows.
 func runStats(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("stats")
 	mf := addModeFlags(fs)

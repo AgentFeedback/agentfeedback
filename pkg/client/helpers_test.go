@@ -18,7 +18,6 @@ const testKey = "sekrit-key-123"
 
 var t0 = time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
 
-// testEnv is a client over a temp cache with a settable clock.
 type testEnv struct {
 	c      *Client
 	data   string
@@ -39,7 +38,6 @@ func newTestEnv(t *testing.T, url string, hc *http.Client) *testEnv {
 	return e
 }
 
-// af1Files lists the af1- names in dir.
 func af1Files(t *testing.T, dir string) []string {
 	t.Helper()
 	des, err := os.ReadDir(dir)
@@ -70,7 +68,6 @@ func readEntry(t *testing.T, path string) entry {
 	return e
 }
 
-// sentHead reads kind and key from a request body.
 func sentHead(r *http.Request) (kind, key string) {
 	data, _ := io.ReadAll(r.Body)
 	var h struct {
@@ -94,7 +91,6 @@ func problemBody(w http.ResponseWriter, status int, msg string) {
 	fmt.Fprintf(w, `{"error":"x","message":%q,"request_id":"body-rid","details":[{"code":"c1","pointer":"/a","message":"m1"}]}`, msg)
 }
 
-// acceptingServer answers 201 naming what was sent and counts requests.
 func acceptingServer(t *testing.T, hits *atomic.Int64) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -107,8 +103,6 @@ func acceptingServer(t *testing.T, hits *atomic.Int64) *httptest.Server {
 	return srv
 }
 
-// spoolEntry writes a ready entry bound to the client's destination into
-// spool/ under name.
 func (e *testEnv) spoolEntry(t *testing.T, name, kind, key string, created, notBefore time.Time) {
 	t.Helper()
 	en := e.c.newEntry(kind, key, []byte(fmt.Sprintf(`{"kind":%q,"key":%q,"summary":"s"}`, kind, key)), created)

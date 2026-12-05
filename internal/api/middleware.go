@@ -18,15 +18,11 @@ func ctxWithRequestID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, requestIDKey, id)
 }
 
-// RequestIDFromContext returns the request id attached by the middleware.
 func RequestIDFromContext(ctx context.Context) string {
 	id, _ := ctx.Value(requestIDKey).(string)
 	return id
 }
 
-// responseRecorder captures the status code and byte count for logging and
-// metrics while staying transparent to handlers that need flushing (the
-// export streams).
 type responseRecorder struct {
 	http.ResponseWriter
 	status  int
@@ -49,12 +45,9 @@ func (rr *responseRecorder) Write(b []byte) (int, error) {
 	return n, err
 }
 
-// Unwrap lets http.ResponseController reach the real writer (Flush, deadlines).
 func (rr *responseRecorder) Unwrap() http.ResponseWriter { return rr.ResponseWriter }
 
-// recoverPanic turns a panicking handler into a 500 JSON response instead of a
-// dropped connection. http.ErrAbortHandler is re-panicked: it is the
-// deliberate abort the server handles itself.
+// docs/implementation-rules/internal-api.md#middleware-logging-and-metrics
 func recoverPanic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -72,8 +65,7 @@ func recoverPanic(next http.Handler) http.Handler {
 	})
 }
 
-// validRequestID reports whether a caller's X-Request-Id is echoed: 1 to 128
-// bytes of [A-Za-z0-9._-].
+// docs/implementation-rules/internal-api.md#middleware-logging-and-metrics
 func validRequestID(id string) bool {
 	if len(id) == 0 || len(id) > 128 {
 		return false
@@ -89,22 +81,17 @@ func validRequestID(id string) bool {
 	return true
 }
 
-// newRequestID is a generated request id: 16 random bytes in hex.
 func newRequestID() string {
 	var buf [16]byte
 	_, _ = rand.Read(buf[:])
 	return hex.EncodeToString(buf[:])
 }
 
-// WithNewRequestID attaches a generated request id to ctx, for a call that
-// does not pass through the HTTP middleware (a stdio MCP tool call), so its
-// Error body and log lines carry one as an HTTP request's do.
 func WithNewRequestID(ctx context.Context) context.Context {
 	return ctxWithRequestID(ctx, newRequestID())
 }
 
-// requestID echoes a well-formed caller X-Request-Id or generates one, so a
-// client retry can be correlated with the server's log lines.
+// docs/implementation-rules/internal-api.md#middleware-logging-and-metrics
 func requestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-Id")
@@ -116,9 +103,7 @@ func requestID(next http.Handler) http.Handler {
 	})
 }
 
-// observe records metrics (when they are enabled) and writes the access log.
-// Operational endpoints are left out of the log: they are polled every few
-// seconds and would bury everything else.
+// docs/implementation-rules/internal-api.md#middleware-logging-and-metrics
 func (s *Server) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -130,10 +115,6 @@ func (s *Server) observe(next http.Handler) http.Handler {
 		if status == 0 {
 			status = http.StatusOK
 		}
-		// ServeMux sets Pattern on the request it routes, so the innermost
-		// match wins. A miss under /api/v1/ keeps the outer pattern /api/v1/;
-		// any other miss has none and is labelled unmatched. Either way a
-		// scanner cannot create unbounded metric series.
 		route := r.Pattern
 		if route == "" {
 			route = "unmatched"

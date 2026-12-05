@@ -74,7 +74,7 @@ func captureEnvelope(env sessions.Env, c sessions.CaptureCandidate, m sessions.C
 		}
 	}
 	counts := scrub.Tree(e)
-	// Source identity and revision must survive metadata scrubbing unchanged.
+	// docs/implementation-rules/internal-capture.md#envelope-and-parts
 	e["key"], e["harness"] = "session-"+shaText(c.Harness+"\x00"+c.SessionID+"\x00"+revision), c.Harness
 	return e, counts, true
 }
@@ -89,8 +89,7 @@ func assembledBytes(envelope map[string]any, transcript string) int64 {
 	return n
 }
 
-// splitTranscript bounds both raw UTF-8 bytes and canonical serialized request
-// bytes. Prefer a complete line; a single oversized line is split at codepoints.
+// docs/implementation-rules/internal-capture.md#envelope-and-parts
 func splitTranscript(text string, cap int) []string {
 	if cap > maxRawPart {
 		cap = maxRawPart
@@ -104,8 +103,6 @@ func splitTranscript(text string, cap int) []string {
 		for n > 0 && n < len(text) && !utf8.RuneStart(text[n]) {
 			n--
 		}
-		// Quotes/hash/object framing is fixed; count escapes without allocating
-		// repeated multi-megabyte JSON strings during partition selection.
 		escaped, fit := 0, 0
 		for i := range n {
 			cost := 1

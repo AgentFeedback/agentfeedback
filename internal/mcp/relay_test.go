@@ -19,8 +19,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/mcp"
 )
 
-// connectRelay builds the relay over remote and opens an SDK client session
-// on it over in-memory transports.
 func connectRelay(t *testing.T, remote *sdk.ClientSession, f mcp.ContextFrom) *sdk.ClientSession {
 	t.Helper()
 	srv, err := mcp.NewRelay(context.Background(), mcp.RelayConfig{
@@ -48,11 +46,6 @@ func connectRelay(t *testing.T, remote *sdk.ClientSession, f mcp.ContextFrom) *s
 	return cs
 }
 
-// TestRelay_ServesWhatStdioServes: the relay over a server's /mcp lists
-// exactly the tools the local stdio server lists, schemas included, serves
-// the server's instructions, forwards calls and the server's tool errors
-// unchanged, resolves context_from locally and forwards the body, and
-// answers a call the server never gets as an unavailable tool error.
 func TestRelay_ServesWhatStdioServes(t *testing.T) {
 	e := newEnv(t, api.Config{})
 	remote := e.connect(t, "/mcp", "")
@@ -101,10 +94,6 @@ func TestRelay_ServesWhatStdioServes(t *testing.T) {
 	}
 }
 
-// fakeRemote is a stateful MCP server over HTTP: tool echo answers its
-// arguments, tool boom answers a JSON-RPC error, tools/list also advertises
-// tools with no or a non-object input schema, and drop makes it answer 404
-// to the first session from then on, as a server that ended that session.
 type fakeRemote struct {
 	srv       *httptest.Server
 	drop      atomic.Bool
@@ -170,14 +159,12 @@ func (f *fakeRemote) dial(ctx context.Context) (*sdk.ClientSession, error) {
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, &sdk.ClientOptions{Logger: mcp.DiscardLogger}).
 		Connect(ctx, &sdk.StreamableClientTransport{Endpoint: f.srv.URL, DisableStandaloneSSE: true, MaxRetries: -1}, nil)
 	if err == nil {
-		// The HTTP response can reach Connect before the handler records the
-		// session. Finish that bookkeeping before a test can drop or count it.
+		// docs/implementation-rules/internal-mcp.md#tests
 		<-f.connected
 	}
 	return cs, err
 }
 
-// relayOver builds the relay over a session with f and connects to it.
 func relayOver(t *testing.T, f *fakeRemote, reconnect bool, warn func(string)) *sdk.ClientSession {
 	t.Helper()
 	remote, err := f.dial(context.Background())
@@ -213,9 +200,6 @@ func relayOver(t *testing.T, f *fakeRemote, reconnect bool, warn func(string)) *
 	return cs
 }
 
-// TestRelay_SkipsUnusableTools: a remote tool with no input schema or a
-// non-object one is left out with one warning naming it, never a panic;
-// the others are served.
 func TestRelay_SkipsUnusableTools(t *testing.T) {
 	var warnings []string
 	cs := relayOver(t, newFakeRemote(t), false, func(m string) { warnings = append(warnings, m) })
@@ -228,8 +212,6 @@ func TestRelay_SkipsUnusableTools(t *testing.T) {
 	}
 }
 
-// TestRelay_ProtocolError: a JSON-RPC error the remote answers is a
-// bad_request tool error carrying its code and message, redacted.
 func TestRelay_ProtocolError(t *testing.T) {
 	cs := relayOver(t, newFakeRemote(t), false, nil)
 	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "boom", Arguments: map[string]any{}})
@@ -243,9 +225,6 @@ func TestRelay_ProtocolError(t *testing.T) {
 	}
 }
 
-// TestRelay_ReconnectsOnce: a call whose remote session the server ended is
-// retried once on a new session; without a way to reconnect it is an
-// unavailable tool error.
 func TestRelay_ReconnectsOnce(t *testing.T) {
 	f := newFakeRemote(t)
 	cs := relayOver(t, f, true, nil)

@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// seedTransfer stores ordinary, keyed, marked and redacted rows.
 func seedTransfer(t *testing.T, s *Service) {
 	t.Helper()
 	ctx := context.Background()
@@ -83,7 +82,6 @@ func TestExportImportRoundTrip(t *testing.T) {
 		t.Errorf("%d rows after re-import", n)
 	}
 
-	// A key taken under another uid: same hash is skipped, different is a conflict.
 	other, _, _ := newTestService(t)
 	mustCreate(t, other, `{"kind":"friction","key":"a","summary":"different"}`)
 	mustCreate(t, other, `{"kind":"review","key":"b","summary":"review","context":{"x":"y"},"payload":{"reviewers":[]}}`)
@@ -118,9 +116,7 @@ func TestImportFilters(t *testing.T) {
 
 var uidRe = regexp.MustCompile(`"uid":"[^"]*"`)
 
-// TestRoundTripReproducers: bodies whose stored envelope once failed to
-// re-import (a trimmed member cut before a space; a member moved under
-// payload at MaxDepth) export, import and export again byte-equal.
+// docs/implementation-rules/internal-core.md#import
 func TestRoundTripReproducers(t *testing.T) {
 	t.Parallel()
 	for name, body := range map[string]string{
@@ -203,8 +199,6 @@ func TestImportRejects(t *testing.T) {
 	if _, err := s.Import(ctx, big); asProblem(t, err).Status != 413 {
 		t.Errorf("oversize import: %v", err)
 	}
-	// A tombstone keeps its exported hash; an ordinary record whose payload
-	// looks like one is hashed like any other.
 	if _, err := s.Import(ctx, with(tombstone)); err != nil {
 		t.Errorf("tombstone import: %v", err)
 	}

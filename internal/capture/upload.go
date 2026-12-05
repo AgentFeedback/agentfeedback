@@ -42,8 +42,7 @@ func (r *pushRun) request(method, path string, body []byte) (*client.Response, e
 	return r.client.Do(ctx, method, path, nil, body)
 }
 
-// The hosted meta response currently has no prefix. Accept its documented
-// extension when present; absent/read-forbidden meta falls back to hostname.
+// docs/implementation-rules/internal-capture.md#upload-protocol
 func (r *pushRun) installation() (string, error) {
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
@@ -66,8 +65,6 @@ func (r *pushRun) installation() (string, error) {
 		return host, nil
 	}
 	var prefix string
-	// No prefix exists in today's hosted shape; future optional key metadata
-	// uses key.prefix. Never derive a prefix from the plaintext API key.
 	if key, ok := fields["key"]; ok {
 		if keyFields, err := decodeObject(key); err == nil {
 			_ = json.Unmarshal(keyFields["prefix"], &prefix)
@@ -181,8 +178,7 @@ func (r *pushRun) upload(c sessions.CaptureCandidate, m sessions.CaptureMeta, en
 	}); err != nil {
 		return result, err
 	}
-	// A concurrent attempt may have selected different mutable metadata.
-	// Do not send parts against a manifest this attempt did not reconstruct.
+	// docs/implementation-rules/internal-capture.md#upload-protocol
 	if !bytes.Equal(saved.Manifest, body) || saved.PartBytes != partBytes {
 		return result, errReceipt
 	}
@@ -219,7 +215,6 @@ func (r *pushRun) upload(c sessions.CaptureCandidate, m sessions.CaptureMeta, en
 			return result, errReceipt
 		}
 	}
-	// Complete has no request entity: not {}, not null, and no JSON framing.
 	resp, err = r.request(http.MethodPost, base+"/complete", nil)
 	if err != nil {
 		return result, err

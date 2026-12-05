@@ -1,17 +1,9 @@
-// The generated opencode-v2 plugin against a fake OpenCode 2 ctx and a fake
-// agentfeedback binary. Run by TestOpenCodeV2PluginNode in internal/harness,
-// which renders the plugins and sets:
-//   AF_PLUGIN          plugin whose BIN is the fake binary
-//   AF_PLUGIN_MISSING  plugin whose BIN does not exist
-//   AF_FAKE_LOG        log the fake binary appends "ARGS: $1 $2 $3" and its stdin to
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 const { AF_PLUGIN, AF_PLUGIN_MISSING, AF_FAKE_LOG } = process.env;
 
-// fakeCtx is one location instance at dir; sessions maps a session id to
-// its directory, and session.get throws for an unknown id.
 const sessions = { ses_1: "/work/dir", ses_b: "/work/b" };
 
 function fakeCtx(dir = "/work/dir") {
@@ -78,7 +70,6 @@ function fakeCtx(dir = "/work/dir") {
   };
 }
 
-// calls parses the fake binary's log into [{args, payload}].
 function calls() {
   if (!existsSync(AF_FAKE_LOG)) return [];
   const lines = readFileSync(AF_FAKE_LOG, "utf8").split("\n");
@@ -169,7 +160,7 @@ test("opencode-v2 plugin", async (t) => {
     f.puts.length = 0;
     f.emit({ id: "evt_unknown", type: "session.execution.succeeded", data: { sessionID: "ses_gone" } });
     await sleep(200);
-    // A hook run without a cwd would consume the pending note undelivered.
+    // docs/implementation-rules/tests.md#pluginsopencode-v2testmjs
     assert.deepEqual(calls(), []);
     assert.deepEqual(f.puts, []);
   });

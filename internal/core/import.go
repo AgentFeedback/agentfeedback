@@ -18,8 +18,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// Conflict is an imported record skipped because its (kind, key) names a
-// stored row under another uid with different content.
 type Conflict struct {
 	Line       int    `json:"line"`
 	UID        string `json:"uid"`
@@ -27,7 +25,6 @@ type Conflict struct {
 	Reason     string `json:"reason"`
 }
 
-// ImportWarning is a normalisation warning of an imported record.
 type ImportWarning struct {
 	Line    int    `json:"line"`
 	Code    string `json:"code"`
@@ -35,8 +32,6 @@ type ImportWarning struct {
 	Message string `json:"message"`
 }
 
-// ImportResult is the import response. FirstID and LastID are the ids
-// assigned to the first and last imported record, absent when none was.
 type ImportResult struct {
 	Imported  int             `json:"imported"`
 	Skipped   int             `json:"skipped"`
@@ -46,15 +41,12 @@ type ImportResult struct {
 	LastID    *int64          `json:"last_id,omitempty"`
 }
 
-// importRecord is one verified record line, ready to insert.
 type importRecord struct {
 	line     int
 	sub      store.Submission
 	warnings []schema.Detail
 }
 
-// recordMembers are the members of an export record line, the Submission
-// schema's properties; required ones are marked.
 var recordMembers = map[string]bool{
 	"id": true, "uid": true, "kind": true, "schema_version": true, "key": false, "summary": false,
 	"machine": false, "model": false, "harness": false, "project": false, "occurred_at": false,
@@ -62,37 +54,17 @@ var recordMembers = map[string]bool{
 	"verdict": false, "resolution": false, "ref": false, "processed_by": false, "redacted_at": false,
 }
 
-// requiredRecordMembers are recordMembers' required members in the
-// Submission schema's order, so a missing-member error is deterministic.
 var requiredRecordMembers = []string{"id", "uid", "kind", "schema_version", "payload", "content_hash", "created_at"}
 
-// envelopeMembers are the record members rebuilt into a body for the decoder.
 var envelopeMembers = []string{
 	"kind", "schema_version", "key", "summary", "machine", "model", "harness",
 	"project", "occurred_at", "context", "payload",
 }
 
-// uuidForm is an RFC 9562 UUID in 8-4-4-4-12 hex form: version 1 to 8 in
-// the third group's first digit, the RFC variant (8, 9, a or b) in the
-// fourth group's first digit.
 var uuidForm = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
 
-// ValidUID reports whether s has the form of a submission uid.
 func ValidUID(s string) bool { return uuidForm.MatchString(s) }
 
-// Import reads export format 2 and stores its records. The whole body is
-// verified before the write transaction opens (header export_format 2; the
-// trailer last, its count and sha256 matching the raw record lines; each
-// record line one strict JSON object), and any failure is 400
-// validation_error naming the 1-based line with nothing written. Envelope
-// members go through the decoder, so normalisation and limits are create's
-// (with ImportLimit as the body limit); warnings carry their line. An
-// ordinary record's content_hash is recomputed and must match; a tombstone
-// (redacted_at present) keeps its exported hash and reports no warnings.
-// In one write transaction, per record: an existing uid is skipped; an
-// existing (kind, key) under another uid is skipped, and listed in conflicts
-// when its hash differs; anything else is inserted with a new id, keeping
-// uid, created_at, occurred_at, the processing fields and redacted_at.
 func (s *Service) Import(ctx context.Context, body []byte) (ImportResult, error) {
 	if len(body) > ImportLimit {
 		return ImportResult{}, &Problem{
@@ -154,22 +126,9 @@ func (s *Service) Import(ctx context.Context, body []byte) (ImportResult, error)
 	return capImportWarnings(res), nil
 }
 
-// errDryRun rolls back a dry-run restore's transaction.
 var errDryRun = errors.New("dry run")
 
-// Restore reads export format 2 and stores its records keeping their ids: the
-// server-host restore path, never the API's import route. The body is
-// verified as Import verifies it, additionally rejecting MaxInt64 source IDs
-// before writing: SQLite cannot allocate after that ID. There is no body limit
-// (the file can be a whole database). In one write
-// transaction, per record in file order: an existing uid is skipped, so a
-// re-run is a no-op; an id held by another uid is skipped and listed in
-// conflicts as id_taken; an existing (kind, key) under another uid is
-// skipped, and listed as key_mismatch when its hash differs; anything else is
-// inserted with its exported id. The id sequence is then advanced past the
-// highest id in the stream, skipped records included, so restored ids are
-// never handed out again. A dry run runs the same transaction and rolls it
-// back, so its counts are a real run's.
+// docs/operate.md#restore-and-migration
 func (s *Service) Restore(ctx context.Context, body []byte, dryRun bool) (ImportResult, error) {
 	recs, err := verifyRestore(body)
 	if err != nil {
@@ -246,8 +205,6 @@ func (s *Service) Restore(ctx context.Context, body []byte, dryRun bool) (Import
 	return capImportWarnings(res), nil
 }
 
-// VerifyRestore validates an ID-preserving restore before opening its database.
-// A rejection is the same *Problem returned by Restore.
 func VerifyRestore(body []byte) error {
 	_, err := verifyRestore(body)
 	return err
@@ -271,12 +228,10 @@ func lineProblem(line int, code, pointer, format string, args ...any) *Problem {
 	return invalid(code, pointer, "line %d: %s", line, fmt.Sprintf(format, args...))
 }
 
-// verifyImport is the phase before any write: framing, digest and every
-// record line.
 func verifyImport(body []byte) ([]importRecord, error) {
 	lines := bytes.Split(body, []byte("\n"))
 	if n := len(lines); n > 0 && len(lines[n-1]) == 0 {
-		lines = lines[:n-1] // one newline after the trailer is allowed
+		lines = lines[:n-1]
 	}
 	for i, l := range lines {
 		if len(l) == 0 {
@@ -348,7 +303,6 @@ func find(members []member, name string) (json.RawMessage, bool) {
 	return nil, false
 }
 
-// verifyRecord checks one record line and rebuilds its row.
 func verifyRecord(line int, raw []byte) (importRecord, error) {
 	members, err := readObject(raw)
 	if err != nil {
@@ -453,8 +407,7 @@ func verifyRecord(line int, raw []byte) (importRecord, error) {
 		}
 	}
 
-	// Rebuild the envelope as a body. An inferred kind is left out so the
-	// decoder infers it again, as create did.
+	// docs/implementation-rules/internal-core.md#import
 	var b strings.Builder
 	b.WriteByte('{')
 	for _, name := range envelopeMembers {
@@ -509,12 +462,6 @@ func verifyRecord(line int, raw []byte) (importRecord, error) {
 	return importRecord{line: line, sub: sub, warnings: warnings}, nil
 }
 
-// capImportWarnings bounds the warnings of an import or restore response the
-// way the decoder bounds one record's (envelope.WarningsMax, WarningsBytes
-// over code and pointer, the closing entry included): the first entries in
-// line order stay, and one closing warnings_truncated entry, carrying the
-// line of the first withheld warning, counts the rest. Each record's own
-// list is already bounded by the decoder.
 func capImportWarnings(res ImportResult) ImportResult {
 	total := 0
 	for _, w := range res.Warnings {

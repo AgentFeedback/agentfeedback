@@ -66,19 +66,15 @@ IMAGE = "agentfeedback-playbooks"
 TAG_RE = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.(0|[1-9][0-9]*))?$")
 PLACEHOLDER_RE = re.compile(r"<[A-Za-z_]+>")
 KEY_RE = re.compile(r"[0-9a-f]{64}")
-# The harnesses client step 2.3 wires with the skill: every install harness
-# but vscode, which takes only the MCP entry.
+# docs/implementation-rules/scripts.md#playbookspy
 HARNESSES = (
     "claude-code", "codex", "cursor", "opencode-v1", "omp", "pi",
     "copilot", "antigravity", "devin", "kiro", "cline", "amp", "gemini-cli",
 )
-# Harnesses install wires without a hook; their hook column reads "-".
 NO_HOOK = ("kiro", "cline", "amp", "gemini-cli")
-STEP_TIMEOUT = 300  # seconds for one step's command
-SETUP_TIMEOUT = 900  # seconds for the image build
+STEP_TIMEOUT = 300
+SETUP_TIMEOUT = 900
 
-# The answers the gate gives in the human's place. A value is the placeholder
-# it fills or "yes" for a branch the human chose; unset is "no".
 HUMAN_INPUTS = {
     "AF_PLAYBOOK_HARNESS": "<harness> of client step 2.3, one of " + ", ".join(HARNESSES) + " (default claude-code)",
     "AF_PLAYBOOK_ADDRESS": "<address> of step S4: an explicit yes to exposure on that IPv4 address",
@@ -92,8 +88,6 @@ class GateError(Exception):
     pass
 
 
-# --- Parsing ---------------------------------------------------------------
-
 STEP_RE = re.compile(r"^(#{2,3}) Step ([0-9A-Z][0-9A-Z.]*): ")
 FENCE_RE = re.compile(r"^```(\S*)")
 
@@ -102,7 +96,7 @@ FENCE_RE = re.compile(r"^```(\S*)")
 class Block:
     lang: str
     text: str
-    after_outcome: bool  # the block follows an **Outcome:** marker
+    after_outcome: bool
 
 
 @dataclass
@@ -119,12 +113,10 @@ class Step:
         return [b.text for b in self.blocks if b.lang == "json" and b.after_outcome]
 
 
-OUTSIDE = ""  # the id under which parse() collects blocks outside every step
+OUTSIDE = ""
 
 
 def parse(text: str) -> dict[str, Step]:
-    """Steps by id. A step runs from its heading to the next heading of level
-    2 or 3; blocks anywhere else are collected under OUTSIDE."""
     outside = Step(OUTSIDE)
     steps: dict[str, Step] = {OUTSIDE: outside}
     cur: Step = outside
@@ -167,13 +159,9 @@ def parse(text: str) -> dict[str, Step]:
     return steps
 
 
-# --- Routes ----------------------------------------------------------------
-
 
 @dataclass
 class Ctx:
-    """What the run knows: the human's answers and what earlier steps printed."""
-
     values: dict[str, str]
     env: dict[str, str]
 
@@ -189,11 +177,9 @@ class Entry:
     doc: str
     step: str
     user: str
-    when: Callable[[Ctx], str | None] = lambda c: None  # a reason to skip, or None
-    expect: Check = lambda out, c: None  # raises GateError when Verify fails
-    stdin_key: bool = False  # the human types the server key (client step 2.2)
-    # A second command the step's Verify line names, run after the step's own
-    # and checked with probe_expect.
+    when: Callable[[Ctx], str | None] = lambda c: None
+    expect: Check = lambda out, c: None
+    stdin_key: bool = False
     probe: str | None = None
     probe_expect: Check = lambda out, c: None
 
@@ -327,12 +313,10 @@ def x_exposed(out: str, c: Ctx) -> None:
 
 
 def loopback(address: str) -> str:
-    """The address a client on this machine dials for a listen address."""
     return "127.0.0.1" if address == "0.0.0.0" else address
 
 
-# Step S4's Verify: step S3's curl against the new address ends in 401. The
-# loop also waits out the restart.
+# docs/implementation-rules/scripts.md#playbookspy
 S4_PROBE = r"for i in 1 2 3 4 5 6 7 8 9 10; do curl -sS -m 2 -w '\n%{http_code}\n' 'http://<probe>/api/v1/meta' && break; sleep 1; done"
 
 
@@ -349,7 +333,6 @@ def unless(name: str) -> Callable[[Ctx], str | None]:
 
 
 def client_route(user: str) -> list[Entry]:
-    """Client steps 2.3 to 3.2, as both playbooks run them."""
     return [
         Entry(CLIENT, "2.3", user, expect=x_init),
         Entry(CLIENT, "3.1", user, expect=x_doctor),
@@ -383,8 +366,6 @@ CLIENT_ROUTE = [
     Entry(CLIENT, "4", "client", expect=x_list),
 ]
 
-# The client playbook as an agent runs it when the human names no server:
-# step 1 asks and runs nothing, step 2.2 is skipped, and there is no server.
 LOCAL_ROUTE = [
     Entry(CLIENT, "0", "local", expect=x_platform),
     Entry(CLIENT, "2.1", "local", expect=x_binary),
@@ -396,13 +377,9 @@ ROUTES = {"client-local": LOCAL_ROUTE, "stack": STACK_ROUTE, "client": CLIENT_RO
 
 
 def begin(playbook: str, ctx: Ctx) -> None:
-    """Reset what one playbook's run knows: each installs its own binary, and
-    only the local one reports to no server."""
     ctx.values.pop("binary", None)
     ctx.values["target"] = "local" if playbook == "client-local" else "server"
 
-# Steps no route runs, and why. `check` still reads their structure; the
-# release's paste check into real harnesses covers what they do.
 EXCLUDED = {
     (CLIENT, "2.4"): "needs the claude or codex CLI and its plugin marketplace",
     (CLIENT, "2.5"): "needs npx and the third-party skills CLI from the npm registry",
@@ -411,7 +388,6 @@ EXCLUDED = {
 
 
 def check(docs: dict[str, str], routes: dict[str, list[Entry]] = ROUTES, excluded: dict = EXCLUDED) -> list[str]:
-    """Every problem with the playbooks' structure, as messages."""
     problems: list[str] = []
     parsed: dict[str, dict[str, Step]] = {}
     for name, text in docs.items():
@@ -438,7 +414,7 @@ def check(docs: dict[str, str], routes: dict[str, list[Entry]] = ROUTES, exclude
             if not covered:
                 continue
             if (name, sid) in excluded and not sh:
-                pass  # a step for humans, such as a text block for a chat app
+                pass
             elif len(sh) != (4 if name == CLIENT and sid == "2.2" else 1):
                 expected = 4 if name == CLIENT and sid == "2.2" else 1
                 problems.append(f"{where}: {len(sh)} sh blocks, expected {expected} command(s)")
@@ -462,8 +438,6 @@ def read_docs(root: Path = ROOT) -> dict[str, str]:
     return {n: (root / n).read_text(encoding="utf-8") for n in (CLIENT, STACK)}
 
 
-# --- Commands --------------------------------------------------------------
-
 
 def fill(cmd: str, values: dict[str, str]) -> str:
     for k, v in values.items():
@@ -479,19 +453,17 @@ def substitute(cmd: str, values: dict[str, str]) -> str:
     return cmd
 
 
-# Step 2.1 keeps the install.sh line of SHA256SUMS for `sha256sum -c`.
+# docs/implementation-rules/scripts.md#playbookspy
 VERIFY_LINE = "grep ' install\\.sh$' \"$d/SHA256SUMS\" >\"$d/install.sh.sha256\""
 
 
 def pin_release(cmd: str, tag: str, file_root: str | None) -> str:
-    """Client step 2.1 as its prose says for a named tag, and, for a local
-    release, with the release root replaced by its file:// copy."""
     run = cmd.find('bash "$d/install.sh"')
     need(
         cmd.count("latest/download/install.sh") == 1 and cmd.count("latest/download/SHA256SUMS") == 1 and cmd.count("latest/download") == 2 and cmd.count('bash "$d/install.sh"') == 1,
         "step 2.1's command no longer has the shape the gate pins",
     )
-    # install.sh runs only after its SHA256SUMS line is checked.
+    # docs/implementation-rules/scripts.md#playbookspy
     need(
         all(0 <= cmd.find(s) < run for s in (VERIFY_LINE, "sha256sum -c install.sh.sha256", "shasum -a 256 -c install.sh.sha256")),
         "step 2.1's command no longer checks install.sh against SHA256SUMS before running it",
@@ -504,8 +476,6 @@ def pin_release(cmd: str, tag: str, file_root: str | None) -> str:
 
 
 def local_init(cmd: str) -> str:
-    """Client step 2.3 as its prose says for "server": "local": --local at
-    the end."""
     need(re.fullmatch(r'"<binary>" init .*--json', cmd) is not None, "step 2.3's command no longer has the shape the gate extends")
     return cmd + " --local"
 
@@ -513,7 +483,6 @@ KEY_SOURCES = ("paste", "email", "agent", "enrol-token")
 
 
 def authentication_command(step: Step, ctx: Ctx) -> str:
-    """Select the documented source before deciding whether the fixture can run it."""
     source = ctx.answer("KEY_SOURCE") or "paste"
     command = step.sh()[KEY_SOURCES.index(source)]
     if source == "email":
@@ -529,15 +498,13 @@ def authentication_command(step: Step, ctx: Ctx) -> str:
 
 
 def commands(docs: dict[str, str], route: list[Entry], ctx: Ctx, tag: str, file_root: str | None):
-    """(entry, command or None, skip reason) in run order, resolving what is known."""
     parsed = {n: parse(t) for n, t in docs.items()}
     for e in route:
         reason = e.when(ctx)
         cmd = parsed[e.doc][e.step].sh()[0]
         if e.doc == CLIENT and e.step == "2.2":
             cmd = authentication_command(parsed[e.doc][e.step], ctx)
-        # Step 2.2 establishes the remote config used by init, doctor and
-        # the wiring report. The public endpoint probes do not depend on it.
+        # docs/implementation-rules/scripts.md#playbookspy
         if (e.user == "client" and ctx.values.get("target") == "server"
                 and e.doc == CLIENT and e.step in ("2.2", "2.3", "3.1", "3.2", "4")
                 and ctx.answer("KEY_SOURCE") not in ("", "paste")):
@@ -549,9 +516,8 @@ def commands(docs: dict[str, str], route: list[Entry], ctx: Ctx, tag: str, file_
         yield e, (None if reason else cmd), reason
 
 
+# docs/implementation-rules/scripts.md#playbookspy
 def answers(environ: dict[str, str]) -> Ctx:
-    """The human's answers, validated: they become shell text in the
-    commands, so each must have the form the playbook asks for."""
     env = {k: v for k, v in environ.items() if k.startswith("AF_PLAYBOOK_")}
     unknown = sorted(set(env) - set(HUMAN_INPUTS))
     need(not unknown, f"unknown inputs {', '.join(unknown)}; the gate reads {', '.join(HUMAN_INPUTS)}")
@@ -579,8 +545,6 @@ def label(e: Entry) -> str:
     return e.step if e.doc == STACK else f"client {e.step}"
 
 
-# --- Releases --------------------------------------------------------------
-
 
 def go_arch() -> str:
     m = platform.machine().lower()
@@ -592,8 +556,6 @@ def go_arch() -> str:
 
 
 def stage_release(tag: str, source: str, work: Path) -> str | None:
-    """Lay out <work>/release/download/<tag>/ and return its file:// root, or
-    None for the published release."""
     if source == "github":
         return None
     dest = work / "release" / "download" / tag
@@ -604,8 +566,7 @@ def stage_release(tag: str, source: str, work: Path) -> str | None:
         stage = work / "tree"
         stage.mkdir()
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
-        # Built in the toolchain container into a directory of its own under
-        # the repository's dist/, which the container can write.
+        # docs/implementation-rules/scripts.md#playbookspy
         (ROOT / "dist").mkdir(exist_ok=True)
         built = Path(tempfile.mkdtemp(prefix="playbooks-tree.", dir=ROOT / "dist"))
         try:
@@ -623,7 +584,6 @@ def stage_release(tag: str, source: str, work: Path) -> str | None:
         subprocess.run(["tar", "-czf", str(dest / archive), "-C", str(stage), "agentfeedback", "LICENSE", "README.md"], check=True)
         digest = hashlib.sha256((dest / archive).read_bytes()).hexdigest()
         script = hashlib.sha256((ROOT / "skills/agentfeedback/scripts/install.sh").read_bytes()).hexdigest()
-        # As GoReleaser writes it: the archives and install.sh, sorted by name.
         (dest / "SHA256SUMS").write_text(f"{digest}  {archive}\n{script}  install.sh\n")
     else:
         src = Path(source)
@@ -633,9 +593,7 @@ def stage_release(tag: str, source: str, work: Path) -> str | None:
         need(bool(archives), f"{src} has no linux archive for {tag}")
         for f in archives:
             shutil.copy(f, dest)
-    # The published install.sh is the committed one (release.sh checks it).
     shutil.copy(ROOT / "skills/agentfeedback/scripts/install.sh", dest)
-    # Readable by the container's users whatever the host's umask.
     for d, _, files in os.walk(work / "release"):
         os.chmod(d, 0o755)
         for f in files:
@@ -647,8 +605,6 @@ def tag_published(tag: str) -> bool:
     r = subprocess.run(["curl", "-fsSIL", "-o", "/dev/null", "-m", "20", f"{RELEASES}/download/{tag}/SHA256SUMS"], capture_output=True)
     return r.returncode == 0
 
-
-# --- The container ---------------------------------------------------------
 
 
 class Container:
@@ -662,7 +618,7 @@ class Container:
         self.uids: dict[str, str] = {}
 
     def wait(self) -> None:
-        # degraded is fine: units a container cannot start fail, the user manager does not.
+        # docs/implementation-rules/scripts.md#playbookspy
         self.root(["timeout", "120", "systemctl", "is-system-running", "--wait"], ok=(0, 1))
         uid = self.uid("stack")
         self.root(["sh", "-c", f"for i in $(seq 30); do systemctl is-active -q user@{uid}.service && exit 0; sleep 1; done; exit 1"])
@@ -693,15 +649,12 @@ class Container:
         return args + [self.name]
 
     def run(self, user: str, cmd: str, env: dict[str, str], key_file: str | None) -> tuple[int, str, str]:
-        """Exit code, stdout and stderr. Verify conditions read stdout: docker
-        exec does not keep the order of lines across the two streams."""
         argv = self.exec_args(user, env) + ["sh", "-c", cmd]
         try:
             if not key_file:
                 r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=STEP_TIMEOUT)
                 return r.returncode, r.stdout, r.stderr
-            # The human types the key: it goes from the stack's key file to
-            # the command's stdin without passing through this process.
+            # docs/implementation-rules/scripts.md#playbookspy
             src = subprocess.Popen(["docker", "exec", self.name, "cat", key_file], stdout=subprocess.PIPE)
             try:
                 r = subprocess.run(argv, stdin=src.stdout, capture_output=True, text=True, timeout=STEP_TIMEOUT)
@@ -710,8 +663,6 @@ class Container:
                     src.stdout.close()
                 src.kill()
                 read = src.wait()
-            # A command that failed before reading leaves cat to a broken
-            # pipe; its own exit code is then the failure to report.
             if r.returncode == 0 and read not in (0, -9):
                 raise GateError(f"cannot read {key_file}")
             return r.returncode, r.stdout, r.stderr
@@ -748,8 +699,7 @@ def run(tag: str, source: str, keep: bool) -> int:
             box.wait()
             exec_env = {"AGENT_FEEDBACK_RELEASE_URL": file_root} if file_root else {}
             for playbook, route in ROUTES.items():
-                # The client joins the stack's server at the URL step S5 set,
-                # as another machine would.
+                # docs/implementation-rules/scripts.md#playbookspy
                 begin(playbook, ctx)
                 for e, cmd, reason in commands(docs, route, ctx, tag, file_root):
                     if e.doc == STACK and e.step == "S5":

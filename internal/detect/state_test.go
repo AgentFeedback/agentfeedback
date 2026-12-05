@@ -51,8 +51,6 @@ func TestUpdate_FileModesAndCounting(t *testing.T) {
 	}
 }
 
-// TestStatePath_Distinct: ids that sanitise alike, or share a long prefix,
-// never share a file.
 func TestStatePath_Distinct(t *testing.T) {
 	long := strings.Repeat("p", 128)
 	for _, pair := range [][2]string{{"s/1", "s_1"}, {long + "a", long + "b"}} {
@@ -75,8 +73,6 @@ func TestStatePath_Distinct(t *testing.T) {
 	}
 }
 
-// TestUpdate_DeadlineBoundsWrite: once the deadline has passed, before or
-// after fn, Update writes nothing and returns ErrLocked.
 func TestUpdate_DeadlineBoundsWrite(t *testing.T) {
 	cache := t.TempDir()
 	path := StatePath(cache, "pi", "s")
@@ -191,7 +187,6 @@ func TestPrune(t *testing.T) {
 	if _, err := os.Stat(fresh); err != nil {
 		t.Errorf("fresh removed: %v", err)
 	}
-	// Within a day of the last pass nothing is pruned.
 	if err := os.Chtimes(fresh, now.Add(-30*24*time.Hour), now.Add(-30*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}

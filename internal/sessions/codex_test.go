@@ -17,8 +17,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// cxSID is the {{SID}} of the codex fixture store: its rollouts append a
-// digit to it.
 const cxSID = "0199c3a1-0000-7000-8000-00000000000"
 
 const (
@@ -28,11 +26,10 @@ const (
 	cxZst       = cxSID + "4"
 )
 
-// cxWorld is a world whose Codex home holds the codex fixture store.
 type cxWorld struct {
 	*world
 	codex string
-	paths map[string]string // session id -> rollout path
+	paths map[string]string
 	open  func(p string) (io.ReadCloser, error)
 }
 
@@ -149,23 +146,17 @@ func (w *cxWorld) write(sid, content string) {
 	}
 }
 
-// cxLines splits a rollout into its lines, each with its '\n'.
 func cxLines(s string) []string { return strings.SplitAfter(strings.TrimSuffix(s, "\n"), "\n") }
 
-// cxLineSpan is the span of the 0-based line i of content.
 func cxLineSpan(content string, i int) string {
 	return "L" + strconv.Itoa(len(strings.Join(cxLines(content)[:i], "")))
 }
 
-// cxPrompt1 and cxPrompt2 are the 0-based lines of the legacy rollout's
-// prompts.
 const (
 	cxPrompt1 = 5
 	cxPrompt2 = 19
 )
 
-// cxCallIndex is the 0-based line of the legacy rollout carrying the
-// function call of call_04, the call the turn_aborted after it interrupts.
 const cxCallIndex = 15
 
 func TestCodexStates(t *testing.T) {
@@ -298,7 +289,6 @@ func TestCodexStates(t *testing.T) {
 	t.Run("denied from the first line, the rest unread", func(t *testing.T) {
 		t.Parallel()
 		w := newCodexWorld(t, "/secret-af/x")
-		// Every rollout yields its first line, then fails.
 		w.open = func(p string) (io.ReadCloser, error) {
 			b, err := os.ReadFile(p)
 			if err != nil {
@@ -317,7 +307,6 @@ func TestCodexStates(t *testing.T) {
 		if err != nil || len(out.Errors) != 1 || out.Errors[0].State != StateDenied {
 			t.Fatalf("%+v %v", out, err)
 		}
-		// The same reader fails a full read: the denial never reached it.
 		w.pol.DenyPaths = nil
 		if s := w.session(cxLegacy); s.State != StateUnreadable {
 			t.Fatalf("%+v", s)
@@ -360,7 +349,6 @@ func TestCodexStates(t *testing.T) {
 	})
 }
 
-// firstLineOnly yields data on its first read and fails every later one.
 type firstLineOnly struct {
 	data []byte
 }
@@ -443,7 +431,6 @@ func TestCodexStatuses(t *testing.T) {
 			"call_p1": {statusError, exit(1)}, "call_p2": {statusDenied, nil}, "call_p3": {statusError, nil},
 			"call_p4": {statusOK, nil}, "call_p5": {statusInterrupted, nil},
 		})
-		// The output line keeps the result; a completion record alone sets it.
 		if calls["call_p1"].resultOffset != offsetOf(5) || calls["call_p2"].resultOffset != offsetOf(8) {
 			t.Fatalf("%d %d", calls["call_p1"].resultOffset, calls["call_p2"].resultOffset)
 		}
@@ -493,7 +480,7 @@ func TestCodexOutput(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		output, status string
-		exit           int // -1: none
+		exit           int
 	}{
 		{`"Chunk ID: 1\nWall time: 0.1 seconds\nProcess exited with code 3\nOutput:\nx"`, statusError, 3},
 		{`"Chunk ID: 1\nWall time: 0.1 seconds\nOutput:\nstill running"`, statusOK, -1},
@@ -577,7 +564,6 @@ func TestCodexSessionID(t *testing.T) {
 	}
 }
 
-// TestCodexWatermarkSize: the watermark covers the complete lines.
 func TestCodexWatermarkSize(t *testing.T) {
 	t.Parallel()
 	w := newCodexWorld(t, defaultCwd)
@@ -615,7 +601,6 @@ func TestCodexShellScript(t *testing.T) {
 	}
 }
 
-// countingReader counts the bytes read from it.
 type countingReader struct {
 	r io.Reader
 	n *int
@@ -632,7 +617,6 @@ func (countingReader) Close() error { return nil }
 
 const cxMeta = `{"timestamp":"2026-10-08T07:00:00.000Z","type":"session_meta","payload":{"id":"x","cwd":"` + defaultCwd + `"}}`
 
-// cxCandidate is the listed candidate of session sid.
 func cxCandidate(t *testing.T, w *cxWorld, sid string) candidate {
 	t.Helper()
 	cands, _, err := codexReader{}.candidates(w.env())
@@ -720,7 +704,6 @@ func TestCodexMetaChangedBeforeLoad(t *testing.T) {
 	if ev.state != StateUnreadable || ev.reason != "the session changed since its policy was checked" || ev.tr != nil {
 		t.Fatalf("%s %s", ev.state, ev.reason)
 	}
-	// Unchanged, the same candidate reads.
 	w.open = nil
 	if ev := read(w.env(), codexReader{}, c, nil, false); ev.state != StateNew {
 		t.Fatalf("%s %s", ev.state, ev.reason)
@@ -765,7 +748,7 @@ func TestCodexOutputHarnessTextOnly(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		output, status string
-		exit           int // -1: none
+		exit           int
 	}{
 		{`"Exit code: 1\nWall time: 0.1 seconds\nOutput:\nexec command rejected by user"`, statusError, 1},
 		{`"Exit code: 0\nWall time: 0.1 seconds\nOutput:\naborted by user"`, statusOK, 0},

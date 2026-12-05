@@ -53,9 +53,6 @@ func TestMetrics_LabelsAreBounded(t *testing.T) {
 				}
 			}
 		}
-		// Only the series name and labels can carry client input; the sample
-		// value after them is a number that may contain any digits.
-		// Route label values contain spaces, so cut at the last one.
 		series := line
 		if i := strings.LastIndex(line, " "); i >= 0 {
 			series = line[:i]

@@ -21,11 +21,9 @@ import (
 
 const fixtureRun = "20260730-101010-4242"
 
-// reviewTestdata is absolute: the submit tests change the working directory.
+// docs/implementation-rules/cmd-agentfeedback.md#test-fixtures
 var reviewTestdata, _ = filepath.Abs(filepath.Join("testdata", "review"))
 
-// isolateSubmit is isolate plus the review and harness variables submit
-// reads, and a working directory outside any repository.
 func isolateSubmit(t *testing.T) (cfgPath, cache string) {
 	t.Helper()
 	cfgPath, cache = isolate(t)
@@ -42,8 +40,6 @@ func isolateSubmit(t *testing.T) (cfgPath, cache string) {
 	return cfgPath, cache
 }
 
-// noRequests points the client at a server that fails the test on any
-// request.
 func noRequests(t *testing.T) {
 	t.Helper()
 	stub(t, func(w http.ResponseWriter, r *http.Request) {
@@ -52,10 +48,7 @@ func noRequests(t *testing.T) {
 	})
 }
 
-// deadURL points the client at a closed port, so every send is spooled.
-// The port is kept: a server started afterwards by stub, flushServer or
-// liveServer listens on it, so the spooled entries are bound to the server
-// that later delivers them.
+// docs/implementation-rules/cmd-agentfeedback.md#test-fixtures
 func deadURL(t *testing.T) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -69,11 +62,8 @@ func deadURL(t *testing.T) {
 	t.Setenv(envAPIKey, testKey)
 }
 
-// deadAddr is the address deadURL reserved, "" when none.
 var deadAddr string
 
-// startServer serves h on a fresh port, or on deadURL's port while the
-// client still points at it, and closes it with the test.
 func startServer(t *testing.T, h http.Handler) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(h)
@@ -91,8 +81,7 @@ func startServer(t *testing.T, h http.Handler) *httptest.Server {
 	return srv
 }
 
-// copyFixture copies the review fixture base into a temporary directory,
-// keeping the run dir's basename (part of the key), and returns the run dir.
+// docs/implementation-rules/cmd-agentfeedback.md#test-fixtures
 func copyFixture(t *testing.T) string {
 	t.Helper()
 	dst := filepath.Join(t.TempDir(), "base")
@@ -103,7 +92,6 @@ func copyFixture(t *testing.T) string {
 	return filepath.Join(dst, fixtureRun)
 }
 
-// decodeLine decodes one JSON line keeping number spellings.
 func decodeLine(t *testing.T, line string) map[string]any {
 	t.Helper()
 	dec := json.NewDecoder(strings.NewReader(line))
@@ -165,7 +153,6 @@ func TestAC1_SubmitFlagsParse(t *testing.T) {
 		t.Errorf("no occurred_at in %v", body)
 	}
 
-	// Values outside the schema's enums pass through: the server warns.
 	r = runCLI(t, "", "submit", "friction", "--summary", "s", "--fix-status", "later", "--severity", "urgent", "--dry-run")
 	if r.code != 0 || !strings.Contains(r.stdout, `"fix_status":"later"`) || !strings.Contains(r.stdout, `"severity":"urgent"`) {
 		t.Fatalf("enum pass-through %+v", r)
@@ -231,7 +218,6 @@ func TestAC2_StdinMergeFlagsWinBytesExact(t *testing.T) {
 		t.Errorf("context %v", ctx)
 	}
 
-	// Env fills a member stdin lacks; a flag beats both.
 	r = runCLI(t, `{"summary":"s"}`, "submit", "friction", "--stdin", "--dry-run")
 	if body := decodeLine(t, strings.Split(r.stdout, "\n")[0]); body["machine"] != "env-machine" {
 		t.Errorf("env machine: %v", body["machine"])
@@ -241,7 +227,6 @@ func TestAC2_StdinMergeFlagsWinBytesExact(t *testing.T) {
 		t.Errorf("flag machine: %v", body["machine"])
 	}
 
-	// The server stores the large integer unchanged.
 	l := liveServer(t)
 	r = runCLI(t, in, "submit", "friction", "--stdin", "--details", "new")
 	o := outcomeOf(t, r)
@@ -265,7 +250,6 @@ func TestAC3_DryRunSendsNothing(t *testing.T) {
 	if body := decodeLine(t, lines[0]); body["key"] != o["key"] || body["summary"] != "dry" {
 		t.Fatalf("body %s", lines[0])
 	}
-	// Local envelope warnings go to stderr.
 	r = runCLI(t, `{"payload":{"fix_status":"later"}}`, "submit", "friction", "--stdin", "--summary", "s", "--dry-run")
 	if r.code != 0 || !strings.Contains(r.stderr, "warning:") || !strings.Contains(r.stderr, "/payload/fix_status") {
 		t.Fatalf("warnings %+v", r)
@@ -372,8 +356,6 @@ func TestAC4_ReviewMarkerAfterOutcome(t *testing.T) {
 		[]byte("20260730-101010\tx\tGPT-5.6-Sol\t4\t2\t0\tchanged\n20260730-101010\tx\tGLM\t3\t\t\t\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// A mismatch marks the run too: the server holds a submission under
-	// the key.
 	if r := runCLI(t, "", "submit", "review", dir); r.code != 1 || outcomeOf(t, r)["outcome"] != "mismatch" || markerID() != "mismatch" {
 		t.Fatalf("mismatch %+v marker %q", r, markerID())
 	}
@@ -441,14 +423,12 @@ func TestReview_OutputReads(t *testing.T) {
 	isolateSubmit(t)
 	noRequests(t)
 	dir := copyFixture(t)
-	// A missing prompt is absent.
 	if err := os.Remove(filepath.Join(dir, "prompt.md")); err != nil {
 		t.Fatal(err)
 	}
 	if r := runCLI(t, "", "submit", "review", dir, "--include-outputs", "--dry-run"); r.code != 0 || strings.Contains(strings.Split(r.stdout, "\n")[0], `"prompt"`) {
 		t.Fatalf("missing prompt %+v", r)
 	}
-	// Unreadable: a directory where the prompt should be.
 	if err := os.Mkdir(filepath.Join(dir, "prompt.md"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +439,6 @@ func TestReview_OutputReads(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "prompt.md")); err != nil {
 		t.Fatal(err)
 	}
-	// Over the limit: a sparse file is stat-ed, never read.
 	f, err := os.Create(filepath.Join(dir, "prompt.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -504,7 +483,6 @@ func TestReview_SweepSkipsMismatchAndWarnsFlush(t *testing.T) {
 		t.Fatalf("re-sent after mismatch %+v", r)
 	}
 
-	// A flush that rejects warns once with the counts.
 	deadURL(t)
 	if r := runCLI(t, "", "submit", "note", "--key", "c", "--summary", "c"); outcomeOf(t, r)["outcome"] != "spooled" {
 		t.Fatalf("spool %+v", r)
@@ -519,8 +497,6 @@ func TestReview_SweepSkipsMismatchAndWarnsFlush(t *testing.T) {
 	}
 }
 
-// writeRun writes one run dir with a single completed reviewer; score ""
-// leaves the scorecard out.
 func writeRun(t *testing.T, base, name, runTS, label, score string) string {
 	t.Helper()
 	dir := filepath.Join(base, name)
@@ -577,7 +553,6 @@ func TestAC4_ReviewSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// No bases: a warning, and the spool is still flushed first.
 	deadURL(t)
 	fixClock(t, time.Date(2020, 1, 1, 1, 0, 0, 0, time.UTC))
 	if r := runCLI(t, "", "submit", "friction", "--summary", "spooled first"); outcomeOf(t, r)["outcome"] != "spooled" {
@@ -593,7 +568,6 @@ func TestAC4_ReviewSweep(t *testing.T) {
 		t.Fatalf("not flushed first: %v", rec)
 	}
 
-	// Configured bases from both variables.
 	t.Setenv(envReviewLogDir, filepath.Join(t.TempDir(), "absent"))
 	t.Setenv(envReviewDirs, ":"+base)
 	r = runCLI(t, "", "submit", "review", "--sweep")
@@ -610,7 +584,6 @@ func TestAC4_ReviewSweep(t *testing.T) {
 		t.Errorf("marked dir touched: %q", b)
 	}
 
-	// Positional bases replace the configured ones; the clock moves on.
 	fixClock(t, time.Date(2020, 1, 1, 4, 0, 0, 0, time.UTC))
 	t.Setenv(envReviewDirs, filepath.Join(t.TempDir(), "other"))
 	r = runCLI(t, "", "submit", "review", "--sweep", base)
@@ -622,7 +595,6 @@ func TestAC4_ReviewSweep(t *testing.T) {
 	}
 }
 
-// flushServer answers by key: a 201, b 200, c 422.
 func flushServer(t *testing.T, hits *atomic.Int64) {
 	t.Helper()
 	stub(t, func(w http.ResponseWriter, r *http.Request) {
@@ -661,7 +633,6 @@ func TestAC5_Flush(t *testing.T) {
 	if n := len(spoolFiles(t, spool)); n != 3 {
 		t.Fatalf("spool holds %d", n)
 	}
-	// Spooled entries wait out their backoff.
 	fixClock(t, time.Now().Add(time.Hour))
 	var hits atomic.Int64
 	flushServer(t, &hits)
@@ -699,7 +670,6 @@ func TestNarrowing_DisabledSubmitAndFlush(t *testing.T) {
 		args  []string
 	}{
 		{"", []string{"submit", "friction", "--summary", "x"}}, {"", []string{"flush"}}, {"", []string{"submit", "review", "--sweep"}},
-		// The gate comes before stdin and the summary check.
 		{`{"a":`, []string{"submit", "note", "--stdin"}}, {"", []string{"submit", "friction"}},
 	} {
 		args := tc.args
@@ -749,7 +719,7 @@ func TestSubmit_WorkdirGone(t *testing.T) {
 	}
 }
 
-// scrubAWS is the documented example access key id, not a credential.
+// docs/implementation-rules/cmd-agentfeedback.md#test-fixtures
 const scrubAWS = "AKIAIOSFODNN7EXAMPLE"
 
 func TestSubmit_Scrub(t *testing.T) {
@@ -758,8 +728,6 @@ func TestSubmit_Scrub(t *testing.T) {
 	in := `{"summary":"key ` + scrubAWS + `","payload":{"log":"Bearer ` + bearer + `","n":1.0,"big":12345678901234567890,"` + scrubAWS + `":1e3},` +
 		`"context":{"note":"` + scrubAWS + `"}}`
 
-	// --stdin --scrub: every string value is scrubbed, member names are not,
-	// and the outcome carries one warning per member changed.
 	l := liveServer(t)
 	r := runCLI(t, in, "submit", "note", "--stdin", "--scrub")
 	o := outcomeOf(t, r)
@@ -797,7 +765,6 @@ func TestSubmit_Scrub(t *testing.T) {
 		t.Errorf("stored the bearer token: %s", stored)
 	}
 
-	// Without --scrub and another origin nothing changes.
 	noRequests(t)
 	r = runCLI(t, in, "submit", "note", "--stdin", "--dry-run")
 	body := strings.Split(r.stdout, "\n")[0]
@@ -805,7 +772,6 @@ func TestSubmit_Scrub(t *testing.T) {
 		t.Fatalf("unscrubbed %+v", r)
 	}
 
-	// --dry-run --scrub prints the scrubbed body and sends nothing.
 	r = runCLI(t, in, "submit", "note", "--stdin", "--scrub", "--dry-run")
 	body = strings.Split(r.stdout, "\n")[0]
 	if r.code != 0 || outcomeOf(t, r)["outcome"] != "valid" || !strings.Contains(body, "[REDACTED:aws_access_key]") ||
@@ -816,7 +782,6 @@ func TestSubmit_Scrub(t *testing.T) {
 		t.Errorf("dry run warnings %v", outcomeOf(t, r)["warnings"])
 	}
 
-	// context.origin session-scan scrubs without the flag.
 	scan := strings.Replace(in, `"context":{`, `"context":{"origin":" Session-Scan ",`, 1)
 	r = runCLI(t, scan, "submit", "note", "--stdin", "--dry-run")
 	body = strings.Split(r.stdout, "\n")[0]
@@ -832,7 +797,6 @@ func TestSubmit_Scrub(t *testing.T) {
 func TestSubmit_ScrubEveryMember(t *testing.T) {
 	isolateSubmit(t)
 	noRequests(t)
-	// A flat member the server moves into payload is scrubbed.
 	r := runCLI(t, `{"summary":"s","details":"password=x"}`, "submit", "note", "--stdin", "--scrub", "--dry-run")
 	body := strings.Split(r.stdout, "\n")[0]
 	if r.code != 0 || !strings.Contains(body, `"details":"password=[REDACTED:assignment]"`) {
@@ -841,13 +805,11 @@ func TestSubmit_ScrubEveryMember(t *testing.T) {
 	if ws, _ := outcomeOf(t, r)["warnings"].([]any); len(ws) != 1 || ws[0].(map[string]any)["pointer"] != "/details" {
 		t.Errorf("warnings %v", outcomeOf(t, r)["warnings"])
 	}
-	// Both occurrences of a duplicate member are scrubbed.
 	r = runCLI(t, `{"summary":"token=a","summary":"ok"}`, "submit", "note", "--stdin", "--scrub", "--dry-run")
 	body = strings.Split(r.stdout, "\n")[0]
 	if r.code != 0 || strings.Contains(body, "token=a") || !strings.Contains(body, "token=[REDACTED:assignment]") {
 		t.Fatalf("duplicate %+v", r)
 	}
-	// A context value is scrubbed; a member name with / is escaped.
 	r = runCLI(t, `{"summary":"s","context":{"cmd":"password=x"},"a/b~":"token=y"}`, "submit", "note", "--stdin", "--scrub", "--dry-run")
 	body = strings.Split(r.stdout, "\n")[0]
 	if r.code != 0 || !strings.Contains(body, `"cmd":"password=[REDACTED:assignment]"`) {

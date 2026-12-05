@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// corpusLabel is one entry of testdata/corpus/labels.json: what a span of
-// a corpus session is, as a reader of the session would judge it. Tool
-// names the call when its span has several (a Gemini CLI message).
 type corpusLabel struct {
 	Session string `json:"session"`
 	Span    string `json:"span"`
@@ -21,7 +18,6 @@ type corpusLabel struct {
 	Note    string `json:"note"`
 }
 
-// Corpus classes.
 const (
 	classFriction     = "genuine-friction"
 	classExpected     = "expected-failure"
@@ -31,7 +27,6 @@ const (
 	classSelf         = "self-noise"
 )
 
-// corpusHarness is the harness of a corpus file, by its name's prefix.
 func corpusHarness(t *testing.T, name string) string {
 	t.Helper()
 	for _, h := range []string{HarnessClaudeCode, HarnessCodex, HarnessCopilot, HarnessGeminiCLI} {
@@ -44,9 +39,6 @@ func corpusHarness(t *testing.T, name string) string {
 	return ""
 }
 
-// materialiseCorpus writes every corpus session into w in its reader's
-// store layout, the session id being the file's stem, and returns the
-// corpus file of each session ref.
 func materialiseCorpus(t *testing.T, w *world) map[string]string {
 	t.Helper()
 	dir := filepath.Join("testdata", "corpus")
@@ -95,9 +87,6 @@ func materialiseCorpus(t *testing.T, w *world) map[string]string {
 	return files
 }
 
-// TestCorpus digests the labelled corpus and checks that the digest shows
-// every labelled span the way its class says, and that every tool call
-// event the digests emit is labelled.
 func TestCorpus(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("testdata", "corpus", "labels.json"))
@@ -117,8 +106,6 @@ func TestCorpus(t *testing.T) {
 	if len(out.Errors) > 0 || len(out.Deferred) > 0 {
 		failf("errors %+v, deferred %v", out.Errors, out.Deferred)
 	}
-	// Events are keyed by file, span and tool: a span may carry several
-	// calls.
 	type key struct{ file, span, tool string }
 	type spanKey struct{ file, span string }
 	var events []key
@@ -126,7 +113,7 @@ func TestCorpus(t *testing.T) {
 	retries := map[key]Retry{}
 	denials := map[spanKey]bool{}
 	digested := map[string]bool{}
-	ordered := map[string][]Event{} // tool call events per file, in digest order
+	ordered := map[string][]Event{}
 	for _, sd := range out.Sessions {
 		file, ok := files[sd.Ref]
 		if !ok {
@@ -159,8 +146,6 @@ func TestCorpus(t *testing.T) {
 		}
 	}
 
-	// find is the key of the label's event: the one with its tool, or the
-	// only one of its span when it names none.
 	find := func(l corpusLabel) (key, bool) {
 		if l.Tool != "" {
 			k := key{l.Session, l.Span, l.Tool}
@@ -240,8 +225,6 @@ func TestCorpus(t *testing.T) {
 	}
 }
 
-// firstFailure is the span of the earliest tool call event among events
-// with the retry's tool and arguments digest, "" when there is none.
 func firstFailure(events []Event, r Retry) string {
 	for _, e := range events {
 		if e.Tool == r.Tool && e.ArgsDigest == r.ArgsDigest {

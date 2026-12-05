@@ -10,14 +10,12 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// capturePolicy never uses the submission client or its start-up delivery pass.
-// Only the local policy cache is written; no session content is read here.
+// docs/implementation-rules/cmd-agentfeedback.md#session-capture-policy
 func capturePolicy(getenv func(string) string, mf modeFlags, file fileConfig) (capture.Policy, error) {
 	return resolveCapturePolicy(getenv, mf, file, false)
 }
 
-// resolveCapturePolicy keeps sessions list offline with cacheOnly; all consent
-// decisions use Refresh instead.
+// docs/implementation-rules/cmd-agentfeedback.md#session-capture-policy
 func resolveCapturePolicy(getenv func(string) string, mf modeFlags, file fileConfig, cacheOnly bool) (capture.Policy, error) {
 	m, err := resolveModeFrom(mf, getenv, file)
 	if err != nil {
@@ -66,8 +64,7 @@ func resolveCapturePolicy(getenv func(string) string, mf modeFlags, file fileCon
 	return capture.Refresh(ctx, target.DB(), c, opts)
 }
 
-// writeCaptureOutput marks a notice only after the complete human-readable
-// output is written. JSON callers must not use this helper.
+// docs/implementation-rules/cmd-agentfeedback.md#session-capture-policy
 func writeCaptureOutput(getenv func(string) string, w io.Writer, text string, p capture.Policy) error {
 	n, err := io.WriteString(w, text)
 	if err != nil {

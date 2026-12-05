@@ -16,8 +16,6 @@ import (
 
 const installCheckSummary = "agentfeedback doctor --e2e install check"
 
-// e2eStep is one line of doctor --e2e: a step that passed, or the step that
-// failed, after which nothing more is printed.
 type e2eStep struct {
 	Step      string `json:"step"`
 	Outcome   string `json:"outcome"`
@@ -28,9 +26,7 @@ type e2eStep struct {
 	RequestID string `json:"request_id,omitempty"`
 }
 
-// runDoctorE2E submits one install-check row, finds it by its key and marks
-// it processed. The submission goes straight to the server, not through the
-// spool, so a failed check leaves nothing behind on this machine.
+// docs/operate.md#bare-binary-no-docker
 func runDoctorE2E(getenv func(string) string, mf modeFlags, asJSON bool, stdout, stderr io.Writer) error {
 	return doctorE2E(getenv, mf, stderr, func(s e2eStep) error {
 		if asJSON {
@@ -42,7 +38,6 @@ func runDoctorE2E(getenv func(string) string, mf modeFlags, asJSON bool, stdout,
 	})
 }
 
-// printE2EStep prints one step of the check as a line of text.
 func printE2EStep(w io.Writer, s e2eStep) {
 	label := s.Step + ":"
 	switch {
@@ -57,8 +52,6 @@ func printE2EStep(w io.Writer, s e2eStep) {
 	}
 }
 
-// doctorE2E runs the check, handing each step to emit; the error of a
-// failed step is returned marked as reported.
 func doctorE2E(getenv func(string) string, mf modeFlags, stderr io.Writer, emit func(e2eStep) error) error {
 	fail := func(step string, err error) error {
 		s := e2eStep{Step: step, Outcome: "error", Message: describeErr(err)}
@@ -138,8 +131,6 @@ func doctorE2E(getenv func(string) string, mf modeFlags, stderr io.Writer, emit 
 	return emit(e2eStep{Step: "mark", Outcome: "ok", ID: id, Verdict: verdict})
 }
 
-// installCheckBody is the install-check envelope: the machine, harness and
-// model as submit would fill them, and only the machine group of context.
 func installCheckBody(getenv func(string) string, settings clientSettings) ([]byte, error) {
 	collected := collect.Collect(collect.Options{Dir: ".", Getenv: getenv, ClientVersion: clientVersion().Version})
 	ctxKeys := map[string]string{}

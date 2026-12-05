@@ -12,7 +12,6 @@ import (
 
 var update = flag.Bool("update", false, "rewrite testdata/nudge.golden")
 
-// TestText_Golden pins the note for each reason.
 func TestText_Golden(t *testing.T) {
 	var b strings.Builder
 	for _, tt := range []struct {
@@ -47,7 +46,6 @@ func TestText_Golden(t *testing.T) {
 	}
 }
 
-// TestText_WorstCase: the longest inputs stay under MaxText.
 func TestText_WorstCase(t *testing.T) {
 	long := strings.Repeat("é", 400) + "\x00\x1b[31m" + strings.Repeat("x", 4000)
 	for _, f := range []Facts{
@@ -115,8 +113,6 @@ func TestRender(t *testing.T) {
 	}
 }
 
-// TestText_SessionID: every non-empty id of at most 128 bytes is in the
-// note, shell-quoted when needed; the command excerpt goes before it.
 func TestText_SessionID(t *testing.T) {
 	f := Facts{Reason: ReasonSameTool, Tool: "Bash", Count: 3, Exit: 1, Command: strings.Repeat("c", 200)}
 	for _, tt := range []struct{ id, want string }{
@@ -132,7 +128,6 @@ func TestText_SessionID(t *testing.T) {
 			t.Errorf("%q: %s", tt.id, text)
 		}
 	}
-	// A long quoted id leaves no room for the excerpt but is kept.
 	id := strings.Repeat("'", 60)
 	text := Text("claude-code", id, f)
 	if !strings.Contains(text, "session_id='"+strings.Repeat(`'\''`, 60)+"' ") || strings.Contains(text, "ccc") || len(text) >= MaxText {

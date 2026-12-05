@@ -14,8 +14,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// Outcomes recorded on submissions_created_total. core does not tell a
-// keyed replay from a keyless duplicate on 200, so both are "existing".
+// docs/implementation-rules/internal-api.md#middleware-logging-and-metrics
 const (
 	outcomeCreated  = "created"
 	outcomeExisting = "existing"
@@ -29,9 +28,6 @@ type metrics struct {
 	submission *prometheus.CounterVec
 }
 
-// newMetrics registers every metric on registry. Labels are bounded: route is
-// the matched ServeMux pattern, method is allow-listed, code is a status code —
-// never raw client input.
 func newMetrics(registry *prometheus.Registry, svc *core.Service, db *store.DB) *metrics {
 	m := &metrics{
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -81,8 +77,7 @@ func (m *metrics) observeSubmission(outcome string) {
 	m.submission.WithLabelValues(outcome).Inc()
 }
 
-// observeCreateError records a failed create: 409 is mismatch, any other
-// 4xx rejected; server errors are not an outcome of the submission.
+// docs/implementation-rules/internal-api.md#middleware-logging-and-metrics
 func (m *metrics) observeCreateError(err error) {
 	var p *core.Problem
 	if !errors.As(err, &p) || p.Status >= 500 {
@@ -95,8 +90,7 @@ func (m *metrics) observeCreateError(err error) {
 	m.observeSubmission(outcomeRejected)
 }
 
-// stateCollector reports database state at scrape time, so the numbers are
-// never a stale cache.
+// docs/implementation-rules/internal-api.md#middleware-logging-and-metrics
 type stateCollector struct {
 	svc *core.Service
 	db  *store.DB

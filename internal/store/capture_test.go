@@ -76,8 +76,7 @@ func TestCapturePolicyIndependentEpochsAndCurrentSelection(t *testing.T) {
 	other := row
 	other.OrgID, other.Since, other.CheckedAt = "org-two", &otherEpoch, 400
 	put(other)
-	// Select the first org at exactly the same timestamp: checked_at ordering
-	// alone cannot represent this switch back to its independently stored epoch.
+	// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 	row.CheckedAt = 400
 	put(row)
 	if got := current(row.Server); got.OrgID != row.OrgID || *got.Since != secondEpoch {
@@ -94,7 +93,6 @@ func TestCapturePolicyIndependentEpochsAndCurrentSelection(t *testing.T) {
 	if got := current(other.Server); *got.Since != otherEpoch {
 		t.Fatalf("server lacks independent epoch: %+v", got)
 	}
-	// Transient state does not overwrite the last successful consent value.
 	row.State, row.CheckedAt = "unauthorized", 500
 	put(row)
 	if got := current(row.Server); !got.Enabled || got.State != "unauthorized" || *got.Since != secondEpoch {
@@ -136,8 +134,7 @@ func TestCaptureNoticeVersionAndAtomicSelection(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// The selected row and its replacement must roll back together if writing
-	// the replacement fails a schema constraint.
+	// docs/implementation-rules/internal-store.md#capture-policy-and-pushes
 	bad := p
 	bad.OrgID, bad.State = "two", "invalid-state"
 	if err := db.Write(ctx, func(q Querier) error { return SetCapturePolicy(ctx, q, bad) }); err == nil {

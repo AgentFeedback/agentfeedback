@@ -18,30 +18,26 @@ import (
 
 const onboardingResponseLimit = 1 << 20
 
-// OnboardingClient exchanges onboarding credentials without installation auth,
-// cookies, redirects, retries, spooling or client logging.
+// docs/implementation-rules/pkg-client.md#onboarding
 type OnboardingClient struct {
 	baseURL string
 	http    *http.Client
 }
 
-// OnboardingCapabilities describes the POST operations advertised by the server.
 type OnboardingCapabilities struct {
 	Email bool
 	Agent bool
 	Enrol bool
 }
 
-// SelfEnrolResult contains secrets for an installation with reduced attribution.
-// Neither Key nor ClaimURL may be logged.
+// docs/security.md#the-client-on-a-machine
 type SelfEnrolResult struct {
 	Key            string
 	ClaimURL       string
 	ClaimExpiresAt string
 }
 
-// DeviceAuthorization contains a private polling capability. The caller owns
-// polling and must wait at least Interval between requests.
+// docs/implementation-rules/pkg-client.md#onboarding
 type DeviceAuthorization struct {
 	DeviceCode string
 	VerifyURL  string
@@ -49,8 +45,7 @@ type DeviceAuthorization struct {
 	Interval   time.Duration
 }
 
-// OnboardingError reports an HTTP failure without disclosing server messages,
-// bodies or request IDs. Code is empty except for recognized device-token errors.
+// docs/implementation-rules/pkg-client.md#onboarding
 type OnboardingError struct {
 	Status int
 	Code   string
@@ -60,9 +55,7 @@ func (e *OnboardingError) Error() string {
 	return fmt.Sprintf("onboarding request failed (HTTP %d)", e.Status)
 }
 
-// NewOnboardingClient accepts the same http(s) base URLs (including path
-// prefixes) as New, but never needs or sends an installation API key. A supplied
-// HTTP client is copied, with its cookie jar disabled and redirects refused.
+// docs/implementation-rules/pkg-client.md#onboarding
 func NewOnboardingClient(baseURL string, httpClient *http.Client) (*OnboardingClient, error) {
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	u, err := url.Parse(base)
@@ -90,8 +83,7 @@ func NewOnboardingClient(baseURL string, httpClient *http.Client) (*OnboardingCl
 
 var onboardingOpenAPIVersion = regexp.MustCompile(`^3\.[0-9]+\.[0-9]+$`)
 
-// Capabilities discovers hosted operations without guessing from a server name
-// or following OpenAPI references. Email requires both device POST operations.
+// docs/implementation-rules/pkg-client.md#onboarding
 func (c *OnboardingClient) Capabilities(ctx context.Context) (OnboardingCapabilities, error) {
 	var doc map[string]json.RawMessage
 	if err := c.exchange(ctx, http.MethodGet, "/api/v1/openapi.json", nil, &doc); err != nil {
@@ -118,7 +110,6 @@ func (c *OnboardingClient) Capabilities(ctx context.Context) (OnboardingCapabili
 	}, nil
 }
 
-// Enrol exchanges a single-use enrolment token for an installation key.
 func (c *OnboardingClient) Enrol(ctx context.Context, token, machine string) (string, error) {
 	var result struct {
 		Key string `json:"key"`
@@ -137,8 +128,6 @@ func (c *OnboardingClient) Enrol(ctx context.Context, token, machine string) (st
 	return result.Key, nil
 }
 
-// SelfEnrol creates an installation whose attribution remains reduced until its
-// secret claim link is consumed. The caller controls any disclosure of that link.
 func (c *OnboardingClient) SelfEnrol(ctx context.Context, machine string) (SelfEnrolResult, error) {
 	var result struct {
 		Key            string `json:"key"`
@@ -159,7 +148,6 @@ func (c *OnboardingClient) SelfEnrol(ctx context.Context, machine string) (SelfE
 	return SelfEnrolResult{Key: result.Key, ClaimURL: result.ClaimURL, ClaimExpiresAt: result.ClaimExpiresAt}, nil
 }
 
-// Device starts email approval without opening a browser or exposing its codes.
 func (c *OnboardingClient) Device(ctx context.Context, email, machine string) (DeviceAuthorization, error) {
 	var result struct {
 		DeviceCode string `json:"device_code"`
@@ -187,8 +175,7 @@ func (c *OnboardingClient) Device(ctx context.Context, email, machine string) (D
 	}, nil
 }
 
-// DeviceToken polls once. Pending, slow-down, denial and expiry are returned as
-// OnboardingError codes; this method never sleeps or retries.
+// docs/implementation-rules/pkg-client.md#onboarding
 func (c *OnboardingClient) DeviceToken(ctx context.Context, code string) (string, error) {
 	var result struct {
 		Key string `json:"key"`
@@ -258,8 +245,7 @@ func invalidOnboardingResponse() error {
 	return errors.New("the server returned an invalid onboarding response")
 }
 
-// Keys and polling codes must be single, printable ASCII tokens, not values
-// that can inject headers, terminal controls or whitespace into a config file.
+// docs/implementation-rules/pkg-client.md#onboarding
 func safeOnboardingToken(value string) bool {
 	if value == "" {
 		return false

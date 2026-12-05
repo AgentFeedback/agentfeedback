@@ -8,7 +8,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// MetaLimits are the limits a client needs to know.
 type MetaLimits struct {
 	BodyBytes          int `json:"body_bytes"`
 	ImportBytes        int `json:"import_bytes"`
@@ -23,19 +22,14 @@ type MetaLimits struct {
 	WarningsBytes      int `json:"warnings_bytes"`
 }
 
-// ClientMinVersion is the oldest client release that speaks API 1.0, the
-// first 4.0.0 pre-release included: semver ranks 4.0.0-rc.N below 4.0.0. It
-// is not the server version: raise it only when a server change breaks older
-// clients.
+// docs/implementation-rules/internal-core.md#meta
 const ClientMinVersion = "4.0.0-rc.0"
 
-// MetaClient tells a client which versions the server expects.
 type MetaClient struct {
 	MinVersion  string `json:"min_version"`
 	LatestKnown string `json:"latest_known"`
 }
 
-// Meta is the service metadata.
 type Meta struct {
 	ServiceVersion string         `json:"service_version"`
 	APIVersion     string         `json:"api_version"`
@@ -47,8 +41,7 @@ type Meta struct {
 	Client         MetaClient     `json:"client"`
 }
 
-// limits reads the member limits from the compiled envelope schema, where
-// the decoder reads them too.
+// docs/implementation-rules/internal-core.md#meta
 var limits = func() MetaLimits {
 	env := schema.Envelope()
 	prop := func(name string) *schema.Schema {
@@ -78,10 +71,6 @@ var limits = func() MetaLimits {
 	}
 }()
 
-// Meta returns the service metadata: the service version from the Config
-// (also the latest client it knows of), the oldest client it accepts, the
-// limits, the kinds with schemas (the envelope excluded) and the configured
-// features.
 func (s *Service) Meta() Meta {
 	var kinds []schema.Entry
 	for _, e := range schema.List() {
@@ -105,12 +94,8 @@ func (s *Service) Meta() Meta {
 	}
 }
 
-// Schemas lists every schema the server ships, the envelope included.
 func (s *Service) Schemas() []schema.Entry { return schema.List() }
 
-// Schema returns the schema document of (kind, version) verbatim; the
-// envelope is kind "envelope". version must be positive (400); an unknown
-// pair is 404.
 func (s *Service) Schema(kind string, version int64) ([]byte, error) {
 	if version <= 0 {
 		return nil, invalid("out_of_range", "/version", "version must be a positive integer, got %d", version)

@@ -33,8 +33,6 @@ const (
 	pushTestCwd       = "/nonexistent-af/proj"
 )
 
-// pushFixture is a fake authenticated hosted endpoint, not a spool transport.
-// Do's configured RoundTripper sees each real serialized protocol request.
 type pushFixture struct {
 	t                   *testing.T
 	db                  *store.DB
@@ -661,7 +659,6 @@ func TestPush429DoesNotReplaceFreshConsent(t *testing.T) {
 		if stage != "begin" {
 			return nil, nil
 		}
-		// Simulate a refresh begun after the upload's policy was selected.
 		err := f.db.Write(context.Background(), func(q store.Querier) error {
 			row, _, err := store.CurrentCapturePolicy(context.Background(), q, boundaryServer)
 			if err != nil {

@@ -23,7 +23,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// ocLoads counts the loads of each OpenCode database path.
 var (
 	ocLoadsMu sync.Mutex
 	ocLoads   = map[string]int{}
@@ -46,7 +45,6 @@ func ocLoadCount(path string) int {
 
 const ocSID = "ses_test0001"
 
-// ocWorld is a world with an OpenCode data directory.
 type ocWorld struct {
 	*world
 	data string
@@ -72,8 +70,6 @@ func (w *ocWorld) env() Env {
 
 func (w *ocWorld) dbPath() string { return filepath.Join(w.data, "opencode", "opencode.db") }
 
-// create executes the fixture store into a fresh WAL-mode database and
-// closes it, so no -wal file remains.
 func (w *ocWorld) create(cwd string) string {
 	w.t.Helper()
 	w.exec(fixture(w.t, filepath.Join("stores", "opencode", "opencode.sql"), ocSID, cwd))
@@ -81,7 +77,6 @@ func (w *ocWorld) create(cwd string) string {
 	return w.dbPath()
 }
 
-// exec runs statements on a writer connection and closes it.
 func (w *ocWorld) exec(stmts string) {
 	w.t.Helper()
 	db, err := sql.Open("sqlite", ocWriterDSN(w.dbPath()))
@@ -97,7 +92,6 @@ func (w *ocWorld) exec(stmts string) {
 	}
 }
 
-// ocWriterDSN is a read-write DSN of the database at path.
 func ocWriterDSN(path string) string {
 	return "file:" + (&url.URL{Path: filepath.ToSlash(path)}).EscapedPath()
 }
@@ -151,7 +145,6 @@ func (w *ocWorld) mark(sid string) {
 	}
 }
 
-// watermarkSize is the size the session's latest digest recorded.
 func (w *ocWorld) watermarkSize(sid string) int64 {
 	w.t.Helper()
 	var row store.SessionSeen
@@ -179,8 +172,6 @@ func dirNames(t *testing.T, dir string) []string {
 	return out
 }
 
-// ocAppend is a user prompt and a completed assistant message with a failed
-// tool call, after the fixture's last message.
 const ocAppend = `
 INSERT INTO message VALUES ('msg_0009', '` + ocSID + `', 1791442870000, 1791442870000, '{"role":"user","time":{"created":1791442870000}}');
 INSERT INTO part VALUES ('prt_0016', 'msg_0009', '` + ocSID + `', 1791442870000, 1791442870000, '{"type":"text","text":"Why did you stop?"}');
@@ -247,7 +238,6 @@ func TestOpenCodeStates(t *testing.T) {
 		w.create(defaultCwd)
 		w.digestOne(ocSID)
 		w.mark(ocSID)
-		// The call starts before the mark and its result lands after it.
 		w.exec(`INSERT INTO message VALUES ('msg_0009', '` + ocSID + `', 1791442870000, 1791442880000, '{"role":"assistant","time":{"created":1791442870000,"completed":1791442880000},"modelID":"m"}');
 INSERT INTO part VALUES ('prt_0016', 'msg_0009', '` + ocSID + `', 1791442871000, 1791442871000, '{"type":"tool","callID":"c9","tool":"bash","state":{"status":"running","input":{"command":"sleep 9"},"time":{"start":1791442871000}}}');
 INSERT INTO part VALUES ('prt_0017', 'msg_0009', '` + ocSID + `', 1791442872000, 1791442872000, '{"type":"text","text":"waiting"}');`)
@@ -398,7 +388,6 @@ INSERT INTO part VALUES ('prt_0016', 'msg_0009', '` + ocSID + `', 1791442870000,
 		if err := os.WriteFile(second, b, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		// A -wal file name is not a database.
 		if err := os.WriteFile(second+"-wal", nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +401,6 @@ INSERT INTO part VALUES ('prt_0016', 'msg_0009', '` + ocSID + `', 1791442870000,
 	})
 }
 
-// dirSizes lists the names and sizes of the files in dir.
 func dirSizes(t *testing.T, dir string) []string {
 	t.Helper()
 	ents, err := os.ReadDir(dir)
@@ -431,8 +419,6 @@ func dirSizes(t *testing.T, dir string) []string {
 	return out
 }
 
-// TestOpenCodeReadOnly: reading never adds or changes a file next to the
-// database, and rows only in the write-ahead log are not seen.
 func TestOpenCodeReadOnly(t *testing.T) {
 	t.Parallel()
 
@@ -503,7 +489,6 @@ func TestOpenCodeReadOnly(t *testing.T) {
 	})
 }
 
-// grownInfo is a FileInfo whose size is larger by n.
 type grownInfo struct {
 	os.FileInfo
 	n int64
@@ -511,14 +496,11 @@ type grownInfo struct {
 
 func (g grownInfo) Size() int64 { return g.FileInfo.Size() + g.n }
 
-// TestOpenCodeReadRetry replaces the package's stat hook, so it does not
-// run in parallel.
+// docs/implementation-rules/internal-sessions.md#tests
 func TestOpenCodeReadRetry(t *testing.T) {
 	w := newOCWorld(t)
 	p := w.create(defaultCwd)
 	defer func() { opencodeStat = os.Stat }()
-	// run reads with the database file reported grown after each of the
-	// first changes reads.
 	run := func(changes int) (runs int, err error) {
 		calls, grown := 0, int64(0)
 		opencodeStat = func(name string) (os.FileInfo, error) {
@@ -527,8 +509,6 @@ func TestOpenCodeReadRetry(t *testing.T) {
 				return info, err
 			}
 			calls++
-			// The second stat of the database in an attempt is the one after
-			// the read.
 			if calls%2 == 0 && calls/2 <= changes {
 				grown++
 			}
@@ -553,7 +533,6 @@ func TestOpenCodeReadRetry(t *testing.T) {
 	if runs != 2 || err == nil || err.Error() != "the database changed during the read" {
 		t.Fatalf("changed twice: %d runs, %v", runs, err)
 	}
-	// A -wal stat error other than not-exist is a change too.
 	opencodeStat = func(name string) (os.FileInfo, error) {
 		if name == p+"-wal" {
 			return nil, &os.PathError{Op: "stat", Path: name, Err: os.ErrPermission}
@@ -670,8 +649,6 @@ func TestOpenCodeDigest(t *testing.T) {
 	if !slices.Equal(d.Denials, []string{"prt_0010"}) {
 		t.Fatalf("%+v", d)
 	}
-	// The shell's exit code is native; a timeout and another tool's error
-	// carry none.
 	for i, want := range map[int]string{1: "exit:1", 3: "exit:1", 5: "exit:1", 6: "tool_error", 7: "tool_error"} {
 		e := d.Events[i]
 		got := e.ErrorClass
@@ -705,7 +682,7 @@ func TestOpenCodeStreamingCaptureMetadata(t *testing.T) {
 	}
 	for _, export := range []bool{false, true} {
 		env := w.env()
-		env.captureOnly = !export // Raw export must discard bodies on its own.
+		env.captureOnly = !export
 		var raw bytes.Buffer
 		var captured *transcript
 		if export {
@@ -835,7 +812,7 @@ func TestOpenCodeStreamingCancellation(t *testing.T) {
 }
 
 func TestOpenCodeStreamingChangeDoesNotRetry(t *testing.T) {
-	// The stat seam is global; this test must not run in parallel.
+	// docs/implementation-rules/internal-sessions.md#tests
 	w := newOCWorld(t)
 	path := w.create(defaultCwd)
 	r := opencodeReader{}
@@ -876,7 +853,7 @@ func TestOpenCodeToolStatus(t *testing.T) {
 		status, err, output, exit string
 		interrupted               bool
 		want                      string
-		code                      int // -1 for none
+		code                      int
 	}{
 		{"completed", "", "ok", "", false, statusOK, -1},
 		{"completed", "", "ok", "0", false, statusOK, -1},
@@ -932,8 +909,6 @@ func TestOpenCodeLocate(t *testing.T) {
 	}
 }
 
-// TestStoreErrorRefusesRefs: a store whose candidates fail other than by
-// being absent refuses every ref of its harness.
 func TestStoreErrorRefusesRefs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -1,5 +1,3 @@
-/* Draws the share card from the page's embedded data and saves it as a PNG.
-   Everything happens in the browser: no request leaves the page. */
 "use strict";
 (function () {
   var W = 1200, H = 675;
@@ -9,7 +7,6 @@
     var words = text.split(/\s+/), lines = [], line = "";
     for (var i = 0; i < words.length; i++) {
       var word = words[i];
-      // Cut on code points, never inside a surrogate pair.
       var chars = Array.from(word);
       while (ctx.measureText(word).width > width && chars.length > 1) {
         var cut = chars.length - 1;

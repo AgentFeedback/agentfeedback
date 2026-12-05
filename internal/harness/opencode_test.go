@@ -175,7 +175,6 @@ func TestOpenCodeLegacyManifestUninstall(t *testing.T) {
 	if err != nil || strings.Contains(string(persisted), `"opencode":`) || !strings.Contains(string(persisted), `"opencode-v1":`) {
 		t.Fatalf("next install did not persist canonical record: %s %v", persisted, err)
 	}
-	// Exercise uninstall directly against the pre-migration manifest too.
 	put(t, e.ManifestPath(), string(data))
 	if _, err := e.Run(Request{Harnesses: []string{"opencode"}, Uninstall: true}); err != nil {
 		t.Fatal(err)

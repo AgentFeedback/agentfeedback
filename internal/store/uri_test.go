@@ -10,8 +10,7 @@ import (
 	"testing"
 )
 
-// TestFileURI: the path is escaped so ?, # and % stay part of it, and an
-// ordinary path keeps its bytes.
+// docs/implementation-rules/internal-store.md#database-uri
 func TestFileURI(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -29,7 +28,7 @@ func TestFileURI(t *testing.T) {
 	}
 }
 
-// TestFileURIForms: the drive-letter and leading-// forms, on every platform.
+// docs/implementation-rules/internal-store.md#database-uri
 func TestFileURIForms(t *testing.T) {
 	t.Parallel()
 	q := url.Values{"mode": {"ro"}}
@@ -45,8 +44,7 @@ func TestFileURIForms(t *testing.T) {
 	}
 }
 
-// TestOpenLeadingDoubleSlash: a path beginning with // opens that path (on
-// POSIX the same file as with one slash), never a host.
+// docs/implementation-rules/internal-store.md#database-uri
 func TestOpenLeadingDoubleSlash(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -69,13 +67,12 @@ func TestOpenLeadingDoubleSlash(t *testing.T) {
 	}
 }
 
-// TestOpenPathNeedingEscapes: a data directory whose name holds ?, # and %
-// gets its database at exactly the given path and nothing beside it.
+// docs/implementation-rules/internal-store.md#database-uri
 func TestOpenPathNeedingEscapes(t *testing.T) {
 	t.Parallel()
 	name := "a?b#c%25d"
 	if runtime.GOOS == "windows" {
-		name = "a#c%25d" // ? is not valid in a Windows file name
+		name = "a#c%25d"
 	}
 	parent := t.TempDir()
 	dir := filepath.Join(parent, name)

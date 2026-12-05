@@ -13,23 +13,17 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/harness"
 )
 
-// runMainEnv, set to 1, makes the test binary run as the agentfeedback
-// binary: the tests that need a real process (stdin, stdout, exit status)
-// execute it with the command line as its arguments.
+// docs/implementation-rules/cmd-agentfeedback.md#tests
 const runMainEnv = "AGENTFEEDBACK_TEST_RUN_MAIN"
 
-// realPathBinary is pathBinary before TestMain stubs it.
 var realPathBinary = pathBinary
 
-// TestMain keeps the package's tests off the host: no test finds an
-// agentfeedback on PATH unless it stubs pathBinary itself.
+// docs/implementation-rules/cmd-agentfeedback.md#tests
 func TestMain(m *testing.M) {
 	if os.Getenv(runMainEnv) == "1" {
 		main()
 	}
 	pathBinary = func() (string, bool) { return "", false }
-	// Sweep re-executes this binary; its children must dispatch the CLI, not
-	// recursively run the test suite.
 	captureSweep = func(cache, data string, opts capture.SweepOptions) error {
 		if opts.Env == nil {
 			opts.Env = os.Environ()
@@ -40,8 +34,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// stubBinaries makes binaryVersion answer from versions ("unknown" for any
-// other path) and pathBinary return path, found.
 func stubBinaries(t *testing.T, versions map[string]string, path string, found bool) {
 	t.Helper()
 	origVersion, origPath := binaryVersion, pathBinary
@@ -56,7 +48,6 @@ func stubBinaries(t *testing.T, versions map[string]string, path string, found b
 	t.Cleanup(func() { binaryVersion, pathBinary = origVersion, origPath })
 }
 
-// listJSON runs install --list --json and returns the harness statuses.
 func listJSON(t *testing.T) map[string]harness.HarnessStatus {
 	t.Helper()
 	r := runCLI(t, "", "install", "--list", "--json")
@@ -74,8 +65,6 @@ func listJSON(t *testing.T) map[string]harness.HarnessStatus {
 	return m
 }
 
-// TestInstall_RecordsBinaryPerHarness: install records the wired binary per
-// CLI-mode harness, and the list shows it with its version.
 func TestInstall_RecordsBinaryPerHarness(t *testing.T) {
 	e := newInstallEnv(t)
 	stubBinaries(t, map[string]string{e.exe: "4.1.0"}, e.exe, true)
@@ -99,8 +88,6 @@ func TestInstall_RecordsBinaryPerHarness(t *testing.T) {
 	}
 }
 
-// TestInstall_BinaryFallsBackToManifest: a record without its own binary
-// shows the manifest's.
 func TestInstall_BinaryFallsBackToManifest(t *testing.T) {
 	e := newInstallEnv(t)
 	stubBinaries(t, map[string]string{e.exe: "4.0.0"}, e.exe, true)
@@ -119,8 +106,6 @@ func TestInstall_BinaryFallsBackToManifest(t *testing.T) {
 	}
 }
 
-// TestInstall_PathWarnings: install warns when PATH has no agentfeedback or
-// another one than the binary being wired.
 func TestInstall_PathWarnings(t *testing.T) {
 	t.Run("different", func(t *testing.T) {
 		e := newInstallEnv(t)
@@ -149,8 +134,6 @@ func TestInstall_PathWarnings(t *testing.T) {
 	})
 }
 
-// TestDoctor_HarnessBinaries: doctor lists the binary of every CLI-mode
-// harness and the one on PATH, and reports a missing or an older one.
 func TestDoctor_HarnessBinaries(t *testing.T) {
 	e := newInstallEnv(t)
 	stubBinaries(t, map[string]string{e.exe: "4.1.0"}, e.exe, true)
@@ -191,8 +174,6 @@ func TestDoctor_HarnessBinaries(t *testing.T) {
 	}
 }
 
-// TestBinaryVersion runs the real probe: a binary printing its version, and
-// a path with nothing there.
 func TestBinaryVersion(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fixture is a shell script")
@@ -213,8 +194,6 @@ func TestBinaryVersion(t *testing.T) {
 	}
 }
 
-// TestDoctor_ConfigProblems: doctor reports a misspelt [collect] key, a
-// relative deny_paths entry and a repository file key that does not narrow.
 func TestDoctor_ConfigProblems(t *testing.T) {
 	cfgPath, _ := isolate(t)
 	stubBinaries(t, nil, "", false)
@@ -232,8 +211,6 @@ func TestDoctor_ConfigProblems(t *testing.T) {
 	}
 }
 
-// TestBinaryVersion_NotARegularFile: a directory at the path is "unknown",
-// a missing path "missing", without running anything.
 func TestBinaryVersion_NotARegularFile(t *testing.T) {
 	dir := t.TempDir()
 	if v := binaryVersion(dir); v != "unknown" {
@@ -244,8 +221,6 @@ func TestBinaryVersion_NotARegularFile(t *testing.T) {
 	}
 }
 
-// TestUnknownConfigKeys_CaseInsensitive: keys match as go-toml v2 decodes
-// them, ignoring case, so Deny_Paths is known and deny_path is not.
 func TestUnknownConfigKeys_CaseInsensitive(t *testing.T) {
 	got := unknownConfigKeys([]byte("[collect]\nDeny_Paths = [\"/x\"]\ndeny_path = [\"/y\"]\n"))
 	if !slices.Equal(got, []string{"collect.deny_path"}) {
@@ -253,7 +228,6 @@ func TestUnknownConfigKeys_CaseInsensitive(t *testing.T) {
 	}
 }
 
-// TestUnknownConfigKeys_Detect: the detect table is checked too.
 func TestUnknownConfigKeys_Detect(t *testing.T) {
 	got := unknownConfigKeys([]byte("[detect]\nnudge = false\nsame_tool = 4\nsame_tools = 4\n"))
 	if !slices.Equal(got, []string{"detect.same_tools"}) {
@@ -261,9 +235,6 @@ func TestUnknownConfigKeys_Detect(t *testing.T) {
 	}
 }
 
-// doctor and the install warning name the PATH entry as found, so a Homebrew
-// link reads as the same path install wires, and a link and its target count
-// as one binary in either direction.
 func TestPathBinary_KeepsLink(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "Caskroom", "4.6.2", "agentfeedback")

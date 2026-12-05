@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-// TestFlushRetention is AC3's retention half: expiry by kind, rejected/
-// pruning, and rejected/ never sent.
 func TestFlushRetention(t *testing.T) {
 	var hits atomic.Int64
 	srv := acceptingServer(t, &hits)
@@ -33,7 +31,6 @@ func TestFlushRetention(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A bash-era file and an unreadable af1- file.
 	if err := os.WriteFile(filepath.Join(SpoolDir(e.data), "friction-1.json"), []byte(`{"kind":"friction"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +67,6 @@ func TestFlushRetention(t *testing.T) {
 	}
 }
 
-// TestFlushScheduling is AC3's scheduling half: deferred, in-flight claims,
-// a stop on network failure, and 409.
 func TestFlushScheduling(t *testing.T) {
 	t.Run("deferred", func(t *testing.T) {
 		var hits atomic.Int64
@@ -182,10 +177,10 @@ func TestFlushScheduling(t *testing.T) {
 		e.c.now = func() time.Time {
 			calls++
 			if calls == 1 {
-				return t0.Add(time.Hour) // the pass lists it as due
+				return t0.Add(time.Hour)
 			}
 
-			return t0 // by the claim it is not
+			return t0
 		}
 		rep := e.c.Flush(context.Background())
 		if rep != (FlushReport{Deferred: 1}) || hits.Load() != 0 {
@@ -197,8 +192,6 @@ func TestFlushScheduling(t *testing.T) {
 	})
 }
 
-// TestFlushHygiene: quarantined files age by mtime from quarantine, and
-// stale .tmp- files go while the bash client's .tmp. files stay.
 func TestFlushHygiene(t *testing.T) {
 	var hits atomic.Int64
 	e := newTestEnv(t, acceptingServer(t, &hits).URL, nil)
@@ -243,7 +236,6 @@ func TestFlushHygiene(t *testing.T) {
 		}
 	}
 
-	// 31 days after quarantine it goes.
 	e.now = t0.Add(31 * 24 * time.Hour)
 	e.c.Flush(context.Background())
 	if got := af1Files(t, rejected); len(got) != 0 {
@@ -270,7 +262,6 @@ func TestHasDue(t *testing.T) {
 	if err := os.Remove(filepath.Join(SpoolDir(e.data), entryName(4))); err != nil {
 		t.Fatal(err)
 	}
-	// An entry that cannot be read is not due: Flush skips it too.
 	unreadable := filepath.Join(SpoolDir(e.data), entryName(5))
 	e.spoolEntry(t, entryName(5), "event", "locked", t0, t0)
 	if err := os.Chmod(unreadable, 0); err != nil {
@@ -285,7 +276,6 @@ func TestHasDue(t *testing.T) {
 	if err := os.Remove(unreadable); err != nil {
 		t.Fatal(err)
 	}
-	// An undecodable entry is due: Flush quarantines it.
 	if err := os.WriteFile(filepath.Join(SpoolDir(e.data), entryName(3)), []byte(`garbage`), 0o600); err != nil {
 		t.Fatal(err)
 	}

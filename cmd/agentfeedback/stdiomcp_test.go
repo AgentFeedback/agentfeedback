@@ -11,7 +11,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/harness"
 )
 
-// seedLocal is seed without the configured url, so install resolves local.
 func (e installEnv) seedLocal(t *testing.T) {
 	t.Helper()
 	e.seed(t)
@@ -20,8 +19,6 @@ func (e installEnv) seedLocal(t *testing.T) {
 	}
 }
 
-// stdioMember is where each JSON adapter writes its stdio entry and the
-// entry, in compact form, for the binary exe run with args (default mcp).
 func stdioMember(exe string, args ...string) map[string]struct {
 	file string
 	path []string
@@ -63,7 +60,6 @@ func mustJSONString(s string) []byte {
 	return data
 }
 
-// listed is the harness's entry in install --list --json.
 func listed(t *testing.T, name string) harness.HarnessStatus {
 	t.Helper()
 	r := runCLI(t, "", "install", "--list", "--json")
@@ -81,10 +77,6 @@ func listed(t *testing.T, name string) harness.HarnessStatus {
 	return harness.HarnessStatus{}
 }
 
-// TestInstall_StdioMCPEveryAdapter: with the local target every adapter
-// with an MCP entry writes a stdio entry running this binary's mcp command,
-// a second run changes nothing, the list reads stdio with the binary, and
-// uninstall restores every file.
 func TestInstall_StdioMCPEveryAdapter(t *testing.T) {
 	for _, name := range harness.Names() {
 		if ok, _ := harness.Supports(name, harness.ModeMCP); !ok {
@@ -159,9 +151,6 @@ func TestInstall_StdioMCPEveryAdapter(t *testing.T) {
 	}
 }
 
-// TestInstall_MCPTargetSwitch: re-installing with another target replaces
-// the entry: a server target's runs mcp --server <URL>, the local one's
-// mcp; the list reports stdio with the binary throughout.
 func TestInstall_MCPTargetSwitch(t *testing.T) {
 	const srv = "https://feedback.example.test"
 	for _, name := range []string{"claude-code", "codex", "omp"} {
@@ -200,8 +189,6 @@ func TestInstall_MCPTargetSwitch(t *testing.T) {
 	}
 }
 
-// TestInstall_ClaudeStdioState: the .claude.json checks identify a stdio
-// entry by its command and arguments.
 func TestInstall_ClaudeStdioState(t *testing.T) {
 	setup := func(t *testing.T) installEnv {
 		e := newInstallEnv(t)
@@ -266,8 +253,6 @@ func TestInstall_ClaudeStdioState(t *testing.T) {
 	}
 }
 
-// TestWindows_ManualStdioEntries: the manual steps for local carry the
-// stdio entry of each adapter.
 func TestWindows_ManualStdioEntries(t *testing.T) {
 	e := newInstallEnv(t)
 	stubWindows(t)
@@ -289,9 +274,6 @@ func TestWindows_ManualStdioEntries(t *testing.T) {
 	}
 }
 
-// TestWindows_ManualStdioPathWarnings: manual steps carrying a stdio entry,
-// for local or a server, flag a binary that is not the agentfeedback on
-// PATH.
 func TestWindows_ManualStdioPathWarnings(t *testing.T) {
 	e := newInstallEnv(t)
 	stubWindows(t)

@@ -11,7 +11,6 @@ func fail(tool, command string) Event {
 	return Event{Class: ClassToolFailed, SessionID: "s", Tool: tool, Command: command, ExitCode: 1, ErrorClass: "exit"}
 }
 
-// step is one event in a rule scenario and whether it must give a note.
 type step struct {
 	harness, event string
 	ev             Event
@@ -39,18 +38,15 @@ const cc, ccFail, ccStop = "claude-code", "PostToolUseFailure", "Stop"
 
 func TestDecide_Thresholds(t *testing.T) {
 	cfg := Defaults()
-	// Same tool, different commands: the third failure of Bash.
 	runSteps(t, "same tool", cfg, false, []step{
 		{cc, ccFail, fail("Bash", "a"), 0, false},
 		{cc, ccFail, fail("Bash", "b"), time.Second, false},
 		{cc, ccFail, fail("Bash", "c"), 2 * time.Second, true},
 	})
-	// Same command twice, through two tools.
 	runSteps(t, "same command", cfg, false, []step{
 		{cc, ccFail, fail("Bash", "npm  test"), 0, false},
 		{cc, ccFail, fail("Shell", "npm test"), time.Second, true},
 	})
-	// Five failures of five tools.
 	runSteps(t, "session", cfg, false, []step{
 		{cc, ccFail, fail("A", ""), 0, false},
 		{cc, ccFail, fail("B", ""), 0, false},
@@ -58,7 +54,6 @@ func TestDecide_Thresholds(t *testing.T) {
 		{cc, ccFail, fail("D", ""), 0, false},
 		{cc, ccFail, fail("E", ""), 0, true},
 	})
-	// Config overrides.
 	runSteps(t, "config", Config{Nudge: true, SameTool: 1}, false, []step{
 		{cc, ccFail, fail("Bash", "a"), 0, true},
 	})
@@ -73,11 +68,8 @@ func TestDecide_ResetIntervalAndCap(t *testing.T) {
 	st := runSteps(t, "reset and interval", cfg, false, []step{
 		{cc, ccFail, fail("Bash", "x"), 0, false},
 		{cc, ccFail, fail("Bash", "x"), time.Minute, true},
-		// Counters reset after the note: one more is not a crossing.
 		{cc, ccFail, fail("Bash", "x"), 2 * time.Minute, false},
-		// Crossed again, but within 20 minutes of the note.
 		{cc, ccFail, fail("Bash", "x"), 3 * time.Minute, false},
-		// Past the interval, still crossed.
 		{cc, ccFail, fail("Bash", "x"), 22 * time.Minute, true},
 	})
 	if st.Nudges != 2 || st.Total != 5 || st.Failures != 0 {
@@ -148,14 +140,12 @@ func TestDecide_PendingDelivery(t *testing.T) {
 	if st.Pending {
 		t.Error("pending after idle")
 	}
-	// The end of a turn drops the pending note.
 	runSteps(t, "turn end", Defaults(), false, []step{
 		{"antigravity", "PostToolUse", fail("run_command", "npm test"), 0, false},
 		{"antigravity", "PostToolUse", fail("run_command", "npm test"), 0, false},
 		{"antigravity", "Stop", end, time.Second, false},
 		{"antigravity", "PreInvocation", deliver, 2 * time.Second, false},
 	})
-	// An idle that is not eligible still ends the turn.
 	st = runSteps(t, "idle filed", Defaults(), true, []step{
 		{"opencode", "tool.execute.after", fail("bash", "go test"), 0, false},
 		{"opencode", "tool.execute.after", fail("bash", "go test"), 0, false},
@@ -187,8 +177,6 @@ func TestConfig_Normalized(t *testing.T) {
 	}
 }
 
-// TestDecide_PendingKeepsFacts: the note a deliver event gives is the one
-// of the crossing, even when a later failure changed the counters.
 func TestDecide_PendingKeepsFacts(t *testing.T) {
 	ag := func(tool string) Event {
 		ev := fail(tool, "")
@@ -219,8 +207,6 @@ func TestDecide_PendingKeepsFacts(t *testing.T) {
 	}
 }
 
-// TestDecide_SinceLast: a crossing after the session's first note says the
-// counts are since that note.
 func TestDecide_SinceLast(t *testing.T) {
 	var st State
 	var notes []Facts

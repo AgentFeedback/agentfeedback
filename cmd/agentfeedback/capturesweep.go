@@ -11,11 +11,9 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// Tests can stall the launcher to exercise the hook's outer deadline.
 var captureSweep = capture.Sweep
 
-// A trigger reads only the existing cache. Policy refresh and transcript access
-// belong to the detached child, never the harness's deadline.
+// docs/sessions.md#automatic-sweep
 func triggerCaptureSweep(getenv func(string) string, mf modeFlags, deadline time.Time) {
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()

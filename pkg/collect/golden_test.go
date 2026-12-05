@@ -14,8 +14,6 @@ import (
 
 var update = flag.Bool("update", false, "rewrite testdata/golden")
 
-// scenario builds a directory layout under base and returns the working
-// directory and home directory to collect with.
 type scenario struct {
 	name  string
 	build func(t *testing.T, base string) (dir, home string)
@@ -97,7 +95,6 @@ var scenarios = []scenario{
 	}},
 }
 
-// collectFor runs Collect for a golden scenario, with or without git.
 func collectFor(dir, home string, withGit bool) Result {
 	opts := Options{Dir: dir, Home: home, Getenv: envMap(nil), Hostname: fixedHost}
 	if !withGit {
@@ -107,8 +104,6 @@ func collectFor(dir, home string, withGit bool) Result {
 	return Collect(opts)
 }
 
-// normalise removes what varies by machine: os and arch are checked here and
-// dropped, temporary paths become <tmp>.
 func normalise(t *testing.T, r Result, base string) []byte {
 	t.Helper()
 	if r.Context["os"] != runtime.GOOS || r.Context["arch"] != runtime.GOARCH {
@@ -178,9 +173,6 @@ func TestCollectGolden(t *testing.T) {
 	}
 }
 
-// TestTagsAgree compares the full tag lists, not only the first: loose,
-// packed, peeled from packed-refs, peeled from a loose tag object, and a
-// loose ref overriding a packed one.
 func TestTagsAgree(t *testing.T) {
 	hermeticGit(t)
 	repo := filepath.Join(t.TempDir(), "repo")
@@ -202,9 +194,6 @@ func TestTagsAgree(t *testing.T) {
 	}
 }
 
-// TestGitRefusedFallsBack: git on PATH that fails for the whole repository
-// (a safe.directory refusal looks like this) still yields the keys the files
-// provide.
 func TestGitRefusedFallsBack(t *testing.T) {
 	hermeticGit(t)
 	base := t.TempDir()

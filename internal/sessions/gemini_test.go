@@ -10,11 +10,8 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// geminiFixture is the Gemini CLI fixture session, relative to testdata.
 const geminiFixture = "stores/gemini-cli/tmp/golden-proj/chats/session-2026-10-08T07-39-{{SID}}.jsonl"
 
-// gworld is a world with the path of its Gemini CLI store, the world
-// env's GeminiDir.
 type gworld struct {
 	*world
 	dir string
@@ -27,8 +24,6 @@ func newGeminiWorld(t *testing.T) *gworld {
 	return &gworld{world: w, dir: w.env().GeminiDir}
 }
 
-// put writes content as session file session-<sid>.jsonl of the project
-// slug whose .project_root names cwd ("" writes none) and returns its path.
 func (g *gworld) put(slug, cwd, sid, content string) string {
 	g.t.Helper()
 	dir := filepath.Join(g.dir, "tmp", slug)
@@ -287,14 +282,12 @@ func TestGeminiDigestEvents(t *testing.T) {
 	if d.Counts != (Counts{Entries: 12, Prompts: 2, ToolCalls: 7, ToolErrors: 3, Interrupts: 1, Denials: 2, Unparsed: 1}) {
 		t.Fatalf("counts %+v", d.Counts)
 	}
-	// m-0001 is session context and m-0009 only function responses: not
-	// prompts. The re-appended m-0003 is one event.
 	if got := strings.Join(spans(d), ","); got != "m-0002,m-0003,m-0005,m-0006,m-0006,m-0007,m-0007,m-0008" {
 		t.Fatalf("spans %s", got)
 	}
 	want := []struct {
 		status, class string
-		exit          int // -1 for none
+		exit          int
 	}{
 		{"", "", -1}, {statusError, "exit", 1}, {statusDenied, "denied", -1}, {statusInterrupted, "interrupted", -1},
 		{statusDenied, "denied", -1}, {statusError, "exit", 1}, {statusError, "tool_error", -1}, {"", "", -1},
@@ -330,8 +323,6 @@ func TestGeminiDigestEvents(t *testing.T) {
 	}
 }
 
-// geminiCall is a gemini message m-1 with one shell call in status, and a
-// result when the status is terminal; extra is spliced in at the end.
 func geminiCall(status, extra string) string {
 	result := ""
 	if status == "error" || status == "success" {
@@ -355,7 +346,6 @@ func TestGeminiReappend(t *testing.T) {
 			t.Fatalf("%+v", d)
 		}
 		g.mark("s1")
-		// Tokens arrive: the file grows, nothing new happened.
 		g.appendTo(p, geminiCall("error", `,"tokens":{"total":3}`))
 		if s := g.session("s1"); s.State != StateChanged || s.Reason != ChangeAppended {
 			t.Fatalf("%+v", s)
@@ -379,7 +369,6 @@ func TestGeminiReappend(t *testing.T) {
 			t.Fatalf("%+v", d)
 		}
 		g.mark("s1")
-		// A later rewrite neither moves the result nor changes its status.
 		g.appendTo(p, geminiCall("success", ""))
 		if d := g.digestOne("s1"); len(d.Events) != 0 {
 			t.Fatalf("%+v", d)
@@ -448,7 +437,7 @@ func TestGeminiShell(t *testing.T) {
 	wrap := func(s string) string { return "<untrusted_context>\n" + s + "\n</untrusted_context>" }
 	for _, c := range []struct {
 		content, status, text, want string
-		exit                        int // -1 for none
+		exit                        int
 	}{
 		{wrap("Output: ok\nProcess Group PGID: 1"), statusOK, "ok\nProcess Group PGID: 1", statusOK, -1},
 		{wrap("Output: bad\nExit Code: 2\nProcess Group PGID: 1"), statusOK, "bad\nExit Code: 2\nProcess Group PGID: 1", statusError, 2},
@@ -457,7 +446,6 @@ func TestGeminiShell(t *testing.T) {
 		{wrap("Output: (empty)\nError: spawn failed\nExit Code: 127"), statusError, "(empty)\nError: spawn failed\nExit Code: 127", statusError, 127},
 		{"Command was cancelled by user before it could start.", statusInterrupted, "Command was cancelled by user before it could start.", statusInterrupted, -1},
 		{wrap("Output: partial\nExit Code: 130"), statusInterrupted, "partial\nExit Code: 130", statusInterrupted, -1},
-		// Lines the command printed are not the trailer.
 		{wrap("Output: Exit Code: 0\nExit Code: 0\ndone\nExit Code: 2\nProcess Group PGID: 1"), statusOK, "Exit Code: 0\nExit Code: 0\ndone\nExit Code: 2\nProcess Group PGID: 1", statusError, 2},
 		{wrap("Output: Exit Code: 3\ndone\nProcess Group PGID: 1"), statusOK, "Exit Code: 3\ndone\nProcess Group PGID: 1", statusOK, -1},
 		{wrap("Output: Signal: x\ndone\nExit Code: 0\nProcess Group PGID: 1"), statusOK, "Signal: x\ndone\nExit Code: 0\nProcess Group PGID: 1", statusOK, -1},
@@ -482,8 +470,6 @@ func TestGeminiLocate(t *testing.T) {
 		f.Detector != "gemini-cli-jsonl/1" {
 		t.Fatalf("%+v", f)
 	}
-	// A re-appended message keeps the time of its first write; a rewound
-	// one is still there.
 	if f, err := Locate(g.ctx, g.env(), gref("s1"), "m-0003"); err != nil || f.Model != "gemini-test-1" || f.At.Format(timeLayout) != "2026-10-08T07:39:50.000Z" {
 		t.Fatalf("%+v %v", f, err)
 	}
@@ -557,7 +543,6 @@ func TestGeminiProjectRoot(t *testing.T) {
 		t.Parallel()
 		g := newGeminiWorld(t)
 		g.put("proj", defaultCwd, "s1", fixture(t, geminiFixture, "s1", defaultCwd))
-		// A .project_root that cannot be read would be a problem.
 		root := filepath.Join(g.dir, "tmp", "proj", ".project_root")
 		if err := os.Remove(root); err != nil {
 			t.Fatal(err)

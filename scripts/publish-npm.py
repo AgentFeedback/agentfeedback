@@ -42,8 +42,7 @@ def publish(package, tag, run=subprocess.run):
                     published = response.read()
                 if hashlib.sha1(published).hexdigest() != published_checksum:
                     raise ValueError(f'{spec}: downloaded tarball does not match registry checksum')
-                # Node builds use different zlib implementations; gzip bytes can differ
-                # even when every tar header and packaged byte is identical.
+                # docs/releases.md#npm-publishing
                 if gzip.decompress(published) != gzip.decompress(tarball.read_bytes()):
                     raise ValueError(f'{spec} already exists with different package contents; never overwrite a published version')
             print(f'{spec}: identical published package, skipping')
@@ -60,7 +59,7 @@ def main():
     parser.add_argument('--packages', type=Path, required=True)
     args = parser.parse_args()
     tag = dist_tag(args.tag)
-    # Publish the launcher only after all exact-version platform dependencies exist.
+    # docs/implementation-rules/scripts.md#publish-npmpy
     packages = sorted(args.packages.glob('cli-*')) + [args.packages / 'cli']
     for package in packages:
         publish(package, tag)

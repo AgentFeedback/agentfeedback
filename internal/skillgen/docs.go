@@ -15,19 +15,14 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4"
 )
 
-// FormDocs is the agentfeedback-docs skill: a directory, not a stdout form,
-// so it is not in Forms and Docs renders it.
 const FormDocs = "docs"
 
-// File is one file of a rendered directory; Path is relative and uses
-// forward slashes. Mode is the file's permission bits, 0 meaning 0644.
 type File struct {
 	Path string
 	Data []byte
 	Mode fs.FileMode
 }
 
-// DocsMeta is source/docs.json.
 type DocsMeta struct {
 	Name          string `json:"name"`
 	Title         string `json:"title"`
@@ -37,8 +32,6 @@ type DocsMeta struct {
 	Compatibility string `json:"compatibility"`
 }
 
-// Docs renders the agentfeedback-docs skill: SKILL.md, then every embedded
-// reference file under references/ at its repository path, in path order.
 func Docs() ([]File, error) {
 	return renderDocs(sourceFS, agentfeedback.References)
 }
@@ -108,9 +101,6 @@ func renderDocs(source, refs fs.FS) ([]File, error) {
 	return files, nil
 }
 
-// describe is the line SKILL.md lists a reference file with: a Markdown
-// file's first level-1 heading, a schema's title (else its description), the
-// OpenAPI document's info.title.
 func describe(p string, data []byte) (string, error) {
 	switch {
 	case strings.HasSuffix(p, ".md"):
@@ -157,9 +147,6 @@ func describe(p string, data []byte) (string, error) {
 	return "", errors.New("no description rule for this file type")
 }
 
-// Triage is the agentfeedback-triage skill as the binary carries it: every
-// file of skills/agentfeedback-triage/, relative to that directory, in path
-// order.
 func Triage() ([]File, error) {
 	root, err := fs.Sub(agentfeedback.Triage, "skills/agentfeedback-triage")
 	if err != nil {

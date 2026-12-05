@@ -9,7 +9,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/schemas"
 )
 
-// schemaDoc is the embedded report schema, decoded.
 func schemaDoc(t *testing.T) map[string]any {
 	t.Helper()
 	raw, err := schemas.FS.ReadFile(SchemaFile)
@@ -24,7 +23,6 @@ func schemaDoc(t *testing.T) map[string]any {
 	return doc
 }
 
-// examples returns the schema's examples, each as JSON.
 func examples(t *testing.T) [][]byte {
 	t.Helper()
 	var out [][]byte
@@ -42,7 +40,6 @@ func examples(t *testing.T) [][]byte {
 	return out
 }
 
-// mutated returns the first example after f changed its decoded tree.
 func mutated(t *testing.T, f func(doc map[string]any)) []byte {
 	t.Helper()
 	var doc map[string]any
@@ -152,7 +149,7 @@ func TestCheck_ProblemsSorted(t *testing.T) {
 	}
 }
 
-// The schema's label enums and the grade's label tables are one list.
+// docs/implementation-rules/internal-report.md#report-schema-and-decoding
 func TestSchemaLabelsMatchRubrics(t *testing.T) {
 	defs := schemaDoc(t)["$defs"].(map[string]any)
 	for _, rb := range Rubrics {
@@ -175,8 +172,7 @@ func TestSchemaLabelsMatchRubrics(t *testing.T) {
 	}
 }
 
-// JSON Schema takes any integral number as an integer; such a spelling
-// decodes, and a fraction is refused by the schema.
+// docs/implementation-rules/internal-report.md#report-schema-and-decoding
 func TestCheck_IntegralSpellings(t *testing.T) {
 	ex := string(examples(t)[0])
 	for _, sub := range [][2]string{{`"sessions_sampled":3`, `"sessions_sampled":3.0`}, {`"sessions_scanned":23`, `"sessions_scanned":2.3e1`}, {`"sessions":1}`, `"sessions":1e0}`}} {

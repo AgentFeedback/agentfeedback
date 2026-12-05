@@ -14,6 +14,6 @@ def main():
             try:
                 return child.wait()
             except KeyboardInterrupt:
-                # Console Ctrl-C also reaches the native child; let it own shutdown.
+                # docs/implementation-rules/scripts.md#pypilauncherpy
                 continue
     os.execv(str(binary), arguments)

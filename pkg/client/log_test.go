@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// TestLog is AC4: one line per outcome, owner-only, no secrets, rotation.
 func TestLog(t *testing.T) {
 	var hits atomic.Int64
 	e := newTestEnv(t, acceptingServer(t, &hits).URL, nil)
@@ -59,8 +58,6 @@ func TestLog(t *testing.T) {
 	}
 }
 
-// TestRotateLostRace: a writer whose file is no longer the one at path
-// (another process rotated it) reopens without renaming, so .1 survives.
 func TestRotateLostRace(t *testing.T) {
 	old := logMaxBytes
 	logMaxBytes = 10
@@ -73,7 +70,6 @@ func TestRotateLostRace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The other process rotates and starts a new file.
 	if err := os.Rename(path, path+".1"); err != nil {
 		t.Fatal(err)
 	}
@@ -93,9 +89,6 @@ func TestRotateLostRace(t *testing.T) {
 	}
 }
 
-// TestLogPathSingleSource pins where the log's name and path live: the
-// string "client.jsonl" only in pkg/client/log.go, LogPath( only in
-// pkg/client and the doctor. Comments are not code and are not counted.
 func TestLogPathSingleSource(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(file), "..", "..")
@@ -149,8 +142,6 @@ func TestLogPathSingleSource(t *testing.T) {
 	}
 }
 
-// TestLogToWithoutClient appends a line with no Client configured: the
-// disabled outcome is logged where the URL and the key may be unset.
 func TestLogToWithoutClient(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "agentfeedback")
 	var stderr bytes.Buffer
@@ -176,9 +167,6 @@ func TestLogToWithoutClient(t *testing.T) {
 	LogTo(blocked, Disabled("disabled"), t0, nil)
 }
 
-// TestLog_SessionID: the log keeps the body's context.session_id for a
-// submission and for a flushed entry, and nothing else of the context; the
-// printed outcome never shows it.
 func TestLog_SessionID(t *testing.T) {
 	var hits atomic.Int64
 	e := newTestEnv(t, acceptingServer(t, &hits).URL, nil)
@@ -202,9 +190,6 @@ func TestLog_SessionID(t *testing.T) {
 	}
 }
 
-// TestLog_FiledMarker: a friction outcome of a session that was submitted,
-// found a duplicate, spooled or flushed leaves an owner-only marker named
-// by the session id's digest; other outcomes and kinds leave none.
 func TestLog_FiledMarker(t *testing.T) {
 	cache := t.TempDir()
 	for _, tt := range []struct {
@@ -235,7 +220,6 @@ func TestLog_FiledMarker(t *testing.T) {
 	if info, err := os.Stat(FiledDir(cache)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
 		t.Errorf("dir %v %v", info, err)
 	}
-	// A later filing refreshes the marker's time.
 	old := time.Now().Add(-6 * 24 * time.Hour)
 	if err := os.Chtimes(FiledMarkerPath(cache, "a"), old, old); err != nil {
 		t.Fatal(err)

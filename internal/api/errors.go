@@ -8,14 +8,12 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/core"
 )
 
-// Error codes of the contract's Error body that only the transport produces.
 const (
 	codeUnauthorized     = "unauthorized"
 	codeMethodNotAllowed = "method_not_allowed"
 	codeInternal         = "internal_error"
 )
 
-// errorBody is the contract's Error body; details are omitted when empty.
 type errorBody struct {
 	Error     string        `json:"error"`
 	Message   string        `json:"message"`
@@ -23,7 +21,6 @@ type errorBody struct {
 	Details   []core.Detail `json:"details,omitempty"`
 }
 
-// writeJSON writes v as JSON (no HTML escaping) with status.
 func writeJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
 	body, err := core.Marshal(v)
 	if err != nil {
@@ -40,8 +37,7 @@ func writeRaw(w http.ResponseWriter, status int, contentType string, body []byte
 	_, _ = w.Write(body)
 }
 
-// writeError writes the Error body with Cache-Control: no-store; a 503 also
-// gets Retry-After: 1.
+// docs/implementation-rules/internal-core.md#package-boundary
 func writeError(w http.ResponseWriter, r *http.Request, status int, code, message string, details []core.Detail) {
 	w.Header().Set("Cache-Control", "no-store")
 	if status == http.StatusServiceUnavailable {
@@ -50,7 +46,6 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, code, messag
 	writeJSON(w, r, status, errorBody{Error: code, Message: message, RequestID: RequestIDFromContext(r.Context()), Details: details})
 }
 
-// writeErr maps err: a *core.Problem 1:1, anything else a logged 500.
 func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	var p *core.Problem
 	if errors.As(err, &p) {
@@ -62,7 +57,6 @@ func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	writeError(w, r, http.StatusInternalServerError, codeInternal, "internal error", nil)
 }
 
-// invalid builds a 400 validation_error whose one detail repeats the message.
 func invalid(code, pointer, message string) *core.Problem {
 	return &core.Problem{Status: http.StatusBadRequest, Code: core.CodeValidation, Message: message,
 		Details: []core.Detail{{Code: code, Pointer: pointer, Message: message}}}

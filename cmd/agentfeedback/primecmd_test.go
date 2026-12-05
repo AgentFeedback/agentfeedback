@@ -56,9 +56,6 @@ func TestPrime(t *testing.T) {
 	}
 }
 
-// The session-start entries run prime, by default; --with-reminder=false
-// leaves them out, and the notes about a reminder that does not apply come
-// only with the flag given.
 func TestInstall_ReminderRunsPrime(t *testing.T) {
 	e := newInstallEnv(t)
 	r, out := installRun(t, "install", "claude-code", "codex", "cursor", "opencode", "--server", "https://feedback.example.test")
@@ -127,7 +124,6 @@ func TestInstallCheck(t *testing.T) {
 	if r, v := check("claude-code", "codex", "cursor"); r.code != 0 || v.Status != "current" || v.Harnesses[0].File != filepath.Join(e.home, ".claude", "CLAUDE.md") {
 		t.Fatalf("after install: %+v", r)
 	}
-	// No names: the detected and recorded harnesses.
 	if r, v := check(); r.code != 0 || len(v.Harnesses) != 2 {
 		t.Errorf("recorded: %+v", r)
 	}
@@ -146,9 +142,6 @@ func TestInstallCheck(t *testing.T) {
 	}
 }
 
-// projectRepo is a fixture repository the working directory moves into;
-// with git on PATH it is a real one with a first commit, and head reads its
-// HEAD.
 func projectRepo(t *testing.T) (dir string, head func() string) {
 	t.Helper()
 	git, gitErr := exec.LookPath("git")
@@ -236,7 +229,6 @@ func TestInstallProject(t *testing.T) {
 		t.Errorf("HEAD moved: %s, was %s", got, headBefore)
 	}
 
-	// A terminal asks; anything but y refuses.
 	isTerminal = func() bool { return true }
 	if r := runCLI(t, "n\n", "install", "--project", "--uninstall"); r.code != 1 || !strings.Contains(r.stderr, "Remove the AgentFeedback pointer section from AGENTS.md in "+dir+"? [y/N] ") {
 		t.Fatalf("answered n: %+v", r)
@@ -244,7 +236,6 @@ func TestInstallProject(t *testing.T) {
 	if got, _ := os.ReadFile(agents); string(got) != want {
 		t.Error("the refusal changed the file")
 	}
-	// No answer is not a yes.
 	if r, out := installRun(t, "install", "--project", "--uninstall"); r.code != 1 || out["status"] != "error" {
 		t.Fatalf("answered nothing: %+v", r)
 	}
@@ -282,7 +273,6 @@ func TestInstallProject_ClaudeMDOnly(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("AGENTS.md was created beside CLAUDE.md")
 	}
-	// An edited section is replaced in place.
 	data, _ := os.ReadFile(claude)
 	putFile(t, claude, strings.Replace(string(data), "## AgentFeedback", "## Edited", 1)+"after\n", 0o600)
 	if r, out := installRun(t, "install", "--project", "--yes"); r.code != 0 || out["status"] != "installed" {
@@ -312,8 +302,6 @@ func TestInstallProject_Refusals(t *testing.T) {
 	}
 }
 
-// A linked or non-regular instruction file is refused by install and
-// uninstall; install --check --project still reads it.
 func TestInstallProject_LinkRefused(t *testing.T) {
 	dir, _ := projectRepo(t)
 	target := filepath.Join(dir, "elsewhere.md")
@@ -347,7 +335,6 @@ func TestInstallProject_LinkRefused(t *testing.T) {
 	}
 }
 
-// changingReader edits the file when the prompt is answered.
 type changingReader struct {
 	t    *testing.T
 	path string
@@ -396,7 +383,6 @@ func TestInstallProject_SyncsDirectory(t *testing.T) {
 	}
 }
 
-// Uninstall deletes the file only when nothing at all remains.
 func TestInstallProject_WhitespaceKept(t *testing.T) {
 	dir, _ := projectRepo(t)
 	agents := filepath.Join(dir, "AGENTS.md")

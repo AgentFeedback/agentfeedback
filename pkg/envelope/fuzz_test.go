@@ -14,14 +14,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/canonjson"
 )
 
-// FuzzDecode checks the decoder's promises on arbitrary bytes: it never
-// panics; it accepts exactly the bodies the contract accepts, with
-// encoding/json's grammar check as the oracle for "is JSON" (it keeps number
-// spellings out of the question, which is what makes it usable: 1e400 is
-// valid JSON) and a token scan for "is an object" and the nesting depth; and
-// what it stores obeys the contract's shape. The seed corpus is every
-// fixture body.json (the generated size cases are the conformance tests'
-// business) plus the hand-written cases under testdata/fuzz/FuzzDecode.
+// docs/implementation-rules/pkg-envelope.md#test-design
 func FuzzDecode(f *testing.F) {
 	for _, sub := range []string{"decode/rows", "decode/interactions", "hash"} {
 		dirs, err := filepath.Glob(filepath.Join(conformanceDir, sub, "*", "body.json"))
@@ -79,10 +72,7 @@ func FuzzDecode(f *testing.F) {
 		if !json.Valid(stored) {
 			t.Fatalf("stored envelope is not JSON: %s", stored)
 		}
-		// The stored envelope is a fixed point of the write path: decoded
-		// again as the import path does (kind left out when inferred, the
-		// depth headroom inference can add; the byte cap is import's
-		// business, so none here), it stores the same bytes.
+		// docs/implementation-rules/pkg-envelope.md#import-re-decodes-stored-envelopes
 		tree := env.Tree()
 		if env.Kind == "unknown" {
 			delete(tree, "kind")
@@ -97,8 +87,6 @@ func FuzzDecode(f *testing.F) {
 	})
 }
 
-// isObjectWithin reports whether body (valid JSON) is an object whose
-// containers nest at most maxDepth levels, the body object being level 1.
 func isObjectWithin(body []byte, maxDepth int) bool {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()

@@ -34,8 +34,6 @@ type importFixtureExpected struct {
 	Records   []map[string]any    `json:"records"`
 }
 
-// TestImportFixtures consumes authored streams directly: no export of a source
-// service and no reference-produced expected responses or stored records.
 func TestImportFixtures(t *testing.T) {
 	for _, dir := range fixtureDirs(t, "import") {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
@@ -139,8 +137,6 @@ func TestImportFixtures(t *testing.T) {
 							}
 						}
 					}
-					// Full snapshots pin retained fields, skipped-UID immutability,
-					// validation atomicity and dry-run read-only behavior alike.
 					_, lines, _, _ := exportLines(t, s, ExportParams{})
 					gotRecords := make([]map[string]any, 0, len(lines))
 					for _, line := range lines {

@@ -23,14 +23,10 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/scrub"
 )
 
-// Notice heads every digest.
 const Notice = "This digest is shown to the model that reads it and so reaches that model's provider; agentfeedback itself stores and sends none of it."
 
-// timeLayout is the digest's timestamp form: UTC, milliseconds.
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
-// flagPhrases are the prompt phrases a digest flags, matched without case
-// on word boundaries.
 var flagPhrases = []string{
 	"doesn't work", "does not work", "still failing", "still broken", "wrong", "why did you",
 	"that's not", "not what i", "broken", "again",
@@ -47,9 +43,6 @@ var flagRes = func() []*regexp.Regexp {
 
 var exitLine = regexp.MustCompile(`^Exit code (-?\d+)\s*$`)
 
-// DigestRequest selects the sessions to digest: Refs, or with Unprocessed
-// the new and changed sessions of Harness ("" for all) up to Limit (0 for
-// no limit). AllowUnknownProject admits sessions that record no cwd.
 type DigestRequest struct {
 	Refs                []string
 	Unprocessed         bool
@@ -58,8 +51,6 @@ type DigestRequest struct {
 	AllowUnknownProject bool
 }
 
-// Cursor transcripts are opaque storage-only sources. A readable transcript
-// does not establish compatible semantic digest rules.
 func digestSupported(r reader) bool {
 	_, cursor := r.(cursorReader)
 	return !cursor
@@ -67,7 +58,6 @@ func digestSupported(r reader) bool {
 
 const cursorDigestReason = "Cursor transcripts support storage capture only; semantic digest support is unverified"
 
-// Event is a prompt or a tool call that did not succeed.
 type Event struct {
 	Span       string `json:"span"`
 	Ref        string `json:"ref"`
@@ -80,14 +70,9 @@ type Event struct {
 	ExitCode   *int   `json:"exit_code,omitempty"`
 	ErrorClass string `json:"error_class,omitempty"`
 	Excerpt    string `json:"excerpt,omitempty"`
-	// Self marks a tool call that ran agentfeedback itself, by the rule
-	// detect applies to hook events: its command runs agentfeedback, or
-	// the tool's name contains it.
-	Self bool `json:"self,omitempty"`
+	Self       bool   `json:"self,omitempty"`
 }
 
-// Retry is a tool call repeating an earlier failed one (same tool and
-// arguments digest).
 type Retry struct {
 	Span       string `json:"span"`
 	OfSpan     string `json:"of_span"`
@@ -95,53 +80,45 @@ type Retry struct {
 	ArgsDigest string `json:"args_digest"`
 }
 
-// Flag is a prompt that contains one of the flagged phrases.
 type Flag struct {
 	Span   string `json:"span"`
 	Phrase string `json:"phrase"`
 }
 
-// SessionDigest is the digest of one session from FromOffset on.
 type SessionDigest struct {
-	Ref          string   `json:"ref"`
-	Harness      string   `json:"harness"`
-	SessionID    string   `json:"session_id"`
-	Project      string   `json:"project"`
-	Cwd          string   `json:"cwd"`
-	Start        string   `json:"start,omitempty"`
-	End          string   `json:"end,omitempty"`
-	Model        string   `json:"model,omitempty"`
-	FromOffset   int64    `json:"from_offset"`
-	Truncated    bool     `json:"truncated"`
-	Counts       Counts   `json:"counts"`
-	Events       []Event  `json:"events"`
-	Retries      []Retry  `json:"retries"`
-	Denials      []string `json:"denials"`
-	Flagged      []Flag   `json:"flagged"`
-	FinalExcerpt string   `json:"final_excerpt,omitempty"`
-	// SkillsUsed are the skills first used at or after FromOffset.
-	SkillsUsed []SessionSkill `json:"skills_used"`
+	Ref          string         `json:"ref"`
+	Harness      string         `json:"harness"`
+	SessionID    string         `json:"session_id"`
+	Project      string         `json:"project"`
+	Cwd          string         `json:"cwd"`
+	Start        string         `json:"start,omitempty"`
+	End          string         `json:"end,omitempty"`
+	Model        string         `json:"model,omitempty"`
+	FromOffset   int64          `json:"from_offset"`
+	Truncated    bool           `json:"truncated"`
+	Counts       Counts         `json:"counts"`
+	Events       []Event        `json:"events"`
+	Retries      []Retry        `json:"retries"`
+	Denials      []string       `json:"denials"`
+	Flagged      []Flag         `json:"flagged"`
+	FinalExcerpt string         `json:"final_excerpt,omitempty"`
+	SkillsUsed   []SessionSkill `json:"skills_used"`
 }
 
-// DigestError is a session the digest refused or could not find.
 type DigestError struct {
 	Ref     string `json:"ref"`
 	State   string `json:"state"`
 	Message string `json:"message"`
 }
 
-// DigestOutput is Digest's result.
 type DigestOutput struct {
 	Notice          string          `json:"notice"`
 	DetectorVersion string          `json:"detector_version"`
 	Sessions        []SessionDigest `json:"sessions"`
 	Errors          []DigestError   `json:"errors"`
-	// Deferred are refs left out to stay under MaxRunBytes; they keep
-	// their watermark. Error refs and deferred refs are scrubbed.
-	Deferred []string `json:"deferred"`
+	Deferred        []string        `json:"deferred"`
 }
 
-// RefusedError is a session whose state forbids reading it.
 type RefusedError struct {
 	Ref    string
 	State  string
@@ -157,14 +134,10 @@ func (e *RefusedError) Error() string {
 	return msg
 }
 
-// ErrSessionNotFound: no session file carries the ref's session id.
 var ErrSessionNotFound = errors.New("session not found")
 
-// ErrSpanNotFound: the session has no entry with the span.
 var ErrSpanNotFound = errors.New("span not found in session")
 
-// find locates the candidate of one session id among cands; the policy is
-// not applied here.
 func find(cands []candidate, sessionID string) (candidate, bool) {
 	for _, c := range cands {
 		if c.sessionID == sessionID {
@@ -175,17 +148,12 @@ func find(cands []candidate, sessionID string) (candidate, bool) {
 	return candidate{}, false
 }
 
-// listing is one reader's candidates, problems and error, listed once per
-// run.
 type listing struct {
 	cands    []candidate
 	problems []problem
 	err      error
 }
 
-// refusedStore is the state of every session of a store whose candidates
-// could not be listed: unsupported-format or unreadable, "" when the store
-// is absent or was listed.
 func refusedStore(err error) string {
 	switch {
 	case err == nil || errors.Is(err, fs.ErrNotExist):
@@ -197,12 +165,6 @@ func refusedStore(err error) string {
 	}
 }
 
-// Digest builds the digest of the sessions req selects and records the
-// digest watermark of every session it includes. Refused sessions
-// (disabled, denied, absent, unreadable, unsupported-format, and
-// unknown-project unless AllowUnknownProject) are reported in Errors and
-// do not fail the call. Sessions are selected on their summary and read
-// again in full when digested.
 func Digest(ctx context.Context, db *store.DB, env Env, req DigestRequest) (DigestOutput, error) {
 	out := DigestOutput{Notice: Notice, DetectorVersion: DetectorVersion, Sessions: []SessionDigest{}, Errors: []DigestError{}, Deferred: []string{}}
 
@@ -276,7 +238,6 @@ func Digest(ctx context.Context, db *store.DB, env Env, req DigestRequest) (Dige
 				continue
 			}
 			if ev.state == StateProcessed {
-				// Asked for by name: digest the whole file again.
 				ev.from = 0
 			}
 			evs = append(evs, ev)
@@ -331,13 +292,6 @@ func Digest(ctx context.Context, db *store.DB, env Env, req DigestRequest) (Dige
 	return out, nil
 }
 
-// readRef reads the session h:id names whole, as Digest and Transcript do
-// for a named session: its harness's candidates are listed once per run in
-// listed. row is the session's watermark row, nil when none; it words a
-// session no candidate carries ("the session file is gone", or unreadable
-// when a store problem hid its file). A store that could not be listed and
-// a session not found come back as the error to report; a read session is
-// returned whatever its state (refusal decides).
 func readRef(env Env, listed map[string]listing, h, id string, row *store.SessionSeen) (*evaluated, *DigestError) {
 	ref := Ref(h, id)
 	r, _ := readerFor(h)
@@ -365,9 +319,6 @@ func readRef(env Env, listed map[string]listing, h, id string, row *store.Sessio
 	return read(env, r, c, row, true), nil
 }
 
-// refusal is the error of a read session whose state forbids showing it:
-// a Cursor transcript (storage only), a refused state, or unknown-project
-// unless allowUnknown; nil when it may be shown.
 func refusal(ev *evaluated, allowUnknown bool) *DigestError {
 	ref := Ref(ev.r.harness(), ev.c.sessionID)
 	if !digestSupported(ev.r) {
@@ -388,7 +339,6 @@ func refusal(ev *evaluated, allowUnknown bool) *DigestError {
 	return nil
 }
 
-// scrubErrors scrubs each error's ref and message in place.
 func scrubErrors(errs []DigestError) {
 	for i := range errs {
 		errs[i].Ref = scrubString(errs[i].Ref)
@@ -406,27 +356,14 @@ func sortEvaluated(evs []*evaluated) {
 	})
 }
 
-// spanned is one item of a digest list with the offset of its entry and
-// the offset of the line that completes it (an event's prompt line, or the
-// line carrying a tool call's result). owner is, for the other lists, the
-// index of the event the item goes with: a denial's or a flag's own event,
-// the failed event a retry repeats.
 type spanned[T any] struct {
 	offset int64
 	done   int64
 	owner  int
 	v      T
-	size   int // JSON bytes and a separator, once scrubbed
+	size   int
 }
 
-// buildDigest assembles, scrubs and caps one session's digest; size is the
-// length of its JSON and covered the watermark size it records: the
-// complete-line size, or when events were left out to stay under the cap,
-// the completion offset of the first one left out. Under the cap events are
-// kept in order of completion, whole groups completed by one line at a
-// time, so covered lies past every kept event and the next incremental
-// digest reports the rest. A retry is kept with the failed event it
-// repeats, so a pair split by the cap may go unreported.
 func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, error) {
 	tr := ev.tr
 	ref := Ref(ev.r.harness(), ev.c.sessionID)
@@ -434,8 +371,6 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 		Ref: ref, Harness: ev.r.harness(), SessionID: ev.c.sessionID, Model: tr.lastModel,
 		FromOffset: ev.from, Counts: tr.counts(ev.from),
 	}
-	// Skills follow the events: only those first used before the size the
-	// digest covers, so a skill past a cut is reported by the next digest.
 	used := skills.matched(tr, ev.from)
 	sd.SkillsUsed = skillsBefore(used, tr.size)
 	if sd.SkillsUsed == nil {
@@ -452,10 +387,8 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 	var retries []spanned[Retry]
 	var denials []spanned[string]
 	var flagged []spanned[Flag]
-	failed := map[string]int{} // tool + "\x00" + args digest -> event index
+	failed := map[string]int{}
 	for _, e := range tr.entries {
-		// An entry before from still yields the tool calls whose result
-		// came at or after it.
 		in := e.offset >= ev.from
 		at := ""
 		if !e.at.IsZero() {
@@ -501,9 +434,6 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 			case statusInterrupted:
 				ev.ErrorClass = "interrupted"
 			default:
-				// A native exit code goes before the "Exit code N" first
-				// line of the result; a native 0 on a failed call is no
-				// exit class.
 				ev.ErrorClass = "tool_error"
 				if c.exitCode != nil {
 					if *c.exitCode == 0 {
@@ -525,8 +455,6 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 		}
 	}
 
-	// Every item is scrubbed on its own and sized; the cap then keeps the
-	// events completed first and the items that go with them.
 	if err := scrubItems(events, retries, denials, flagged); err != nil {
 		return SessionDigest{}, 0, 0, err
 	}
@@ -561,7 +489,6 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 		return out, len(b), tr.size, nil
 	}
 
-	// Events in order of completion, cut into groups completed by one line.
 	order := make([]int, len(events))
 	for i := range order {
 		order[i] = i
@@ -574,7 +501,7 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 		}
 		groups[len(groups)-1] = append(groups[len(groups)-1], idx)
 	}
-	extra := make([]int, len(events)) // size of the items that go with each event
+	extra := make([]int, len(events))
 	for _, it := range retries {
 		extra[it.owner] += it.size
 	}
@@ -585,7 +512,6 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 		extra[it.owner] += it.size
 	}
 
-	// Greedy: add whole groups while the estimated size fits.
 	base, err := json.Marshal(func() SessionDigest { h := head; h.Truncated = true; return h }())
 	if err != nil {
 		return SessionDigest{}, 0, 0, err
@@ -630,8 +556,6 @@ func buildDigest(ev *evaluated, skills *skillIndex) (SessionDigest, int, int64, 
 	}
 }
 
-// take returns the items kept: the events themselves (self) or the items
-// whose owner is kept.
 func take[T any](items []spanned[T], kept []bool, self bool) []T {
 	out := []T{}
 	for i, it := range items {
@@ -643,8 +567,6 @@ func take[T any](items []spanned[T], kept []bool, self bool) []T {
 	return out
 }
 
-// scrubItems scrubs every item in place and records its JSON size plus a
-// separator.
 func scrubItems(events []spanned[Event], retries []spanned[Retry], denials []spanned[string], flagged []spanned[Flag]) error {
 	for i := range events {
 		if err := scrubOne(&events[i]); err != nil {
@@ -677,7 +599,6 @@ func scrubOne[T any](it *spanned[T]) error {
 	return err
 }
 
-// scrubJSON scrubs every string of *v in place and returns its JSON.
 func scrubJSON[T any](v *T) ([]byte, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -708,11 +629,8 @@ func scrubJSON[T any](v *T) ([]byte, error) {
 	return json.Marshal(v)
 }
 
-// scrubbed scrubs every string of sd in place and returns its JSON.
 func scrubbed(sd *SessionDigest) ([]byte, error) { return scrubJSON(sd) }
 
-// argsDigest is detect.CommandDigest of the input's command when it has
-// one, else the first 12 hex digits of the SHA-256 of the compact input.
 func argsDigest(c *call) string {
 	if c.hasCommand {
 		return detect.CommandDigest(c.command)
@@ -727,8 +645,6 @@ func argsDigest(c *call) string {
 	return hex.EncodeToString(sum[:])[:12]
 }
 
-// summary is the first non-empty line of a prompt, scrubbed, at most
-// SummaryBytes.
 func summary(text string) string {
 	for line := range strings.SplitSeq(text, "\n") {
 		if l := strings.TrimSpace(line); l != "" {
@@ -741,15 +657,12 @@ func summary(text string) string {
 	return ""
 }
 
-// excerpt is text trimmed and scrubbed, at most ExcerptBytes. Scrubbing
-// comes first so a cut never leaves part of a secret unrecognised.
 func excerpt(text string) string {
 	s, _ := scrub.String(strings.TrimSpace(text))
 
 	return cut(s, ExcerptBytes)
 }
 
-// cut shortens s to at most n bytes without splitting a UTF-8 sequence.
 func cut(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -762,7 +675,6 @@ func cut(s string, n int) string {
 	return s[:i]
 }
 
-// SpanFacts are the facts of one session entry.
 type SpanFacts struct {
 	Harness   string    `json:"harness"`
 	SessionID string    `json:"session_id"`
@@ -771,19 +683,10 @@ type SpanFacts struct {
 	Model     string    `json:"model,omitempty"`
 	Cwd       string    `json:"cwd,omitempty"`
 	CwdExists bool      `json:"cwd_exists"`
-	// Detector is DetectorFor the harness.
-	Detector string `json:"detector,omitempty"`
-	// State is StateUnknownProject when the session records no cwd, else
-	// "".
-	State string `json:"state,omitempty"`
+	Detector  string    `json:"detector,omitempty"`
+	State     string    `json:"state,omitempty"`
 }
 
-// Locate re-reads the session ref names, under the same policy as List,
-// and returns the facts of its entry span: the entry's time and cwd, and
-// the model of the last assistant entry at or before it. A session that is
-// disabled, denied, unreadable or unsupported fails with *RefusedError; a
-// missing session with ErrSessionNotFound, a missing span with
-// ErrSpanNotFound.
 func Locate(ctx context.Context, env Env, ref, span string) (SpanFacts, error) {
 	if err := ctx.Err(); err != nil {
 		return SpanFacts{}, err

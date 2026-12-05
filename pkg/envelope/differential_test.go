@@ -14,8 +14,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/canonjson"
 )
 
-// A batch keeps interpreter startup out of each case. Base64 (encoding/json's
-// []byte representation) preserves malformed UTF-8 and duplicate object keys.
+// docs/implementation-rules/pkg-envelope.md#test-design
 const differentialReference = `
 import base64, json, sys
 from conformance.reference.decode import decode

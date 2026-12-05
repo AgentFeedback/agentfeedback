@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// seedLocalReports submits two friction reports and one install-check row
-// to the local database.
 func seedLocalReports(t *testing.T) {
 	t.Helper()
 	for _, c := range []struct {
@@ -29,7 +27,6 @@ func seedLocalReports(t *testing.T) {
 	}
 }
 
-// localRows counts every row of the local database, read-only.
 func localRows(t *testing.T) int {
 	t.Helper()
 	path, err := localDBPath(os.Getenv)
@@ -49,7 +46,6 @@ func localRows(t *testing.T) int {
 	return n
 }
 
-// frictionRows counts the friction rows on a server.
 func frictionRows(t *testing.T, l *live) int {
 	t.Helper()
 	_, recs := exported(t, l)
@@ -88,7 +84,6 @@ func TestInit_SwitchNamesLocalReports(t *testing.T) {
 		t.Fatal("the key reached the output")
 	}
 
-	// Run again against the configured server: no switch, nothing named.
 	_, out = initRun(t, "", "--yes", "--harnesses", "none")
 	if out.Status != "ok" || out.LocalReports != nil {
 		t.Fatalf("second init: %+v", out)
@@ -105,7 +100,6 @@ func TestInit_SwitchCopiesOnYes(t *testing.T) {
 	readSecret = func() (string, error) { return testKey, nil }
 	t.Cleanup(func() { readSecret = origSecret })
 
-	// The server, paste-key choice, none for harnesses, then yes to the copy.
 	r := runCLI(t, l.srv.URL+"\n\nnone\ny\n", "init")
 	if r.code != 0 || !strings.Contains(r.stderr, "This machine's local database holds 2 report(s). Copy them to "+l.srv.URL+" now? [y/N] ") {
 		t.Fatalf("init: %+v", r)
@@ -124,7 +118,6 @@ func TestInit_SwitchCopiesOnYes(t *testing.T) {
 		t.Fatalf("local rows %d, were %d", after, before)
 	}
 
-	// A second switch (a fresh config) copies nothing new.
 	if err := os.Remove(e.home + "/.config/agentfeedback/config.toml"); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +129,6 @@ func TestInit_SwitchCopiesOnYes(t *testing.T) {
 		t.Fatalf("server holds %d friction rows", n)
 	}
 
-	// No: nothing copied, the command named.
 	if err := os.Remove(e.home + "/.config/agentfeedback/config.toml"); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +223,6 @@ func TestInit_CopyUsesTheResolvedKey(t *testing.T) {
 	l := newLive(t, testKey)
 	isTerminal = func() bool { return true }
 	t.Setenv(envAPIKey, testKey)
-	// Typed at a prompt that does not run: the environment's key wins.
 	origSecret := readSecret
 	readSecret = func() (string, error) { return "typed-other-key", nil }
 	t.Cleanup(func() { readSecret = origSecret })
@@ -257,8 +248,6 @@ func TestMigrateLocalCommand_Quotes(t *testing.T) {
 func TestCountLocalReports_OddDataDir(t *testing.T) {
 	isolate(t)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "a?b#c"))
-	// internal/store builds its DSN without escaping, so the fixture is
-	// written here through the escaped URI.
 	path, err := localDBPath(os.Getenv)
 	if err != nil {
 		t.Fatal(err)

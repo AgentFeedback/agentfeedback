@@ -202,7 +202,6 @@ def structure_problems(name, text, playbook=True):
 
 
 def split_session(text):
-    """Return the session start and the queue part of fix-it-session.md, or None."""
     lines = text.splitlines(keepends=True)
     for index, line in enumerate(lines):
         if line.rstrip("\n") == PHASE0:
@@ -220,7 +219,6 @@ def json_blocks(text):
 
 
 def start_lines(text):
-    """Every non-empty line of the session start's ```bash blocks."""
     return [line for block in bash_blocks(text) for line in block.splitlines() if line.strip()]
 
 
@@ -265,8 +263,8 @@ def session_problems(name, text):
     return problems
 
 
+# docs/implementation-rules/tests.md#skilltriage-playbookspy
 def bar_problems(texts):
-    """The instruction bar is stated in one page and linked from model-struggles.md, never copied."""
     problems = []
     page = " ".join(texts[BAR_PAGE].split())
     stated = " ".join(section(texts[BAR_PAGE], "What to do with it").split())
@@ -373,7 +371,6 @@ def get(env, work, row_id):
 
 
 def seed(env, work):
-    """Seed frictions and a checkout; return the placeholder values."""
     applied = submit(env, work, "broken flag in deploy", "tooling", "p-alpha", "model-a",
                      "--fix-status", "applied", "--fix-ref", "fix-branch", "--severity", "high", remote=REMOTE)
     kept = submit(env, work, "docs flag is wrong", "docs", "p-alpha", "model-a", "--key", "dup-kept", remote=REMOTE)
@@ -409,7 +406,6 @@ def seed(env, work):
 
 
 def db_rows(path):
-    """The number of submissions in the database at path, 0 when absent."""
     if not path.is_file():
         return 0
     with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
@@ -417,15 +413,12 @@ def db_rows(path):
 
 
 def target_rows(url):
-    """The number of submissions the target server lists."""
     request = urllib.request.Request(url + "/api/v1/submissions?limit=100", headers={"X-Api-Key": TARGET_KEY})
     with urllib.request.urlopen(request, timeout=5) as response:
         return len(json.loads(response.read())["submissions"])
 
 
 def effects(name, env, work, values, stdout="", local=False):
-    """Return the problems with what the page left behind; stdout is what
-    the page's commands printed."""
     problems = []
     if local:
         db = work / "data" / "agentfeedback" / "agentfeedback.db"
@@ -467,9 +460,6 @@ def effects(name, env, work, values, stdout="", local=False):
 
 
 def run_page(name, text, prelude="", postlude="", local=False):
-    """Run a page's bash blocks against a throwaway server, or with local
-    true in local mode: no URL configured, the database in the data
-    directory under work."""
     blocks = bash_blocks(text)
     if not blocks:
         return True
@@ -514,7 +504,6 @@ def encode_cwd(cwd):
 
 
 def copy_store(src, dst, fill):
-    """Copy the fixture tree src under dst, filling {{SID}}, {{CWD}} and {{CWD_ENC}}."""
     def replace(value):
         for key, new in fill.items():
             value = value.replace(key, new)
@@ -601,7 +590,6 @@ SESSION_STORES = {"claude-code": store_claude, "codex": store_codex, "copilot": 
 
 
 def session_env(work, url=None, harness=None):
-    """A client env reading the session stores under work/home; local mode without url."""
     env = client_env(work, url or "")
     if url is None:
         del env["AGENT_FEEDBACK_URL"], env["AGENT_FEEDBACK_API_KEY"]
@@ -621,7 +609,6 @@ def session_harnesses():
 
 
 def pick_batch(listing, harness, limit):
-    """The model's choice: the oldest unprocessed sessions of harness, at most limit."""
     rows = [s for s in listing["sessions"] if s["harness"] == harness and s["state"] in ("new", "changed")]
     rows.sort(key=lambda s: s["end"])
     if not rows:
@@ -630,7 +617,6 @@ def pick_batch(listing, harness, limit):
 
 
 def read_digest(digest, values):
-    """The model's reading: the event to file from and the session's facts."""
     values["detector-version"] = str(digest["detector_version"])
     found = [s for s in digest["sessions"] if s["ref"] == values["session-ref"]]
     if not found:
@@ -647,7 +633,6 @@ def read_digest(digest, values):
 
 
 def check_mark(result, values):
-    """The mark's answer must record the batch session as filed with the filed uid."""
     want = {"marked": [values["session-ref"]], "outcome": "filed", "uids": [values["filed-uid"]]}
     got = {k: result.get(k) for k in want}
     if got != want:
@@ -664,7 +649,6 @@ def fill(text, values, escape=False):
 
 
 def session_effects(env, work, harness, values, before):
-    """Return the problems with the filed friction and the session states."""
     problems = []
     rows = json.loads(run([BIN, "list", "--kind", "friction", "--json", "--include", "payload"], env, work))
     rows = [row for row in rows["submissions"] if row.get("uid") == values["filed-uid"]]
@@ -690,7 +674,6 @@ def session_effects(env, work, harness, values, before):
 
 
 def run_session_start(name, text, harness, local=False):
-    """Run the session start's commands one line at a time over harness's golden store."""
     lines = start_lines(split_session(text)[0])
     work = Path(tempfile.mkdtemp(prefix="triage-playbooks-"))
     server, steps = None, []
@@ -765,8 +748,6 @@ def run_session_start(name, text, harness, local=False):
 
 
 class Stdio:
-    """Newline-delimited JSON-RPC 2.0 over `agentfeedback mcp`'s stdin and stdout."""
-
     def __init__(self, env, work):
         self.proc = subprocess.Popen([str(BIN), "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, cwd=work, env=env)
@@ -809,7 +790,6 @@ class Stdio:
 
 
 def run_mcp_route(name, text, harness):
-    """Run the MCP-only route's tool calls over harness's golden store, in local mode."""
     work = Path(tempfile.mkdtemp(prefix="triage-playbooks-"))
     mcp, steps = None, []
     label = f"{name} MCP-only route ({harness})"
@@ -857,7 +837,7 @@ def run_mcp_route(name, text, harness):
         mcp.proc.wait(10)
         stderr = mcp.stop()
         problems = session_effects(env, work, harness, values, before)
-        # The same report filed through the CLI from the same span is the same row.
+        # docs/implementation-rules/tests.md#skilltriage-playbookspy
         report = json.dumps({"summary": values["summary"],
                              "payload": {"category": "tooling", "details": values["details"]}})
         replay = json.loads(run([BIN, "submit", "friction", "--stdin", "--context-from", values["event-ref"]],
@@ -882,7 +862,6 @@ def run_mcp_route(name, text, harness):
 
 
 def checkup_json(text):
-    """Separate executable MCP examples from the report document."""
     calls, reports = [], []
     for block in json_blocks(text):
         item = json.loads(PLACEHOLDER.sub("x", block))
@@ -936,7 +915,6 @@ def checkup_problems(name, text):
 
 
 def session_state(env):
-    """All digest/processed watermarks and saved selection, not just public state names."""
     db = Path(env["XDG_DATA_HOME"]) / "agentfeedback/agentfeedback.db"
     if not db.exists():
         return {"sessions_seen": [], "triage_state": []}
@@ -974,7 +952,6 @@ def rendered_report(out, env, marker):
 
 
 def run_checkup_reports(text, local=False):
-    """Validate/render the literal example and exercise every documented label with the binary."""
     work = Path(tempfile.mkdtemp(prefix="triage-playbooks-"))
     server = None
     label = f"{CHECKUP_PAGE} report example/labels ({'local' if local else 'server'} mode)"
@@ -1014,7 +991,6 @@ def run_checkup_reports(text, local=False):
 
 
 def checkup_fixture(work, env, harness):
-    """Reuse golden stores, adding a real checkout and project/global skill inventory."""
     if harness == "codex":
         checkout = Path(golden_proj(work))
         store_codex(work, str(checkout))
@@ -1037,7 +1013,7 @@ def checkup_fixture(work, env, harness):
     candidates.sort(key=lambda s: s["end"], reverse=True)
     if not candidates:
         raise RuntimeError(f"no readable {harness} fixture session")
-    # A pre-existing digest and mark make the no-watermark-change assertion meaningful.
+    # docs/implementation-rules/tests.md#skilltriage-playbookspy
     ref = candidates[0]["ref"]
     run([BIN, "sessions", "digest", ref, "--json"], env, work)
     run([BIN, "sessions", "mark", ref, "--outcome", "nothing", "--json"], env, work)
@@ -1046,8 +1022,8 @@ def checkup_fixture(work, env, harness):
     return checkout, git
 
 
+# docs/implementation-rules/tests.md#skilltriage-playbookspy
 def checkout_instructions(checkout):
-    """Snapshot the real checkout's instruction/skill markdown, never cached proposals."""
     return {path.relative_to(checkout): path.read_bytes() for path in checkout.rglob("*.md")}
 
 
@@ -1064,7 +1040,7 @@ def read_checkup_transcript(out, values):
     values.update({"event-ref": events[0]["ref"], "session-id": session["session_id"],
                    "rules-source": "session-log" if session["rules_source"] == "session-log" else "current-files",
                    "skills-used": [skill["name"] for skill in session["skills_used"]]})
-    # A tool error alone does not establish an avoidable detour or an instruction gap.
+    # docs/implementation-rules/tests.md#skilltriage-playbookspy
     values["details"] = (f"Synthetic filing input anchored to {values['event-ref']}, which records a failed tool call; "
                          "this exercises filing and approval mechanics, not a model finding.")
 
@@ -1090,7 +1066,6 @@ def checkup_report(values, listing, inventory):
 
 
 def checkup_identity(env, work, harness, values, mcp=None):
-    """Two synthetic findings at one event retain ordinal identity across CLI/MCP."""
     first = get(env, work, values["filed-id"])
     context = first.get("context") or {}
     if not str(first.get("key", "")).startswith("session-scan-") or context.get("origin") != "session-scan":
@@ -1141,8 +1116,8 @@ def checkup_identity(env, work, harness, values, mcp=None):
             mcp.stop()
 
 
+# docs/implementation-rules/tests.md#skilltriage-playbookspy
 def run_checkup(name, text, harness, local=False, mcp_route=False):
-    """Exercise commands with synthetic inputs, not model sampling or rubric decisions."""
     work = Path(tempfile.mkdtemp(prefix="triage-playbooks-"))
     server, mcp, steps = None, None, []
     label = f"{name} ({harness}, {'MCP' if mcp_route else 'CLI'}, {'local' if local else 'server'} mode)"
@@ -1187,7 +1162,6 @@ def run_checkup(name, text, harness, local=False, mcp_route=False):
             if not mcp_route and line.startswith("agentfeedback report check"):
                 report = checkup_report(values, listing, inventory)
                 Path(values["checkup-file"]).write_text(json.dumps(report))
-                # Independent synthetic proposal input, deliberately absent from the unjudged report.
                 (cache / "proposed-AGENTS.md").write_text("Run the documented targeted checks, then commit.\n")
                 (cache / "proposed.diff").write_text(
                     "--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n"
@@ -1319,7 +1293,7 @@ def main():
                       postlude="\nprintf '%s\\n' \"$DIGEST\" > digest-dir\n", local=local) and ok
         ok = run_checkup_reports(texts[CHECKUP_PAGE], local=local) and ok
     harnesses = session_harnesses()
-    # Storage-only capture has no semantic digest for this triage workflow.
+    # docs/implementation-rules/tests.md#skilltriage-playbookspy
     storage_only = {"cursor"}
     for harness in harnesses:
         if harness in storage_only:

@@ -8,32 +8,24 @@ import (
 	"strings"
 )
 
-// The JSON editor works on the bytes of a user's file and never
-// re-serialises it: every edit splices text into or out of the original, so
-// comments, trailing commas, line endings and formatting elsewhere survive.
+// docs/operate.md#wire-the-harnesses
 
-// ErrExists is returned by InsertMember when the key is already a member.
 var ErrExists = errors.New("member already exists")
 
-// DuplicateKeyError is a document with a key twice in one object; the
-// editor refuses it, since harnesses disagree on which copy wins.
+// docs/implementation-rules/internal-harness.md#json-editor
 type DuplicateKeyError struct{ Key string }
 
 func (e *DuplicateKeyError) Error() string {
 	return "the key " + e.Key + " appears twice in one object"
 }
 
-// jnode is one parsed value with its byte span [start, end).
 type jnode struct {
-	kind    byte // '{', '[' or 'v' (a scalar)
+	kind    byte
 	start   int
 	end     int
 	entries []jentry
 }
 
-// jentry is one object member or array element. start is the key's first
-// byte for a member, the value's for an element; comma is the index of the
-// comma that follows it, or -1.
 type jentry struct {
 	key   string
 	start int
@@ -48,7 +40,6 @@ type jparser struct {
 
 func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
 
-// skip passes whitespace and comments.
 func (p *jparser) skip() error {
 	for p.i < len(p.b) {
 		c := p.b[p.i]
@@ -183,8 +174,6 @@ func (p *jparser) value() (*jnode, error) {
 	}
 }
 
-// parse reads a whole JSONC document whose top level is an object, and
-// checks it is valid JSON once comments and trailing commas are removed.
 func parse(doc []byte) (*jnode, error) {
 	if err := validJSONC(doc); err != nil {
 		return nil, err
@@ -207,9 +196,6 @@ func parse(doc []byte) (*jnode, error) {
 	return n, nil
 }
 
-// Standard returns doc with comments and trailing commas blanked out, which
-// is standard JSON when doc is valid JSONC. Line breaks are kept, so byte
-// offsets stay the same.
 func Standard(doc []byte) []byte {
 	out := bytes.Clone(doc)
 	blank := func(from, to int) {
@@ -274,7 +260,6 @@ func validJSONC(doc []byte) error {
 	return nil
 }
 
-// style is the formatting an insertion copies from the document.
 type style struct {
 	unit string
 	nl   string
@@ -314,7 +299,6 @@ func lineIndent(doc []byte, pos int) string {
 	return string(doc[ls:k])
 }
 
-// prevEnd is the index just past the last non-blank byte before pos.
 func prevEnd(doc []byte, pos int) int {
 	for pos > 0 && isSpace(doc[pos-1]) {
 		pos--
@@ -336,9 +320,6 @@ func (n *jnode) member(key string) (int, *jnode) {
 	return -1, nil
 }
 
-// walk follows path through objects; it returns the deepest node reached and
-// how many segments were found. A segment that names a non-object is an
-// error.
 func walk(root *jnode, path []string) (*jnode, int, error) {
 	cur := root
 	for i, seg := range path {
@@ -370,7 +351,6 @@ func keyJSON(k string) string {
 	return string(b)
 }
 
-// indentValue formats value at indentation ind with the document's unit.
 func indentValue(value []byte, ind string, st style) (string, error) {
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, value, ind, st.unit); err != nil {
@@ -386,7 +366,6 @@ type splice struct {
 }
 
 func apply(doc []byte, edits ...splice) []byte {
-	// Edits are given in any order and never overlap; apply from the back.
 	for i := 0; i < len(edits); i++ {
 		for j := i + 1; j < len(edits); j++ {
 			if edits[j].at > edits[i].at {
@@ -402,8 +381,6 @@ func apply(doc []byte, edits ...splice) []byte {
 	return out
 }
 
-// insertEntry adds text (a member "k": v, or an element, unindented JSON in
-// both cases) as the last entry of container n.
 func insertEntry(doc []byte, n *jnode, key *string, value []byte) ([]byte, error) {
 	st := docStyle(doc)
 	open, closeAt := n.start, n.end-1
@@ -443,7 +420,6 @@ func insertEntry(doc []byte, n *jnode, key *string, value []byte) ([]byte, error
 		splice{last.val.end, last.val.end, ","}), nil
 }
 
-// removeEntry cuts entry idx of n and the one comma that separated it.
 func removeEntry(doc []byte, n *jnode, idx int) []byte {
 	e := n.entries[idx]
 	from := prevEnd(doc, e.start)
@@ -456,7 +432,6 @@ func removeEntry(doc []byte, n *jnode, idx int) []byte {
 	closeAt := n.end - 1
 	to := e.val.end
 	if idx == 0 {
-		// The only entry: an object or array left with blanks only collapses.
 		if len(bytes.TrimSpace(doc[n.start+1:from])) == 0 && len(bytes.TrimSpace(doc[to:closeAt])) == 0 {
 			return apply(doc, splice{n.start + 1, closeAt, ""})
 		}
@@ -465,7 +440,6 @@ func removeEntry(doc []byte, n *jnode, idx int) []byte {
 	}
 	prev := n.entries[idx-1]
 	edits := []splice{{prev.comma, prev.comma + 1, ""}}
-	// An inline container that an insertion expanded closes inline again.
 	if lineStart(doc, prev.val.end) == lineStart(doc, n.start) && len(bytes.TrimSpace(doc[to:closeAt])) == 0 {
 		to = closeAt
 	}
@@ -482,9 +456,6 @@ func checkResult(out []byte) ([]byte, error) {
 	return out, nil
 }
 
-// InsertMember adds "key": value as the last member of the object at path,
-// creating the objects along path that are missing. createdFrom is the
-// number of path segments that already existed. value must be JSON.
 func InsertMember(doc []byte, path []string, key string, value []byte) (out []byte, createdFrom int, err error) {
 	root, err := parse(doc)
 	if err != nil {
@@ -513,7 +484,6 @@ func InsertMember(doc []byte, path []string, key string, value []byte) (out []by
 	return out, found, err
 }
 
-// insertNested inserts seg: {rest...: {key: value}} into cur.
 func insertNested(doc []byte, cur *jnode, seg string, rest []string, key string, value []byte) ([]byte, error) {
 	inner := "{" + keyJSON(key) + ":" + string(value) + "}"
 	for i := len(rest) - 1; i >= 0; i-- {
@@ -523,9 +493,6 @@ func insertNested(doc []byte, cur *jnode, seg string, rest []string, key string,
 	return insertEntry(doc, cur, &seg, []byte(inner))
 }
 
-// AppendElement appends value to the array at path, creating the array and
-// the objects along path that are missing. createdFrom is the number of
-// path segments (the array's own included) that already existed.
 func AppendElement(doc []byte, path []string, value []byte) (out []byte, createdFrom int, err error) {
 	if len(path) == 0 {
 		return nil, 0, errors.New("no array path")
@@ -571,8 +538,6 @@ func AppendElement(doc []byte, path []string, value []byte) (out []byte, created
 	return out, found, err
 }
 
-// prune removes the members along path from index createdFrom on that are
-// left empty, deepest first.
 func prune(doc []byte, path []string, createdFrom int) ([]byte, error) {
 	for i := len(path) - 1; i >= createdFrom && i >= 0; i-- {
 		root, err := parse(doc)
@@ -593,9 +558,6 @@ func prune(doc []byte, path []string, createdFrom int) ([]byte, error) {
 	return doc, nil
 }
 
-// RemoveMember removes key from the object at path, then the objects along
-// path from createdFrom on that are left empty. A missing member is not an
-// error: the document comes back unchanged.
 func RemoveMember(doc []byte, path []string, key string, createdFrom int) ([]byte, error) {
 	root, err := parse(doc)
 	if err != nil {
@@ -620,9 +582,6 @@ func RemoveMember(doc []byte, path []string, key string, createdFrom int) ([]byt
 	return checkResult(out)
 }
 
-// RemoveElement removes the last element of the array at path equal to
-// value (compared as compact JSON), then the containers from createdFrom on
-// that are left empty.
 func RemoveElement(doc []byte, path []string, value []byte, createdFrom int) ([]byte, error) {
 	root, err := parse(doc)
 	if err != nil {
@@ -671,7 +630,6 @@ func findElement(doc []byte, root *jnode, path []string, value []byte) (*jnode, 
 	return nil, -1, nil
 }
 
-// GetMember returns the raw bytes of key in the object at path, or nil.
 func GetMember(doc []byte, path []string, key string) ([]byte, error) {
 	root, err := parse(doc)
 	if err != nil {
@@ -689,8 +647,6 @@ func GetMember(doc []byte, path []string, key string) ([]byte, error) {
 	return doc[v.start:v.end], nil
 }
 
-// HasElement reports whether the array at path holds an element equal to
-// value.
 func HasElement(doc []byte, path []string, value []byte) (bool, error) {
 	root, err := parse(doc)
 	if err != nil {

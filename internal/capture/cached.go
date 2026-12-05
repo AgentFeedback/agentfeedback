@@ -10,8 +10,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// CachedPolicy reads a matching observation without network access. It is for
-// offline watermark display only, never permission to upload; Push refreshes.
+// docs/implementation-rules/internal-capture.md#consent-and-policy-generations
 func CachedPolicy(ctx context.Context, db *store.DB, c *client.Client, opts Options) (Policy, error) {
 	if opts.Local || db == nil || c == nil {
 		return Policy{State: NotApplicable}, nil

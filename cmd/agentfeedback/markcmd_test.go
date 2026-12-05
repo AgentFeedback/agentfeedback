@@ -197,8 +197,6 @@ func TestRekind_Refusals(t *testing.T) {
 	}
 }
 
-// rekindStub serves #1 and answers the create with create, recording every
-// request.
 func rekindStub(t *testing.T, create func(w http.ResponseWriter, body []byte)) *[]string {
 	t.Helper()
 	var mu sync.Mutex

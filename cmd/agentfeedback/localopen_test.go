@@ -19,10 +19,8 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// oddName is a directory name the SQLite URI form would misparse unescaped.
 const oddName = "a?b#c%25d"
 
-// dirEntries lists the names in dir.
 func dirEntries(t *testing.T, dir string) []string {
 	t.Helper()
 	es, err := os.ReadDir(dir)
@@ -37,8 +35,6 @@ func dirEntries(t *testing.T, dir string) []string {
 	return names
 }
 
-// onlyDatabase fails unless dir holds the database file named base and at
-// most its -wal and -shm files, plus the names in also.
 func onlyDatabase(t *testing.T, dir, base string, also ...string) {
 	t.Helper()
 	names := dirEntries(t, dir)
@@ -52,9 +48,6 @@ func onlyDatabase(t *testing.T, dir, base string, also ...string) {
 	}
 }
 
-// TestLocalMode_DataDirNeedingEscapes: submit, list and backup on a data
-// directory whose name holds ?, # and % use exactly the database in it and
-// create nothing else beside it.
 func TestLocalMode_DataDirNeedingEscapes(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("? is not a valid file name character on Windows")
@@ -98,8 +91,6 @@ func TestLocalMode_DataDirNeedingEscapes(t *testing.T) {
 	}
 }
 
-// TestServe_DatabasePathNeedingEscapes: serve with a DATABASE_PATH whose
-// directory name holds ?, # and % opens exactly that file.
 func TestServe_DatabasePathNeedingEscapes(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("? is not a valid file name character on Windows")
@@ -146,9 +137,6 @@ func TestServe_DatabasePathNeedingEscapes(t *testing.T) {
 	onlyDatabase(t, dir, "agentfeedback.db")
 }
 
-// holdExclusive opens the database at path in exclusive locking mode and
-// takes its write lock, so no other connection can read or write it until
-// the returned release runs.
 func holdExclusive(t *testing.T, path string) (release func()) {
 	t.Helper()
 	ctx := context.Background()
@@ -181,7 +169,6 @@ func holdExclusive(t *testing.T, path string) (release func()) {
 	return release
 }
 
-// spoolDestination reads the destination of the one spool entry.
 func spoolDestination(t *testing.T) string {
 	t.Helper()
 	dir := client.SpoolDir(dataRoot(t))
@@ -203,11 +190,6 @@ func spoolDestination(t *testing.T) string {
 	return e.Destination
 }
 
-// TestSubmit_BusyDatabaseSpools: a local database locked past the busy
-// timeout spools the submission for the local database (outcome spooled,
-// exit 0, a stderr line naming the cause, nothing echoed); list keeps
-// reporting the open error; once the lock is gone the next command delivers
-// the entry.
 func TestSubmit_BusyDatabaseSpools(t *testing.T) {
 	if testing.Short() {
 		t.Skip("waits out the busy timeout")
@@ -243,12 +225,9 @@ func TestSubmit_BusyDatabaseSpools(t *testing.T) {
 	}
 }
 
-// TestSubmit_ForeignDatabaseEchoes: a local database without the
-// AgentFeedback stamp is not a spool case: submit reports the error and
-// echoes the body.
 func TestSubmit_ForeignDatabaseEchoes(t *testing.T) {
 	isolate(t)
-	// The path quotes the busy messages: classification must not read text.
+	// docs/implementation-rules/cmd-agentfeedback.md#start-up-pass-and-local-mode
 	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "sqlite_busy database is locked"))
 	path, err := localDBPath(os.Getenv)
 	if err != nil {
@@ -276,9 +255,6 @@ func TestSubmit_ForeignDatabaseEchoes(t *testing.T) {
 	}
 }
 
-// TestSubmit_NewerDatabaseSpoolUnwritable: when the spool cannot be written
-// either, submit reports error spool_unwritable, echoes the body and never
-// claims the report was kept.
 func TestSubmit_NewerDatabaseSpoolUnwritable(t *testing.T) {
 	isolate(t)
 	newerSchemaDB(t)

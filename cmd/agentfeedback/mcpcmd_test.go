@@ -25,9 +25,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// binaryEnv is an environment for the test binary run as agentfeedback: a
-// fresh HOME and XDG directories and no AGENT_FEEDBACK_* variable, plus
-// extra.
 func binaryEnv(t *testing.T, extra ...string) []string {
 	t.Helper()
 	var env []string
@@ -44,7 +41,6 @@ func binaryEnv(t *testing.T, extra ...string) []string {
 	return append(env, extra...)
 }
 
-// binaryCommand runs the test binary as agentfeedback with args in env.
 func binaryCommand(t *testing.T, env []string, args ...string) *exec.Cmd {
 	t.Helper()
 	exe, err := os.Executable()
@@ -138,9 +134,6 @@ func TestMcp_FiledFrictionQuietsHook(t *testing.T) {
 	}
 }
 
-// TestMcp_StdioOnLocalDatabase runs agentfeedback mcp as a process and drives
-// it over its real stdin and stdout: initialize, tools/list, submit, list and
-// mark; the row is then in the local database the CLI reads.
 func TestMcp_StdioOnLocalDatabase(t *testing.T) {
 	env := binaryEnv(t)
 	var stderr bytes.Buffer
@@ -167,7 +160,7 @@ func TestMcp_StdioOnLocalDatabase(t *testing.T) {
 	if tr := toolText(t, cs, "sessions_transcript", map[string]any{"refs": []any{"claude-code:nope"}}); tr["notice"] == nil || len(tr["errors"].([]any)) != 1 {
 		t.Errorf("sessions_transcript: %+v", tr)
 	}
-	// The server's working directory is not the caller's.
+	// docs/implementation-rules/cmd-agentfeedback.md#sessions-commands
 	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "sessions_list", Arguments: map[string]any{"projects": []any{"rel/p"}}})
 	if err != nil || !res.IsError {
 		t.Errorf("sessions_list relative project: %v %+v", err, res)
@@ -203,8 +196,6 @@ func TestMcp_StdioOnLocalDatabase(t *testing.T) {
 	}
 }
 
-// mcpProcess starts agentfeedback mcp in env and connects to it over its
-// stdin and stdout; stderr collects its stderr.
 func mcpProcess(t *testing.T, env []string) (cs *sdk.ClientSession, stderr *bytes.Buffer) {
 	t.Helper()
 	stderr = &bytes.Buffer{}
@@ -220,8 +211,6 @@ func mcpProcess(t *testing.T, env []string) (cs *sdk.ClientSession, stderr *byte
 	return cs, stderr
 }
 
-// toolList is the tools/list entries by name, each re-encoded with sorted
-// keys.
 func toolList(t *testing.T, cs *sdk.ClientSession) map[string]string {
 	t.Helper()
 	res, err := cs.ListTools(context.Background(), nil)
@@ -240,8 +229,6 @@ func toolList(t *testing.T, cs *sdk.ClientSession) map[string]string {
 	return out
 }
 
-// relayServer serves the real v1 handler with a throwaway key over a fresh
-// database and returns its URL and service.
 func relayServer(t *testing.T) (string, *core.Service) {
 	t.Helper()
 	db := openDB(t, filepath.Join(t.TempDir(), "relay.db"))
@@ -252,7 +239,6 @@ func relayServer(t *testing.T) (string, *core.Service) {
 	return srv.URL, svc
 }
 
-// noKeyIn fails when the key appears in out or in any file under dirs.
 func noKeyIn(t *testing.T, out string, dirs ...string) {
 	t.Helper()
 	if strings.Contains(out, testKey) {
@@ -272,7 +258,6 @@ func noKeyIn(t *testing.T, out string, dirs ...string) {
 	}
 }
 
-// envValue is the value of name in env.
 func envValue(env []string, name string) string {
 	v := ""
 	for _, kv := range env {
@@ -284,11 +269,6 @@ func envValue(env []string, name string) string {
 	return v
 }
 
-// TestMcp_RelayToServer: with a server configured, mcp relays to its /mcp:
-// the tools/list is the local stdio server's, schemas included; a call is
-// forwarded (the row is on the server), a server tool error comes back as
-// it is, the session tools answer locally, and the key appears in no
-// output and no file.
 func TestMcp_RelayToServer(t *testing.T) {
 	url, svc := relayServer(t)
 	local, _ := mcpProcess(t, binaryEnv(t))
@@ -328,9 +308,6 @@ func TestMcp_RelayToServer(t *testing.T) {
 	noKeyIn(t, stderr.String(), envValue(env, "HOME"), envValue(env, "XDG_CONFIG_HOME"), envValue(env, "XDG_CACHE_HOME"), envValue(env, "XDG_DATA_HOME"))
 }
 
-// TestMcp_RelayStartupFailure: a wrong key, a server that is not there, a
-// URL the client refuses and no key at all fail before serving, exit 1 on
-// stderr only, and show neither the key nor credentials in the URL.
 func TestMcp_RelayStartupFailure(t *testing.T) {
 	url, _ := relayServer(t)
 	for _, tt := range []struct {
@@ -367,10 +344,6 @@ func TestMcp_RelayStartupFailure(t *testing.T) {
 	}
 }
 
-// TestMcp_ServerEntryRelaysWithoutConfig: install --mcp against a server
-// with no config.toml writes an entry running mcp --server <URL>, and that
-// command, run with the key in the environment and no URL anywhere else,
-// talks to the server, not the local database.
 func TestMcp_ServerEntryRelaysWithoutConfig(t *testing.T) {
 	url, svc := relayServer(t)
 	e := newInstallEnv(t)
@@ -409,8 +382,6 @@ func TestMcp_ServerEntryRelaysWithoutConfig(t *testing.T) {
 	}
 	_ = cs.Close()
 	if _, err := os.Stat(filepath.Join(envValue(env, "XDG_DATA_HOME"), "agentfeedback", "agentfeedback.db")); err == nil {
-		// The session tools open the data-directory database; the row must
-		// not be in it.
 		out, _ := binaryCommand(t, append(env, "AGENT_FEEDBACK_URL="), "list", "--json", "--local").Output()
 		if strings.Contains(string(out), "via the entry") {
 			t.Fatalf("the row went to the local database: %s", out)
@@ -419,9 +390,6 @@ func TestMcp_ServerEntryRelaysWithoutConfig(t *testing.T) {
 	noKeyIn(t, stderr.String())
 }
 
-// TestMcp_RelayBadRemoteTool: a server advertising a tool with a
-// non-object input schema and an invalid name is served without it, with
-// one warning on stderr naming it, and the key appears in no output.
 func TestMcp_RelayBadRemoteTool(t *testing.T) {
 	s := sdk.NewServer(&sdk.Implementation{Name: "fake", Version: "1"}, nil)
 	s.AddTool(&sdk.Tool{Name: "echo", InputSchema: map[string]any{"type": "object"}}, func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {

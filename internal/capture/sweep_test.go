@@ -16,8 +16,6 @@ import (
 	"time"
 )
 
-// The test executable is a real detached child, not a mocked Start callback.
-// It keeps the inherited lock while waiting for an explicit release marker.
 func TestSweepChildProcess(t *testing.T) {
 	if os.Getenv("AF_SWEEP_TEST_CHILD") != "1" {
 		return
@@ -197,7 +195,6 @@ func TestSweepInheritedLockCoalescesConcurrentTriggers(t *testing.T) {
 		}
 	}
 	waitSweep(t, f.root, func() bool { return sweepExists(filepath.Join(f.root, "ready")) })
-	// Sweep has returned while the uploading child still owns the lock.
 	if sweepExists(filepath.Join(f.root, "finished")) {
 		t.Fatal("child did not remain detached and running")
 	}
@@ -218,8 +215,6 @@ func TestSweepStaleRecoveryNeverStealsLiveLock(t *testing.T) {
 	if err := Sweep(f.cache, f.data, f.opts); err != nil {
 		t.Fatal(err)
 	}
-	// Give a wrongly spawned child time to become observable before killing
-	// the original; otherwise an overlap bug could hide behind scheduling.
 	until := time.Now().Add(100 * time.Millisecond)
 	for time.Now().Before(until) {
 		if sweepExists(filepath.Join(second, "ready")) {
@@ -250,9 +245,7 @@ func TestSweepStaleRecoveryNeverStealsLiveLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = process.Release()
-	// The abandoned timestamp is stale even though the one-hour quiet period
-	// has not elapsed. Retry only nonblocking lock attempts until death releases
-	// kernel ownership; no PID guessing or lock-file deletion is involved.
+	// docs/implementation-rules/internal-capture.md#automatic-sweep
 	waitSweep(t, second, func() bool {
 		if err := Sweep(f.cache, f.data, f.opts); err != nil {
 			t.Fatal(err)
@@ -304,8 +297,6 @@ func TestSweepInvalidStartRecoveryNeverStealsLiveLock(t *testing.T) {
 				}
 				time.Sleep(5 * time.Millisecond)
 			}
-			// Finishing releases kernel ownership but leaves the invalid start.
-			// A completed summary must not prevent repairing that marker.
 			f.finish()
 			if err := Sweep(f.cache, f.data, f.opts); err != nil {
 				t.Fatal(err)

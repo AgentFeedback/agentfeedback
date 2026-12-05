@@ -44,8 +44,6 @@ func countRows(t *testing.T, db *store.DB) int64 {
 	return n
 }
 
-// exportBody exports the whole database and returns the body without its
-// header line, whose exported_at differs between runs.
 func exportBody(t *testing.T, svc *core.Service) (full []byte, rest string) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -57,8 +55,6 @@ func exportBody(t *testing.T, svc *core.Service) (full []byte, rest string) {
 	return buf.Bytes(), rest
 }
 
-// seedExport fills a database with a keyed friction, an unknown kind, a
-// processed row and a redacted row, and writes its export to a file.
 func seedExport(t *testing.T, dir string) (path, records string) {
 	t.Helper()
 	ctx := context.Background()
@@ -148,7 +144,6 @@ func TestImport_DryRunWritesNothing(t *testing.T) {
 		t.Fatalf("dry run created DATABASE_PATH: %v", err)
 	}
 
-	// Against an existing database the dry run counts there and writes nothing.
 	if n := countRows(t, openDB(t, dbB)); n != 0 {
 		t.Fatalf("fresh database holds %d row(s)", n)
 	}

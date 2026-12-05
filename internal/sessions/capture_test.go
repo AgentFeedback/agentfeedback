@@ -397,7 +397,6 @@ func TestCaptureRechecksUnscrubbedCwdPolicy(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, collect.RepoFile), []byte("[sessions]\npush = false\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Public metadata is not the authority for the source's recorded paths.
 	c.Cwds = nil
 	r, _, err := OpenCapture(w.ctx, w.env(), c)
 	var refused *RefusedError
@@ -621,8 +620,7 @@ func TestCheckCaptureRechecksSourceAndRepository(t *testing.T) {
 }
 
 func TestCaptureOpenCodeCancelsCandidateAndMessageReads(t *testing.T) {
-	// These hooks replace package-level seams, so this test must not run
-	// in parallel with other readers.
+	// docs/implementation-rules/internal-sessions.md#capture
 	for _, stage := range []string{"candidates", "messages"} {
 		t.Run(stage, func(t *testing.T) {
 			w := newOCWorld(t)
@@ -716,8 +714,6 @@ func TestCheckCaptureRechecksSameStatRecordedCwd(t *testing.T) {
 	}
 }
 
-// assertCaptureMetadata checks every retained field, including call pointers
-// that the parsers' result maps also reference, without changing the normal read.
 func assertCaptureMetadata(t *testing.T, normal, captured *transcript) {
 	t.Helper()
 	want := *normal

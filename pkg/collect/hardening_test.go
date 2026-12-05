@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// fixtureAt copies the fixture to <base>/repo and returns its path.
 func fixtureAt(t *testing.T, base string) string {
 	t.Helper()
 	repo := filepath.Join(base, "repo")
@@ -31,8 +30,6 @@ func appendFile(t *testing.T, path, body string) {
 	}
 }
 
-// bothPaths collects with git (when on PATH) and without, returning the
-// results in that order; the git half is skipped when git is missing.
 func bothPaths(t *testing.T, dir, home string) (withGit, without Result) {
 	t.Helper()
 	without = collectFor(dir, home, false)
@@ -56,7 +53,6 @@ func TestDirtySkippedWhenConfigCanRunPrograms(t *testing.T) {
 			marker := filepath.Join(base, "ran")
 			appendFile(t, filepath.Join(repo, ".git", "config"), strings.ReplaceAll(cfg, "%s", marker))
 			write(t, filepath.Join(repo, ".gitattributes"), "* filter=x\n")
-			// A fresh mtime makes git re-read the file through the filter.
 			write(t, filepath.Join(repo, "README.md"), "fixture, second revision\n")
 			r := collectFor(repo, base, true)
 			if _, ok := r.Context["git_dirty"]; ok {

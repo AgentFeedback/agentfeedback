@@ -26,19 +26,13 @@ import (
 
 const mcpSynopsis = "mcp [--local | --server URL]"
 
-// The relay's limits: the dial limit is pkg/client's; the handshake and the
-// tools/list each get relayConnectTimeout, a forwarded call mcp.CallTimeout.
+// docs/implementation-rules/cmd-agentfeedback.md#mcp-stdio-server
 const (
 	relayConnectTimeout = 15 * time.Second
 	relayDialLimit      = 2 * time.Second
 )
 
-// runMcp serves the MCP tools over stdio until stdin closes or SIGINT or
-// SIGTERM arrives: on the local database in local mode, relayed to the
-// configured server's /mcp in remote mode; the session tools and
-// submit_feedback's context_from are answered on this machine either way.
-// Stdout carries the protocol and nothing else: every error goes to stderr
-// through run, and the in-process handler logs to stderr.
+// docs/implementation-rules/cmd-agentfeedback.md#mcp-stdio-server
 func runMcp(args []string, _ io.Reader, _, stderr io.Writer) error {
 	fs := newFlagSet("mcp")
 	mf := addModeFlags(fs)
@@ -92,14 +86,11 @@ func runMcp(args []string, _ io.Reader, _, stderr io.Writer) error {
 
 type mcpFiledSessionKey struct{}
 
-// Only the stdio process owns the submitting machine's hook state.
 func mcpFiledMarker(cache string) sdk.Middleware {
 	return func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 			sessionID := ""
 			if call, ok := req.(*sdk.CallToolRequest); ok && method == "tools/call" && call.Params.Name == mcp.ToolSubmit {
-				// Replays may return a redacted row with no context; keep
-				// the submitting session independently of the stored record.
 				sessionID = client.SessionIDOf(call.Params.Arguments)
 				ctx = context.WithValue(ctx, mcpFiledSessionKey{}, &sessionID)
 			}
@@ -135,14 +126,6 @@ func mcpFiledMarker(cache string) sdk.Middleware {
 	}
 }
 
-// buildRelay connects to the configured server's /mcp with its key and
-// builds the stdio server that relays to it. The URL and the key are
-// checked as every remote-mode command checks them; a server that does not
-// answer as an MCP endpoint fails here, before anything is served. The key
-// is sent only to that endpoint, in the two auth headers pkg/client sends,
-// and appears in no message: the SDK gets a logger that discards, and every
-// message built from a remote error is redacted. closeRemote closes the
-// session in use, which a reconnect may have replaced.
 func buildRelay(ctx context.Context, m clientMode, mf modeFlags, from mcp.ContextFrom, stderr io.Writer) (srv *sdk.Server, closeRemote func(), err error) {
 	if _, _, err := newAPIClient(os.Getenv, mf, stderr); err != nil {
 		return nil, nil, err
@@ -162,8 +145,7 @@ func buildRelay(ctx context.Context, m clientMode, mf modeFlags, from mcp.Contex
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = http.ProxyFromEnvironment
 	t.DialContext = (&net.Dialer{Timeout: relayDialLimit, KeepAlive: 30 * time.Second}).DialContext
-	// No overall client timeout: each forwarded call has its own deadline
-	// (mcp.CallTimeout), the handshake relayConnectTimeout.
+	// docs/implementation-rules/cmd-agentfeedback.md#mcp-stdio-server
 	hc := &http.Client{
 		Transport:     keyTransport{key: key, next: t},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -226,15 +208,11 @@ func buildRelay(ctx context.Context, m clientMode, mf modeFlags, from mcp.Contex
 	return srv, closeRemote, nil
 }
 
-// errMcpConnect is a relay that could not start: the endpoint is shown
-// redacted, as doctor shows it.
 func errMcpConnect(shown, msg string) error {
 	return failErr(fmt.Sprintf("the MCP endpoint %s cannot be reached: %s", shown, msg),
 		"check the server URL and the API key with agentfeedback doctor, or pass --local for the local database")
 }
 
-// keyTransport sets the API key on every request in both headers
-// pkg/client sends.
 type keyTransport struct {
 	key  string
 	next http.RoundTripper
@@ -248,16 +226,11 @@ func (k keyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return k.next.RoundTrip(r)
 }
 
-// contextFromService answers submit_feedback's context_from and ordinal:
-// the other arguments are what submit <kind> --stdin --context-from would
-// read from stdin, and the body is what it would send.
 type contextFromService struct {
 	mode   modeFlags
 	stderr io.Writer
 }
 
-// Body builds the body submit --context-from builds. Every failure is a
-// validation problem of context_from carrying the CLI's message.
 func (c *contextFromService) Body(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
 	body, err := c.body(args)
 	if err != nil {

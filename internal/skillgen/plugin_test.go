@@ -44,8 +44,6 @@ func TestAgentPlugin(t *testing.T) {
 	if got := paths(files); !slices.Equal(got, want) {
 		t.Fatalf("paths %v, want %v", got, want)
 	}
-	// The listing icon must be what Claude Code's validator accepts: a
-	// square PNG of 512 to 2048 px under 2 MB.
 	icon := file(t, files, ".claude-plugin/icon.png").Data
 	if cfg, format, err := image.DecodeConfig(bytes.NewReader(icon)); err != nil || format != "png" || cfg.Width != cfg.Height || cfg.Width < 512 || cfg.Width > 2048 || len(icon) >= 2<<20 {
 		t.Errorf("icon.png: %dx%d %s, %d bytes, %v", cfg.Width, cfg.Height, format, len(icon), err)
@@ -103,7 +101,7 @@ func TestAgentPluginServer(t *testing.T) {
 			t.Errorf("%s: %v", server, m)
 		}
 	}
-	// ServerError carries the raw URL; the CLI redacts credentials from it.
+	// docs/implementation-rules/internal-skillgen.md#plugin-bundle
 	for _, server := range []string{"http://feedback.example.com", "http://localhost.:8080", "http://localhost.example.com", "https://user:pw@x", "ftp://x"} {
 		_, err := AgentPlugin(server)
 		var se *ServerError
@@ -116,8 +114,6 @@ func TestAgentPluginServer(t *testing.T) {
 	}
 }
 
-// The golden mcp.json is what scripts/contract-check.py validates against the
-// vendored mcp schema.
 func TestAgentPluginMCPGolden(t *testing.T) {
 	files, err := AgentPlugin(testServer)
 	if err != nil {

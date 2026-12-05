@@ -14,17 +14,9 @@ import (
 	"time"
 )
 
-// HarnessCopilot is the registry name of the GitHub Copilot CLI.
 const HarnessCopilot = "copilot"
 
-// copilotReader reads the GitHub Copilot CLI's session event logs, in the
-// format of the session-events schema bundled with @github/copilot 1.0.92:
-// <CopilotHome>/session-state/<session id>/events.jsonl, with the session's
-// workspace.yaml beside it. The session-store.db index and the legacy flat
-// transcripts are not read.
-//
-// Events that carry an agentId come from sub-agents: they are entries of
-// kind other, never read as prompts, calls or results.
+// docs/implementation-rules/internal-sessions.md#format-baselines
 type copilotReader struct{}
 
 func init() { register(copilotReader{}) }
@@ -41,11 +33,7 @@ const (
 	copilotWorkspace = "workspace.yaml"
 )
 
-// candidates lists <session-state>/<id>/events.jsonl from directory entries
-// and reads each session's workspace.yaml for its cwd: store metadata, not
-// session content. No events file is opened. A session directory that
-// cannot be listed, or an events file whose entry cannot be read, is
-// reported in problems and its session is not listed.
+// docs/implementation-rules/internal-sessions.md#copilot-listing
 func (r copilotReader) candidates(env Env) ([]candidate, []problem, error) {
 	root := r.location(env)
 	dirs, err := os.ReadDir(root)
@@ -88,14 +76,8 @@ func (r copilotReader) candidates(env Env) ([]candidate, []problem, error) {
 	return out, problems, nil
 }
 
-// workspaceMax is the largest workspace.yaml read.
 const workspaceMax = 64 << 10
 
-// workspaceCwd is the absolute cwd a workspace.yaml records, "" when the
-// file cannot be read, is not a regular file (after symlinks), is larger
-// than workspaceMax or records none. Only a top-level `cwd:` scalar
-// (plain, single- or double-quoted) is read, or, when the file starts with
-// '{', the JSON member cwd: no other YAML is understood.
 func workspaceCwd(path string) string {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > workspaceMax {
@@ -136,9 +118,6 @@ func workspaceCwd(path string) string {
 	return cwd
 }
 
-// yamlScalar is the value of a one-line YAML scalar: double-quoted with Go
-// escapes, single-quoted with ” for a quote, or plain up to a " #"
-// comment. A quoted scalar may be followed by a comment.
 func yamlScalar(v string) string {
 	v = strings.TrimSpace(v)
 	if v == "" || (v[0] != '"' && v[0] != '\'') {
@@ -182,7 +161,6 @@ func yamlScalar(v string) string {
 	return s
 }
 
-// gate applies the user policy to the workspace.yaml cwd.
 func (copilotReader) gate(env Env, c candidate) (state, reason string) {
 	return gateCwd(env, c)
 }
@@ -199,7 +177,6 @@ type cpContext struct {
 	Cwd string `json:"cwd"`
 }
 
-// cpData holds the members of every event type the reader uses.
 type cpData struct {
 	SessionID               string          `json:"sessionId"`
 	SelectedModel           string          `json:"selectedModel"`
@@ -227,7 +204,6 @@ type cpData struct {
 	} `json:"shellExecution"`
 }
 
-// cpPermission is permission.completed's data: result is an object here.
 type cpPermission struct {
 	ToolCallID string `json:"toolCallId"`
 	Result     struct {
@@ -235,16 +211,10 @@ type cpPermission struct {
 	} `json:"result"`
 }
 
-// shellExitLine is the line the shell tool ends its result with.
 var shellExitLine = regexp.MustCompile(`^<(?:detached command with )?shellId: [^\r\n]+ completed with exit code (-?\d+)>[ \t]*$`)
 
-// shellNotes start the lines the shell tool may add after its exit line.
 var shellNotes = []string{"<sandbox is active ", "<this failure may be caused by t"}
 
-// shellMarker reads the exit code from the last non-empty line of a shell
-// result, not counting the note lines after it, and returns the content
-// without that line and the notes; content without the line comes back as
-// is, with a nil exit code.
 func shellMarker(content string) (string, *int) {
 	lines := strings.Split(content, "\n")
 	i := len(lines) - 1
@@ -271,8 +241,6 @@ func shellMarker(content string) (string, *int) {
 	return strings.TrimRight(strings.Join(lines[:i], "\n"), "\r\n"), &n
 }
 
-// cpModel is the first string member among newModel, model and
-// selectedModel of session.model_change's data.
 func cpModel(raw json.RawMessage) string {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil {
@@ -288,27 +256,20 @@ func cpModel(raw json.RawMessage) string {
 	return ""
 }
 
-// abortedText is the result upstream gives every call pending at an abort.
 const abortedText = "Operation aborted by user"
 
-// cpCalls tracks the calls of one session: the call of each toolCallId,
-// whether its first execution_complete has been read, and whether it is a
-// shell tool's.
 type cpCalls struct {
 	byID     map[string]*call
 	complete map[string]bool
 	shell    map[*call]bool
 }
 
-// cpShellTools are the shell tools' names.
 var cpShellTools = []string{"bash", "powershell"}
 
 func (r copilotReader) load(env Env, c candidate) (*transcript, error) {
 	return loadFile(env, c, func(f io.Reader) (*transcript, error) { return r.parse(f, c.cwd) })
 }
 
-// parse reads the complete lines of r into a transcript; cwd is the
-// workspace.yaml cwd, recorded first.
 func (copilotReader) parse(r io.Reader, cwd string) (*transcript, error) {
 	t := &transcript{}
 	t.addCwd(cwd)
@@ -321,28 +282,9 @@ func (copilotReader) parse(r io.Reader, cwd string) (*transcript, error) {
 	return t, nil
 }
 
-// addCopilotLine adds the entry of one event line and reports whether it
-// parsed. Each entry carries the cwd current after its line.
-//
-// tool.execution_start is a call; the first tool.execution_complete with
-// its toolCallId is its result: a failure with error.code "rejected" or
-// "denied" is denied; success with no exit code or exit code 0 is ok;
-// anything else, success with a non-zero exit code included, an error. The
-// exit code is shellExecution.exitCode, else, for a shell tool's call (a
-// bash or powershell call, one whose start carries shellToolInfo, or one
-// whose complete carries shellExecution), the one in the shell tool's
-// closing exit line, which is dropped from the content with the notes
-// after it. permission.completed with a "denied-" kind makes a call without
-// a result denied and "cancelled" interrupted; abort
-// makes every call without a result interrupted. A call so settled before
-// its execution_complete keeps its status and result offset; the late
-// complete only fills a missing content and exit code, and not even those
-// after an abort.
 func (t *transcript) addCopilotLine(offset int64, body []byte, calls *cpCalls) bool {
 	var l cpLine
 	if err := json.Unmarshal(body, &l); err != nil {
-		// A member of an unexpected type: keep the line if its type is
-		// still a string.
 		var minimal struct {
 			Type json.RawMessage `json:"type"`
 		}
@@ -484,7 +426,6 @@ func (t *transcript) addCopilotLine(offset int64, body []byte, calls *cpCalls) b
 				continue
 			}
 			c.result, c.resultOffset, c.status, c.content = true, offset, statusInterrupted, abortedText
-			// An abort settles the call for good.
 			calls.complete[c.id] = true
 		}
 	}

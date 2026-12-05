@@ -18,8 +18,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// requestIDRe matches a request id value and exportedAtRe the export
-// header's generation time; both differ per request by design.
 var (
 	requestIDRe  = regexp.MustCompile(`"request_id":"[^"]*"`)
 	exportedAtRe = regexp.MustCompile(`"exported_at":"[^"]*"`)
@@ -31,8 +29,6 @@ func normaliseRequestIDs(s string) string {
 	return exportedAtRe.ReplaceAllString(s, `"exported_at":"X"`)
 }
 
-// localFixture submits two frictions and marks the first done in local mode,
-// and returns the data-directory database path.
 func localFixture(t *testing.T) string {
 	t.Helper()
 	for _, summary := range []string{"eq one", "eq two"} {
@@ -51,9 +47,6 @@ func localFixture(t *testing.T) string {
 	return path
 }
 
-// TestLocalMode_EquivalentToServer: every read command prints the same bytes
-// in local mode as against a server over the same database file, request
-// ids aside.
 func TestLocalMode_EquivalentToServer(t *testing.T) {
 	isolate(t)
 	path := localFixture(t)
@@ -88,8 +81,6 @@ func TestLocalMode_EquivalentToServer(t *testing.T) {
 	}
 }
 
-// TestLocalMode_NoOperatorEndpoints: the CLI's local client serves no
-// /health, /metrics or /mcp.
 func TestLocalMode_NoOperatorEndpoints(t *testing.T) {
 	isolate(t)
 	m, err := resolveMode(modeFlags{}, os.Getenv)
@@ -110,8 +101,6 @@ func TestLocalMode_NoOperatorEndpoints(t *testing.T) {
 	}
 }
 
-// TestLocalMode_OperatorCommands: backup, export, import --dry-run and
-// doctor --e2e work without a URL and without DATABASE_PATH.
 func TestLocalMode_OperatorCommands(t *testing.T) {
 	isolate(t)
 	isolateServerEnv(t)
@@ -121,7 +110,7 @@ func TestLocalMode_OperatorCommands(t *testing.T) {
 	if r := runCLI(t, "", "backup", dest); r.code != 0 {
 		t.Fatalf("backup: %+v", r)
 	}
-	openDB(t, dest) // the copy opens as a stamped database
+	openDB(t, dest)
 	if info, err := os.Stat(dest); err != nil || info.Size() == 0 {
 		t.Fatalf("backup copy: %v", err)
 	}
@@ -136,8 +125,6 @@ func TestLocalMode_OperatorCommands(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "export.ndjson")
 	writeFile(t, file, exp.stdout, 0o600)
 	imp := runCLI(t, "", "import", "--dry-run", file)
-	// The dry run reads the data-directory database: both records are
-	// already there, so both count as skipped.
 	if imp.code != 0 || !strings.Contains(imp.stdout, `"imported":0,"skipped":2,`) || !strings.Contains(imp.stdout, `"dry_run":true`) {
 		t.Fatalf("import --dry-run: %+v", imp)
 	}
@@ -147,11 +134,6 @@ func TestLocalMode_OperatorCommands(t *testing.T) {
 	}
 }
 
-// TestLocalMode_WriteFailureSpools: a local write the database cannot take
-// (here a read-only file; a lock held past the busy timeout spools the same
-// way) is spooled with destination local, outcome spooled and exit 0, with
-// nothing echoed; the next command's start-up pass delivers it before its
-// own work, so list shows the row.
 func TestLocalMode_WriteFailureSpools(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("a read-only database file is not reproducible on Windows")
@@ -196,9 +178,6 @@ func TestLocalMode_WriteFailureSpools(t *testing.T) {
 	}
 }
 
-// TestLocalMode_UnwritableSpoolEchoes: when the write fails and the spool
-// cannot be written either, the body is echoed on stderr for recovery and
-// the command exits 1 (outcome error).
 func TestLocalMode_UnwritableSpoolEchoes(t *testing.T) {
 	if goos == "windows" {
 		t.Skip("a read-only database file is not reproducible on Windows")
@@ -216,10 +195,7 @@ func TestLocalMode_UnwritableSpoolEchoes(t *testing.T) {
 	}
 }
 
-// chmodAll sets mode on the database file and the -wal and -shm files that
-// exist: SQLite gives new sidecars the database file's mode, so a read-only
-// database left alone would keep read-only sidecars after the file is
-// restored.
+// docs/implementation-rules/cmd-agentfeedback.md#tests
 func chmodAll(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
 	for _, p := range localmode.Sidecars(path) {

@@ -16,23 +16,16 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// localReports is what a switch to a server found in the local database:
-// the reports there (install-check rows aside), the command that copies
-// them, and the migrate outcome when init copied them.
 type localReports struct {
 	Count    int             `json:"count"`
 	Command  string          `json:"command"`
 	Migrated *migrateOutcome `json:"migrated,omitempty"`
 }
 
-// migrateLocalCommand is the command that copies the local reports to server.
 func migrateLocalCommand(server string) string {
 	return "agentfeedback migrate --local --to " + shellQuote(server) + " --to-key-from-stdin"
 }
 
-// shellQuote leaves s as it is when it holds only [A-Za-z0-9:/._-], else
-// single-quotes it the POSIX way: an embedded single quote ends the
-// quoting, is escaped with a backslash, and the quoting resumes.
 func shellQuote(s string) string {
 	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(":/._-", r))
@@ -43,8 +36,6 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// readOnlyDSN is the driver's file: URI for path, opened read-only, the
-// path escaped so ? and # stay part of it.
 func readOnlyDSN(path string) string {
 	q := url.Values{}
 	q.Set("mode", "ro")
@@ -53,10 +44,7 @@ func readOnlyDSN(path string) string {
 	return store.FileURI(path, q)
 }
 
-// countLocalReports counts the reports in the data-directory database,
-// install-check rows aside, without creating, migrating or writing it: a
-// missing file counts 0, and the file is opened read-only. Local data never
-// silently forwards to a newly configured server, so a switch names them.
+// docs/implementation-rules/cmd-agentfeedback.md#start-up-pass-and-local-mode
 func countLocalReports(getenv func(string) string) (int, error) {
 	path, err := localDBPath(getenv)
 	if err != nil {
@@ -80,7 +68,6 @@ func countLocalReports(getenv func(string) string) (int, error) {
 	return n, nil
 }
 
-// askCopyLocal asks whether to copy the local reports now; Enter is no.
 func askCopyLocal(n int, server string, in *bufio.Reader, stderr io.Writer) (bool, error) {
 	fmt.Fprintf(stderr, "This machine's local database holds %d report(s). Copy them to %s now? [y/N] ", n, server)
 	line, err := in.ReadString('\n')
@@ -95,12 +82,8 @@ func askCopyLocal(n int, server string, in *bufio.Reader, stderr io.Writer) (boo
 	return false, nil
 }
 
-// migrateLocalTo runs migrate --local --to server --to-key-from-stdin in
-// process, the key fed from memory. The lines migrate prints before its
-// outcome (conflicts) go to stderr; the outcome line is returned.
 func migrateLocalTo(server, key string, stderr io.Writer) *migrateOutcome {
-	// The copy reads the local database and changes nothing in it: no
-	// spool delivery, no inbox ingest.
+	// docs/implementation-rules/cmd-agentfeedback.md#start-up-pass-and-local-mode
 	prev := skipStartupPass
 	skipStartupPass = true
 	defer func() { skipStartupPass = prev }()
@@ -125,9 +108,7 @@ func migrateLocalTo(server, key string, stderr io.Writer) *migrateOutcome {
 	return &o
 }
 
-// doctorInitLocalReports names the local reports after doctor --init wrote
-// server's URL: a note on stderr and the member of the outcome line. It
-// never copies them; a count that fails is a note, not a failure.
+// docs/implementation-rules/cmd-agentfeedback.md#start-up-pass-and-local-mode
 func doctorInitLocalReports(server string, stderr io.Writer) *localReports {
 	n, err := countLocalReports(os.Getenv)
 	if err != nil {

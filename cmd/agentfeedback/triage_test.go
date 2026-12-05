@@ -15,8 +15,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/skillgen"
 )
 
-// triageTree is the triage skill as install writes it, relative to its
-// directory, with the directories it holds.
 func triageTree(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := skillgen.Triage()
@@ -39,7 +37,6 @@ func triageTree(t *testing.T) map[string]string {
 	return out
 }
 
-// contentTree is the snapshot of dir without the root entry and the modes.
 func contentTree(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	got := snapshot(t, dir)
@@ -99,7 +96,6 @@ func TestInit_AsksForTriage(t *testing.T) {
 	isTerminal = func() bool { return true }
 	dir := filepath.Join(e.home, ".claude", "skills", harness.TriageDir)
 
-	// Enter for local, Enter for all detected, n for the triage skill.
 	r, out := initRun(t, "\n\nn\n")
 	if r.code != 0 || out.Status != "ok" || !strings.Contains(r.stderr, "Install the agentfeedback-triage skill (process the reports with /agentfeedback-triage)? [Y/n]") {
 		t.Fatalf("init: %+v", r)
@@ -126,7 +122,6 @@ func TestInstall_TriageRoundTrip(t *testing.T) {
 		t.Fatalf("list --json: %+v", r)
 	}
 
-	// --with-triage=false removes it, directories and all.
 	r, out = installRun(t, "install", "claude-code", "--with-triage=false")
 	if r.code != 0 || out["status"] != "installed" || harnessField(t, out, "claude-code", "triage") != "-" {
 		t.Fatalf("install --with-triage=false: %+v", r)
@@ -198,9 +193,7 @@ func TestInstall_TriageExternal(t *testing.T) {
 	}
 }
 
-// A manifest written by another version names triage files this binary does
-// not have; it is still valid. A non-triage item beneath a triage directory
-// is refused.
+// docs/implementation-rules/cmd-agentfeedback.md#install-manifest-compatibility
 func TestInstall_ManifestValidationTriage(t *testing.T) {
 	e := newInstallEnv(t)
 	e.seed(t)
@@ -254,8 +247,6 @@ func TestInstall_ManifestValidationTriage(t *testing.T) {
 	sameTree(t, "after a refused manifest", snapshot(t, e.home), before)
 }
 
-// A manifest as the previous release wrote it, with no triage member: install
-// adds the triage skill, and uninstall still restores the home exactly.
 func TestInstall_TriageOverPreviousManifest(t *testing.T) {
 	e := newInstallEnv(t)
 	e.seed(t)

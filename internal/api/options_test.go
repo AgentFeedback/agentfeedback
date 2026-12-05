@@ -7,7 +7,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/core"
 )
 
-// assertNotFound checks a 404 in the contract's Error shape.
 func assertNotFound(t *testing.T, r response) {
 	t.Helper()
 	if r.status != http.StatusNotFound {

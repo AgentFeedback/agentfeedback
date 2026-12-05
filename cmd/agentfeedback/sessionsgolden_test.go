@@ -19,9 +19,6 @@ import (
 
 var updateSessionsGolden = flag.Bool("update-sessions-golden", false, "rewrite testdata/sessions/*.golden.json")
 
-// goldenStores materialise one harness's fixture session store under a
-// fresh home directory and return the working directory the sessions
-// record; each harness registers its own from an init function.
 var goldenStores = map[string]func(t *testing.T, home string) (cwd string){}
 
 func registerGoldenStore(harness string, fn func(t *testing.T, home string) (cwd string)) {
@@ -31,10 +28,6 @@ func registerGoldenStore(harness string, fn func(t *testing.T, home string) (cwd
 	goldenStores[harness] = fn
 }
 
-// goldenSkillSessions add to one harness's materialised store the sessions
-// that use skills, from testdata/skills of internal/sessions; they are kept
-// apart from the stores, which other tests read whole. Every reader with a
-// semantic digest registers one.
 var goldenSkillSessions = map[string]func(t *testing.T, home, cwd string){}
 
 func registerGoldenSkillSessions(harness string, fn func(t *testing.T, home, cwd string)) {
@@ -44,10 +37,8 @@ func registerGoldenSkillSessions(harness string, fn func(t *testing.T, home, cwd
 	goldenSkillSessions[harness] = fn
 }
 
-// skillsFixtures is internal/sessions' tree of skill-using sessions.
 var skillsFixtures = filepath.Join("..", "..", "internal", "sessions", "testdata", "skills")
 
-// writeSkill writes a SKILL.md named name under root/dir.
 func writeSkill(t *testing.T, root, dir, name string) {
 	t.Helper()
 	p := filepath.Join(root, dir, "SKILL.md")
@@ -59,9 +50,6 @@ func writeSkill(t *testing.T, root, dir, name string) {
 	}
 }
 
-// goldenSkills installs the golden world's skills: golden-review and
-// golden-lint user-level (~/.agents/skills, read by Codex), and
-// golden-build in the project at cwd when it exists (.claude/skills).
 func goldenSkills(t *testing.T, home, cwd string) {
 	t.Helper()
 	writeSkill(t, filepath.Join(home, ".agents", "skills"), "golden-review", "golden-review")
@@ -71,8 +59,6 @@ func goldenSkills(t *testing.T, home, cwd string) {
 	}
 }
 
-// execGoldenSQL executes the statements of file, its placeholders filled
-// from vars, in the SQLite database at db.
 func execGoldenSQL(t *testing.T, db, file string, vars map[string]string) {
 	t.Helper()
 	b, err := os.ReadFile(file)
@@ -93,8 +79,6 @@ func execGoldenSQL(t *testing.T, db, file string, vars map[string]string) {
 	}
 }
 
-// goldenWorld isolates the CLI with every harness store directory under
-// one fresh home directory and returns that directory.
 func goldenWorld(t *testing.T) string {
 	t.Helper()
 	isolateCLI(t)
@@ -109,8 +93,6 @@ func goldenWorld(t *testing.T) string {
 	return home
 }
 
-// encodeCwd is Claude Code's project directory name for cwd: every byte
-// outside [A-Za-z0-9] becomes '-'.
 func encodeCwd(cwd string) string {
 	b := []byte(cwd)
 	for i, c := range b {
@@ -122,8 +104,6 @@ func encodeCwd(cwd string) string {
 	return string(b)
 }
 
-// copyStore copies the fixture tree src under dst, filling {{SID}}, {{CWD}}
-// and {{CWD_ENC}} in path segments and file contents with vars.
 func copyStore(t *testing.T, src, dst string, vars map[string]string) {
 	t.Helper()
 	var pairs []string
@@ -155,10 +135,6 @@ func copyStore(t *testing.T, src, dst string, vars map[string]string) {
 	}
 }
 
-// TestSessionsGolden compares each reader's list, digest (or storage-only
-// capture preview) and the transcript of every readable listed session
-// (Cursor's: its refusal) with fixtures, normalising home and working
-// directory paths.
 func TestSessionsGolden(t *testing.T) {
 	for _, h := range sessions.Harnesses() {
 		t.Run(h, func(t *testing.T) {
@@ -174,8 +150,6 @@ func TestSessionsGolden(t *testing.T) {
 			} else if h != "cursor" {
 				t.Fatalf("%s has no golden skill sessions (registerGoldenSkillSessions)", h)
 			}
-			// The working directory first, as written and in Claude Code's
-			// project directory form: it may lie under the home.
 			normalise := strings.NewReplacer(cwd, "<CWD>", encodeCwd(cwd), "<CWD_ENC>", home, "<HOME>")
 			if h == "cursor" {
 				srv := startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +188,6 @@ func TestSessionsGolden(t *testing.T) {
 						t.Fatal("no readable session listed to show a transcript of")
 					}
 					run.args = append(run.args, readable...)
-					// Cursor transcripts are storage-only: every one is refused.
 					if h == "cursor" {
 						wantCode = 1
 					}

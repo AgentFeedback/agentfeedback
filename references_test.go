@@ -9,8 +9,7 @@ import (
 	"testing"
 )
 
-// TestReferencesCoverEveryFile catches a reference file the embed patterns
-// miss, such as one in a new subdirectory of docs/ or schemas/.
+// docs/implementation-rules/root.md#embedded-reference-files
 func TestReferencesCoverEveryFile(t *testing.T) {
 	if _, err := os.Stat("go.mod"); err != nil {
 		t.Fatalf("not run from the repository root: %v", err)
@@ -23,6 +22,9 @@ func TestReferencesCoverEveryFile(t *testing.T) {
 	want = append(want, install...)
 	for _, dir := range []string{"docs", "schemas"} {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() && p == filepath.Join("docs", "implementation-rules") {
+				return filepath.SkipDir
+			}
 			if err != nil || d.IsDir() {
 				return err
 			}

@@ -10,11 +10,8 @@ import (
 	"testing"
 )
 
-// headSHA is the fixture's HEAD commit (testdata/make-fixture.sh).
 const headSHA = "eca957ddd6a6f8f79aae4152adfade992df6ebe4"
 
-// hermeticGit keeps the caller's git configuration and repository variables
-// out of every git command a test runs.
 func hermeticGit(t *testing.T) {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
@@ -29,7 +26,6 @@ func hermeticGit(t *testing.T) {
 	}
 }
 
-// requireGit returns git's path or skips the test.
 func requireGit(t *testing.T) string {
 	t.Helper()
 	path, err := exec.LookPath("git")
@@ -40,13 +36,10 @@ func requireGit(t *testing.T) string {
 	return path
 }
 
-// noGit is a LookPath that finds nothing.
 func noGit(string) (string, error) { return "", exec.ErrNotFound }
 
-// fixedHost is a Hostname that returns a fixed FQDN.
 func fixedHost() (string, error) { return "testhost.example.com", nil }
 
-// copyFixture copies testdata/repo to dst and renames dotgit to .git.
 func copyFixture(t *testing.T, dst string) {
 	t.Helper()
 	copyTree(t, filepath.Join("testdata", "repo"), dst)
@@ -100,15 +93,12 @@ func mkdir(t *testing.T, path string) string {
 	return path
 }
 
-// envMap is a Getenv backed by a map.
 func envMap(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
 var errNoHost = errors.New("no hostname")
 
-// fakeGit writes an executable shell script standing in for git and returns
-// its path; the script body receives git's arguments.
 func fakeGit(t *testing.T, body string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {

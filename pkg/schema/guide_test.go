@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// payloadOf parses src with number spellings kept, as the decoder would.
 func payloadOf(t *testing.T, src string) map[string]any {
 	t.Helper()
 	dec := json.NewDecoder(strings.NewReader(src))
@@ -21,7 +20,6 @@ func payloadOf(t *testing.T, src string) map[string]any {
 	return v
 }
 
-// keys renders details as "code pointer", sorted, for comparison.
 func keys(details []Detail) []string {
 	out := make([]string, 0, len(details))
 	for _, d := range details {
@@ -48,8 +46,8 @@ func TestGuideKeywords(t *testing.T) {
 		name    string
 		schema  string
 		payload string
-		want    []string // "code pointer"
-		stored  string   // payload after transforms, sorted JSON; "" means unchanged
+		want    []string
+		stored  string
 	}{
 		{"type mismatch stops further checks", `{"properties":{"a":{"type":"string","minLength":5,"enum":["x"]}}}`,
 			`{"a":1}`, []string{"type_mismatch /payload/a"}, ""},

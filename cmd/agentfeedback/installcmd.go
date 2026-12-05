@@ -22,15 +22,12 @@ const (
 	uninstallSynopsis = "uninstall all|<harness>... [--dry-run] [--json]"
 )
 
-// isTerminal reports whether stdin is a terminal; a variable so tests can
-// stand in for one.
 var isTerminal = func() bool {
 	info, err := os.Stdin.Stat()
 
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// installOutcome is the one JSON line install and uninstall end with.
 type installOutcome struct {
 	Status    string                  `json:"status"`
 	Harnesses []harness.HarnessStatus `json:"harnesses,omitempty"`
@@ -38,10 +35,8 @@ type installOutcome struct {
 	Backups   []string                `json:"backups,omitempty"`
 	Next      []string                `json:"next,omitempty"`
 	Warnings  []string                `json:"warnings,omitempty"`
-	// Manual is the wiring by hand of each harness, where install cannot
-	// run (Windows).
-	Manual  []manualStep `json:"manual,omitempty"`
-	Message string       `json:"message,omitempty"`
+	Manual    []manualStep            `json:"manual,omitempty"`
+	Message   string                  `json:"message,omitempty"`
 }
 
 func printInstallOutcome(stdout io.Writer, out installOutcome, err error) error {
@@ -77,8 +72,6 @@ func harnessEnv() (harness.Env, error) {
 	}).WithOpenCodeVersionCache(), nil
 }
 
-// withEnv is environ with the setenv overrides applied; an empty value
-// removes the variable.
 func withEnv(environ []string, setenv map[string]string) []string {
 	out := make([]string, 0, len(environ)+len(setenv))
 	for _, kv := range environ {
@@ -96,12 +89,8 @@ func withEnv(environ []string, setenv map[string]string) []string {
 	return out
 }
 
-// afterManifestRead, when set, runs once the command has read the manifest
-// (server resolution, uninstall all) and before the run; tests use it to
-// check the lock is already held.
 var afterManifestRead func()
 
-// installErr turns a harness error into the sentence a person reads.
 func installErr(err error) error {
 	var r *harness.Refusal
 	var fe *harness.FileError
@@ -116,7 +105,6 @@ func installErr(err error) error {
 	return failErr(oneLine(err.Error()), "fix the cause, then run the command again")
 }
 
-// runInstall wires the harnesses, or with no harness named lists them.
 func runInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("install")
 	server := fs.String("server", "", "local, cloud or a base URL (default: url in config.toml, then the one recorded at the last install, then a prompt, then local); a URL MCP entry points at it")
@@ -181,17 +169,11 @@ func runInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	return printInstallOutcome(stdout, out, err)
 }
 
-// wireOptions are the choices of one install run.
 type wireOptions struct {
 	mcp, docs, triage, reminder, reminderAsked, noHooks, dryRun bool
 }
 
-// wireHarnesses wires the harnesses pos names (all: every detected one, plus
-// the ones named beside it) and reports on stderr under command. resolve
-// picks the server; it runs under the lock, after the harnesses are known.
-// The outcome holds what the run did even when err is set.
 func wireHarnesses(env harness.Env, pos []string, o wireOptions, resolve func() (string, bool, error), command string, stderr io.Writer) (outcome installOutcome, runErr error) {
-	// Canonicalization and filtering must not change the caller's requests.
 	pos = slices.Clone(pos)
 	var guardWarnings []string
 	defer func() { outcome.Warnings = append(guardWarnings, outcome.Warnings...) }()
@@ -202,7 +184,6 @@ func wireHarnesses(env harness.Env, pos []string, o wireOptions, resolve func() 
 	if slices.Contains(pos, "opencode") || slices.Contains(pos, "all") {
 		var skipped bool
 		pos, skipped = resolveOpenCodeAlias(env, pos)
-		// Under all an unknown version wires neither variant (Detect).
 		if !skipped && slices.Contains(pos, "all") && openCodeVariant(env) == "" {
 			skipped = true
 		}
@@ -218,8 +199,6 @@ func wireHarnesses(env harness.Env, pos []string, o wireOptions, resolve func() 
 		}
 	}
 	canonicalHarnessNames(pos)
-	// The lock is held from before the manifest is first read to the end
-	// of the run.
 	unlock, err := harness.Lock(env, stderr, command)
 	if err != nil {
 		return installOutcome{}, installErr(err)
@@ -227,7 +206,6 @@ func wireHarnesses(env harness.Env, pos []string, o wireOptions, resolve func() 
 	defer unlock()
 	names := pos
 	if slices.Contains(pos, "all") {
-		// all is every detected harness plus the ones named beside it.
 		names = nil
 		for _, n := range harness.Names() {
 			if env.Detect(n) != "no" || slices.Contains(pos, n) {
@@ -243,8 +221,6 @@ func wireHarnesses(env harness.Env, pos []string, o wireOptions, resolve func() 
 	if o.mcp {
 		mode = harness.ModeMCP
 	}
-	// Under all, a detected harness that cannot be wired in this mode is
-	// left out with a note; one named beside all is refused by the run.
 	var skipped []harness.HarnessStatus
 	if slices.Contains(pos, "all") {
 		kept := names[:0:0]
@@ -264,8 +240,7 @@ func wireHarnesses(env harness.Env, pos []string, o wireOptions, resolve func() 
 			return installOutcome{}, errInstallNoneSupported(skipped, mode)
 		}
 	}
-	// Detection is read before the run, which may create a harness's
-	// directory.
+	// docs/implementation-rules/cmd-agentfeedback.md#install
 	undetected := map[string]bool{}
 	for _, n := range names {
 		undetected[n] = env.Detect(n) == "no"
@@ -320,8 +295,6 @@ func wireHarnesses(env harness.Env, pos []string, o wireOptions, resolve func() 
 	return out, nil
 }
 
-// keyConfigured reports whether an API key is set in the environment or the
-// config file, as every remote-mode command resolves it.
 func keyConfigured() bool {
 	path, err := configPath(os.Getenv)
 	if err != nil {
@@ -335,7 +308,6 @@ func keyConfigured() bool {
 	return resolveClient(flagConfig{}, os.Getenv, file).APIKey.Value != ""
 }
 
-// runUninstall removes what the manifest records for the named harnesses.
 func runUninstall(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("uninstall")
 	dryRun := fs.Bool("dry-run", false, "print what would change and change nothing")
@@ -415,9 +387,6 @@ func runUninstall(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return printInstallOutcome(stdout, out, nil)
 }
 
-// uninstallOpenCodeVariant is what the opencode alias names for uninstall:
-// the variant the manifest records, else the one the installed version
-// selects, else opencode-v1.
 func uninstallOpenCodeVariant(env harness.Env) (string, error) {
 	recorded, err := env.Recorded()
 	if err != nil {
@@ -454,10 +423,6 @@ func checkInstallSupported(command string) error {
 	return nil
 }
 
-// openCodeVariant is the OpenCode variant the installed version selects:
-// opencode-v1 for 1.x or no binary, opencode-v2 for 2.x, and "" for a
-// binary whose version is unknown or of another major, which none of the
-// variants is verified against.
 func openCodeVariant(env harness.Env) string {
 	switch env.OpenCodeMajor() {
 	case 1:
@@ -472,11 +437,6 @@ func openCodeVariant(env harness.Env) string {
 	return ""
 }
 
-// resolveOpenCodeAlias returns names with an explicitly named opencode
-// replaced by openCodeVariant, or dropped (skipped) when that is "".
-// Stored data keeps mapping opencode to opencode-v1
-// (harness.CanonicalName); uninstall resolves by the record first. The
-// caller's slice is not changed.
 func resolveOpenCodeAlias(env harness.Env, names []string) (out []string, skipped bool) {
 	if !slices.Contains(names, "opencode") {
 		return names, false
@@ -512,7 +472,6 @@ func checkHarnessNames(names []string) error {
 	return nil
 }
 
-// report prints the human-readable progress on stderr.
 func report(stderr io.Writer, command string, out installOutcome, commands []string, dryRun bool) {
 	verb := "changed"
 	if dryRun {
@@ -545,7 +504,6 @@ func report(stderr io.Writer, command string, out installOutcome, commands []str
 	}
 }
 
-// listHarnesses prints every known harness and how it is wired.
 func listHarnesses(env harness.Env, asJSON bool, stdout io.Writer) error {
 	st, err := env.Status()
 	if err != nil {
@@ -575,11 +533,7 @@ func listHarnesses(env harness.Env, asJSON bool, stdout io.Writer) error {
 	return tw.Flush()
 }
 
-// resolveInstallServer picks the server: --server, then config.toml's url,
-// then the one the manifest records, then a prompt on a terminal, then
-// local mode ("local"; also an empty answer at the prompt). A
-// --server that differs from config.toml's url is refused: install never
-// changes the configured server.
+// docs/implementation-rules/cmd-agentfeedback.md#install
 func resolveInstallServer(getenv func(string) string, env harness.Env, flagValue string, stdin io.Reader, stderr io.Writer) (srv string, configExists bool, err error) {
 	srv, configExists, err = installServerNoPrompt(getenv, env, flagValue)
 	if err != nil || srv != "" {
@@ -602,9 +556,6 @@ func resolveInstallServer(getenv func(string) string, env harness.Env, flagValue
 	return srv, configExists, err
 }
 
-// installServerNoPrompt is resolveInstallServer up to the prompt: --server,
-// then config.toml's url, then the one the manifest records; "" when none
-// is set. It never reads stdin.
 func installServerNoPrompt(getenv func(string) string, env harness.Env, flagValue string) (srv string, configExists bool, err error) {
 	path, err := configPath(getenv)
 	if err != nil {
@@ -614,9 +565,7 @@ func installServerNoPrompt(getenv func(string) string, env harness.Env, flagValu
 	if err != nil {
 		return "", configExists, err
 	}
-	// The configured server is what every command resolves: the environment
-	// over the config file. Install never changes it, and never records
-	// local beside it.
+	// docs/implementation-rules/cmd-agentfeedback.md#install
 	var configured, source string
 	if u := resolveClient(flagConfig{}, getenv, file).URL; u.Value != "" {
 		source = "the url in " + path
@@ -653,9 +602,7 @@ func installServerNoPrompt(getenv func(string) string, env harness.Env, flagValu
 	return "", configExists, nil
 }
 
-// normaliseServer maps cloud to its URL and puts every other server through
-// skillgen.NormalizeServer, so the URL is safe to show in a shell command;
-// source names where the value came from.
+// docs/implementation-rules/cmd-agentfeedback.md#install
 func normaliseServer(source, raw string) (string, error) {
 	if raw == serverLocal {
 		return serverLocal, nil
@@ -672,16 +619,12 @@ func normaliseServer(source, raw string) (string, error) {
 	return out, err
 }
 
-// serverLocal is the server value of local mode: no URL, the data-directory
-// database. The manifest records it as is.
 const serverLocal = harness.ServerLocal
 
 func errProjectArgs() error {
 	return usageErr("install --project takes no harness name and no --mcp", "run agentfeedback install --project from inside the repository")
 }
 
-// errInstallNoneSupported is install all when every detected harness was
-// left out because it cannot be wired in mode.
 func errInstallNoneSupported(skipped []harness.HarnessStatus, mode string) error {
 	with, other, flag := "without --mcp", harness.ModeMCP, "--mcp"
 	if mode == harness.ModeMCP {

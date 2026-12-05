@@ -12,7 +12,6 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/schema"
 )
 
-// Get returns one record. id must be positive (else 400); an unknown id is 404.
 func (s *Service) Get(ctx context.Context, id int64) (Record, error) {
 	if err := checkID(id); err != nil {
 		return Record{}, err
@@ -29,11 +28,7 @@ func (s *Service) Get(ctx context.Context, id int64) (Record, error) {
 	return rec, err
 }
 
-// Filter is the filter set the list and the stats share, as the transport
-// parsed it. An empty string, a nil pointer and a nil slice mean "no filter".
-// kind, harness, category, fix_status, verdict and exclude_kind are
-// normalised as tokens; key, machine, model, project and origin match
-// exactly.
+// docs/implementation-rules/internal-core.md#filters
 type Filter struct {
 	Kind          string
 	SchemaVersion *int64
@@ -52,13 +47,12 @@ type Filter struct {
 	ContentHash   string
 	Since         *time.Time
 	Until         *time.Time
-	On            string // created_at (default when "") or occurred_at
+	On            string
 	Q             string
 }
 
 var hexHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// short quotes v for a message when it is short enough to be useful.
 func short(v string) string {
 	const limit = 64
 	if len(v) > limit {
@@ -75,7 +69,7 @@ func appendQuoted(dst []byte, v string) []byte {
 	return append(dst, b...)
 }
 
-// token normalises a token parameter; a value empty after normalisation is 400.
+// docs/implementation-rules/internal-core.md#filters
 func token(name, v string) (string, error) {
 	if v == "" {
 		return "", nil
@@ -87,8 +81,7 @@ func token(name, v string) (string, error) {
 	return t, nil
 }
 
-// storeFilter validates f and maps it onto the store's filter; List and
-// Stats share it.
+// docs/implementation-rules/internal-core.md#filters
 func (f Filter) storeFilter() (store.ListFilter, error) {
 	var out store.ListFilter
 	var err error
@@ -153,8 +146,6 @@ func (f Filter) storeFilter() (store.ListFilter, error) {
 	return out, nil
 }
 
-// ListParams are the list route's parameters. A nil pointer is an absent
-// parameter; Limit nil means ListDefault.
 type ListParams struct {
 	Filter
 	BeforeID       *int64
@@ -163,9 +154,6 @@ type ListParams struct {
 	IncludePayload bool
 }
 
-// ListResult is one page: rows newest first (or oldest first with AfterID),
-// total over the whole filtered set, and the cursor of the next page in the
-// direction used.
 type ListResult struct {
 	Submissions  []Record `json:"submissions"`
 	Limit        int      `json:"limit"`
@@ -175,8 +163,7 @@ type ListResult struct {
 	NextAfterID  *int64   `json:"next_after_id"`
 }
 
-// List validates p and returns one page and the total in one read
-// transaction.
+// docs/implementation-rules/internal-store.md#connection-pools-and-the-write-lock
 func (s *Service) List(ctx context.Context, p ListParams) (ListResult, error) {
 	f, err := p.storeFilter()
 	if err != nil {
@@ -233,9 +220,6 @@ func (s *Service) List(ctx context.Context, p ListParams) (ListResult, error) {
 	return res, nil
 }
 
-// StatsParams are the stats route's parameters. By lists up to
-// store.MaxGroupKeys names from store.GroupKeys; Top nil means the default;
-// Bucket is "", day or week.
 type StatsParams struct {
 	Filter
 	By     []string
@@ -243,7 +227,6 @@ type StatsParams struct {
 	Bucket string
 }
 
-// Group is one stats group.
 type Group struct {
 	Keys      map[string]any `json:"keys"`
 	Total     int64          `json:"total"`
@@ -251,7 +234,6 @@ type Group struct {
 	Processed int64          `json:"processed"`
 }
 
-// Recurrence is one recurring content hash.
 type Recurrence struct {
 	ContentHash string `json:"content_hash"`
 	Count       int64  `json:"count"`
@@ -262,27 +244,22 @@ type Recurrence struct {
 	Project     string `json:"project,omitempty"`
 }
 
-// Bucket is one point of the time series.
 type Bucket struct {
 	Bucket string `json:"bucket"`
 	Total  int64  `json:"total"`
 	Open   int64  `json:"open"`
 }
 
-// Stats is the stats response. Groups is present only when By was given,
-// Series only when Bucket was; Recurring always.
 type Stats struct {
-	Total     int64   `json:"total"`
-	Open      int64   `json:"open"`
-	Processed int64   `json:"processed"`
-	Redacted  int64   `json:"redacted"`
-	Groups    []Group // nil when not requested; non-nil, maybe empty, when requested
+	Total     int64 `json:"total"`
+	Open      int64 `json:"open"`
+	Processed int64 `json:"processed"`
+	Redacted  int64 `json:"redacted"`
+	Groups    []Group
 	Recurring []Recurrence
-	Series    []Bucket // nil when not requested; non-nil, maybe empty, when requested
+	Series    []Bucket
 }
 
-// MarshalJSON writes the Stats body: groups and series are omitted when nil
-// (not requested) and written as [] when requested and empty.
 func (s Stats) MarshalJSON() ([]byte, error) {
 	out := struct {
 		Total     int64        `json:"total"`
@@ -305,8 +282,7 @@ func (s Stats) MarshalJSON() ([]byte, error) {
 	return Marshal(out)
 }
 
-// Stats validates p and runs the totals, groups, recurring hashes and series
-// in one read transaction.
+// docs/implementation-rules/internal-store.md#connection-pools-and-the-write-lock
 func (s *Service) Stats(ctx context.Context, p StatsParams) (Stats, error) {
 	f, err := p.storeFilter()
 	if err != nil {
@@ -347,7 +323,7 @@ func (s *Service) Stats(ctx context.Context, p StatsParams) (Stats, error) {
 			if err != nil {
 				return err
 			}
-			out.Groups = make([]Group, len(groups)) // present when requested, even empty
+			out.Groups = make([]Group, len(groups))
 			for i, g := range groups {
 				out.Groups[i] = Group{Keys: g.Keys, Total: g.Total, Open: g.Open, Processed: g.Processed}
 			}

@@ -41,7 +41,6 @@ func init() {
 		})
 }
 
-// externalRefs lists every $ref in v that does not start with #.
 func externalRefs(v any, out *[]string) {
 	switch x := v.(type) {
 	case map[string]any:
@@ -58,8 +57,6 @@ func externalRefs(v any, out *[]string) {
 	}
 }
 
-// conformance validates every response of a scripted scenario against the
-// bundled document the server serves.
 type conformance struct {
 	t         *testing.T
 	doc       *openapi3.T
@@ -67,9 +64,6 @@ type conformance struct {
 	exercised map[string]bool
 }
 
-// call sends req and validates the response against the operation the
-// contract routes it to; the response must pass openapi3filter with
-// undocumented statuses rejected, and the transport headers are checked.
 func (c *conformance) call(req *http.Request, wantStatus int) response {
 	c.t.Helper()
 	r := send(c.t, req)
@@ -95,8 +89,6 @@ func (c *conformance) call(req *http.Request, wantStatus int) response {
 	return r
 }
 
-// callUnrouted checks a response the contract has no operation for (an
-// unknown path, a wrong method) against the Error schema.
 func (c *conformance) callUnrouted(req *http.Request, wantStatus int) response {
 	c.t.Helper()
 	r := send(c.t, req)
@@ -119,7 +111,7 @@ func (c *conformance) callUnrouted(req *http.Request, wantStatus int) response {
 
 var publicPaths = []string{"/api/v1/openapi.json", "/api/v1/schemas", "/api/v1/schemas/", "/skill", "/.well-known/agentfeedback.json"}
 
-// operationalPaths answer 2xx without Cache-Control; their errors carry it.
+// docs/implementation-rules/internal-api.md#routing-and-route-errors
 var operationalPaths = []string{"/health", "/ready", "/metrics"}
 
 func (c *conformance) checkHeaders(req *http.Request, r response) {
@@ -145,7 +137,8 @@ func (c *conformance) checkHeaders(req *http.Request, r response) {
 	if r.status >= 400 && req.Method != http.MethodHead {
 		var v map[string]any
 		if err := json.Unmarshal(r.body, &v); err == nil && v["jsonrpc"] != nil {
-			return // a JSON-RPC error of the MCP transport carries no request_id
+			// docs/implementation-rules/internal-api.md#mcp
+			return
 		}
 		if err := json.Unmarshal(r.body, &v); err != nil || v["request_id"] != r.header.Get("X-Request-Id") {
 			c.t.Errorf("%s %s: request_id %v vs X-Request-Id %q", req.Method, req.URL.Path, v["request_id"], r.header.Get("X-Request-Id"))
@@ -156,7 +149,6 @@ func (c *conformance) checkHeaders(req *http.Request, r response) {
 func TestConformance(t *testing.T) {
 	a, b := newEnv(t), newEnv(t)
 
-	// The bundled document, fetched from the server.
 	raw := a.do(t, http.MethodGet, "/api/v1/openapi.json", "", false)
 	if raw.status != http.StatusOK || raw.header.Get("Content-Type") != "application/json" {
 		t.Fatalf("openapi.json = %d %q", raw.status, raw.header.Get("Content-Type"))
@@ -192,7 +184,6 @@ func TestConformance(t *testing.T) {
 	}
 	obj := func(r response) map[string]any { return r.json(t) }
 
-	// discovery and schemas
 	c.call(req(a, "GET", "/api/v1/openapi.json", "", false), 200)
 	c.call(req(a, "GET", "/api/v1/schemas", "", false), 200)
 	sd := c.call(req(a, "GET", "/api/v1/schemas/friction/1", "", false), 200)
@@ -204,13 +195,12 @@ func TestConformance(t *testing.T) {
 	c.call(req(a, "GET", "/api/v1/schemas/friction/0", "", false), 400)
 	c.call(req(a, "GET", "/api/v1/meta", "", true), 200)
 	c.call(req(a, "GET", "/api/v1/meta", "", false), 401)
-	// no 400 documented: the query string is ignored
+	// docs/implementation-rules/internal-api.md#routing-and-route-errors
 	c.call(req(a, "GET", "/api/v1/meta?x=1", "", true), 200)
 	c.call(req(a, "GET", "/api/v1/schemas?x=1", "", false), 200)
 	c.call(req(a, "GET", "/api/v1/openapi.json?x=1", "", false), 200)
 	c.call(req(a, "GET", "/api/v1/schemas/envelope/1?x=1", "", false), 400)
 
-	// create: 201, replay 200, keyless duplicate 200, 409, 400, 413
 	keyed := `{"kind":"friction","key":"conf-1","summary":"s1","machine":"m","project":"p1","occurred_at":"2026-09-27T09:58:12Z","context":{"git_commit":"a1b2c3d"},"payload":{"category":"tooling","details":"d1","fix_status":"none"}}`
 	first := obj(c.call(req(a, "POST", "/api/v1/submissions", keyed, true), 201))
 	id1 := int64(first["submission"].(map[string]any)["id"].(float64))
@@ -224,7 +214,6 @@ func TestConformance(t *testing.T) {
 	c.call(req(a, "POST", "/api/v1/submissions", strings.Repeat(" ", envelope.BodyLimit+1), true), 413)
 	c.call(req(a, "POST", "/api/v1/submissions", keyed, false), 401)
 
-	// list: filters, cursors, include, 400
 	list := obj(c.call(req(a, "GET", "/api/v1/submissions?limit=2", "", true), 200))
 	if list["has_more"] != true {
 		t.Fatalf("list has_more = %v", list["has_more"])
@@ -236,7 +225,6 @@ func TestConformance(t *testing.T) {
 	c.call(req(a, "GET", "/api/v1/submissions?limit=0", "", true), 400)
 	c.call(req(a, "GET", "/api/v1/submissions?nope=1", "", true), 400)
 
-	// Search decoded strings past NUL through the public route.
 	nul := obj(c.call(req(a, "POST", "/api/v1/submissions",
 		`{"kind":"note","summary":"prefix\u0000SummarySuffixÉ","payload":{"nested":[{"text":"before\u0000PayloadSuffixK"}]}}`, true), 201))
 	nulID := nul["submission"].(map[string]any)["id"]
@@ -248,12 +236,10 @@ func TestConformance(t *testing.T) {
 		}
 	}
 
-	// get, 404, 400
 	c.call(req(a, "GET", fmt.Sprintf("/api/v1/submissions/%d", id1), "", true), 200)
 	c.call(req(a, "GET", "/api/v1/submissions/999999", "", true), 404)
 	c.call(req(a, "GET", "/api/v1/submissions/01", "", true), 400)
 
-	// marks
 	c.call(req(a, "PATCH", fmt.Sprintf("/api/v1/submissions/%d", id1), `{"processed":true,"verdict":"fixed","resolution":"done","ref":"x@1","processed_by":"conf"}`, true), 200)
 	c.call(req(a, "PATCH", "/api/v1/submissions/999999", `{"processed":true}`, true), 404)
 	c.call(req(a, "PATCH", fmt.Sprintf("/api/v1/submissions/%d", id1), `{"processed":"yes"}`, true), 400)
@@ -262,7 +248,6 @@ func TestConformance(t *testing.T) {
 	c.call(req(a, "POST", "/api/v1/submissions/processed", `{"ids":[]}`, true), 400)
 	c.call(req(a, "POST", "/api/v1/submissions/processed", strings.Repeat(" ", envelope.BodyLimit+1), true), 413)
 
-	// Both mark routes preserve omitted fields, including across verdict changes.
 	for _, batch := range []bool{false, true} {
 		mark := func(fields map[string]any, status int) map[string]any {
 			method, path := "PATCH", fmt.Sprintf("/api/v1/submissions/%d", id1)
@@ -328,12 +313,10 @@ func TestConformance(t *testing.T) {
 		assertMark()
 	}
 
-	// redact
 	c.call(req(a, "DELETE", "/api/v1/submissions/2", "", true), 200)
 	c.call(req(a, "DELETE", "/api/v1/submissions/2", "", true), 200)
 	c.call(req(a, "DELETE", "/api/v1/submissions/999999", "", true), 404)
 
-	// stats
 	c.call(req(a, "GET", "/api/v1/stats", "", true), 200)
 	st := obj(c.call(req(a, "GET", "/api/v1/stats?by=kind,project&top=5&bucket=day", "", true), 200))
 	if _, ok := st["groups"]; !ok {
@@ -341,7 +324,6 @@ func TestConformance(t *testing.T) {
 	}
 	c.call(req(a, "GET", "/api/v1/stats?by=nope", "", true), 400)
 
-	// export GET and HEAD
 	exp := c.call(req(a, "GET", "/api/v1/export", "", true), 200)
 	if exp.header.Get("Content-Type") != "application/x-ndjson" {
 		t.Errorf("export Content-Type %q", exp.header.Get("Content-Type"))
@@ -358,7 +340,6 @@ func TestConformance(t *testing.T) {
 	}
 	c.call(req(a, "HEAD", "/api/v1/export?limit=0", "", true), 400)
 
-	// import into a fresh server, then again (everything skipped)
 	imp := obj(c.call(req(b, "POST", "/api/v1/import", string(exp.body), true), 200))
 	if int(imp["imported"].(float64)) != len(lines)-2 {
 		t.Errorf("imported %v, want %d", imp["imported"], len(lines)-2)
@@ -370,7 +351,6 @@ func TestConformance(t *testing.T) {
 	c.call(req(b, "POST", "/api/v1/import", "{}\n", true), 400)
 	c.call(req(b, "POST", "/api/v1/import", strings.Repeat("x", core.ImportLimit+1), true), 413)
 
-	// operational endpoints
 	c.call(req(a, "GET", "/health", "", false), 200)
 	c.call(req(a, "GET", "/ready", "", false), 200)
 	c.call(req(a, "GET", "/metrics", "", false), 200)
@@ -379,7 +359,6 @@ func TestConformance(t *testing.T) {
 	a.down.Store(false)
 	c.callUnrouted(req(a, "POST", "/health", "", false), 405)
 
-	// discovery and guidance
 	c.call(req(a, "GET", "/.well-known/agentfeedback.json", "", false), 200)
 	c.call(req(a, "GET", "/.well-known/agentfeedback.json?x=1", "", false), 200)
 	for _, q := range []string{"", "?format=skill-md", "?format=agents-md", "?format=prompt"} {
@@ -393,7 +372,6 @@ func TestConformance(t *testing.T) {
 	c.callUnrouted(req(a, "POST", "/skill", "", false), 405)
 	c.callUnrouted(req(a, "POST", "/.well-known/agentfeedback.json", "", false), 405)
 
-	// MCP: the transport's answers and the Error shape around it
 	mcpReq := func(path, body string, auth bool, header ...string) *http.Request {
 		r := req(a, "POST", path, body, auth)
 		r.Header.Set("Content-Type", "application/json")
@@ -424,7 +402,6 @@ func TestConformance(t *testing.T) {
 	c.callUnrouted(mcpReq("/mcp/a/b", initialize, true), 404)
 	c.callUnrouted(mcpReq("/mcp/a/b", initialize, false), 401)
 
-	// unrouted errors
 	c.callUnrouted(req(a, "GET", "/api/v1/nope", "", true), 404)
 	c.callUnrouted(req(a, "PUT", "/api/v1/meta", "", true), 405)
 	c.callUnrouted(req(a, "POST", "/api/v1/schemas", "", false), 405)

@@ -95,6 +95,12 @@ docs-check:
     python3 tests/docs/test_check_docs.py
     python3 scripts/check-docs.py
 
+# No prose comment in a Go, Python, shell or JavaScript program: rule 15 of docs/README.md
+comment-check:
+    python3 tests/comments/test_check_comments.py
+    python3 scripts/check-comments.py
+    go run ./scripts/commentcheck
+
 # Live HTTP contract suite against a fresh server on a temporary database (port 18080).
 e2e: build
     bash scripts/gate-e2e.sh
@@ -162,6 +168,7 @@ ci:
     shellcheck -x scripts/*.sh tests/live/*.sh
     python3 -m unittest discover -s tests/packaging
     just docs-check
+    just comment-check
     if [ "$(snapshot)" != "$before" ]; then
         echo "just ci: a gate changed the tree" >&2
         git status --short >&2

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-# Git flake inputs exclude ignored files, including local credentials.
-# Preserve absolute paths so linked worktrees can resolve their Git metadata.
+# docs/develop.md#nix-package-checks
+# docs/implementation-rules/scripts.md#gate-nixsh
 args=(--rm -v "$root:$root:ro" -w "$root")
 for d in "$(git rev-parse --path-format=absolute --git-dir)" \
          "$(git rev-parse --path-format=absolute --git-common-dir)"; do

@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// The Copilot CLI golden store: testdata/stores/copilot of
-// internal/sessions under the Copilot home, its workspace.yaml naming a
-// real working directory.
 func init() {
 	registerGoldenStore("copilot", func(t *testing.T, home string) string {
 		t.Helper()

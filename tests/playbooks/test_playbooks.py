@@ -144,7 +144,6 @@ class Check(unittest.TestCase):
         found = problems(extra, excluded={("stub.md", "2"): "reason"})
         self.assertTrue(any("step 2: 0 **Verify:**" in p for p in found), found)
         self.assertTrue(any("step 2: no single **Outcome:**" in p for p in found), found)
-        # A human-only step needs no command.
         self.assertEqual(problems(STUB, excluded={("stub.md", "1.2"): "for humans"}), [])
 
     def test_route_names_missing_step(self):
@@ -183,10 +182,8 @@ class Commands(unittest.TestCase):
     def test_pin_refuses_other_shape(self):
         with self.assertRaises(pb.GateError):
             pb.pin_release("curl https://example.com/install.sh | sh", "v4.0.0", None)
-        # SHA256SUMS fetched from another release than install.sh.
         with self.assertRaises(pb.GateError):
             pb.pin_release(self.INSTALL.replace("latest/download/SHA256SUMS", "download/v1/SHA256SUMS"), "v4.0.0", None)
-        # Both downloaded, but install.sh run without the check.
         unchecked = self.INSTALL.replace(pb.VERIFY_LINE + " && ", "").split(" && (cd ")[0] + ' && bash "$d/install.sh")'
         self.assertNotEqual(unchecked, self.INSTALL)
         with self.assertRaisesRegex(pb.GateError, "before running it"):
@@ -194,9 +191,6 @@ class Commands(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("curl") and (shutil.which("sha256sum") or shutil.which("shasum")), "needs curl and sha256sum or shasum")
     def test_install_runs_only_when_its_checksum_matches(self):
-        """Step 2.1's command, pinned to a file:// release whose install.sh
-        is a stand-in that prints a path: it runs only when SHA256SUMS lists
-        it with its checksum."""
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             rel = Path(tmp) / "download" / "v4.0.0"
@@ -211,7 +205,6 @@ class Commands(unittest.TestCase):
             r = run()
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stdout.splitlines(), ["install.sh: OK", "/stand-in/agentfeedback"])
-            # No install.sh line: nothing printed. A wrong one: FAILED.
             for sums, stdout in ((archive, []), (f"{archive}{'1' * 64}  install.sh\n", ["install.sh: FAILED"])):
                 (rel / "SHA256SUMS").write_text(sums)
                 r = run()

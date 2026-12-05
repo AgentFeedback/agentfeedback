@@ -1,9 +1,3 @@
-// Package ui is the read-only web page that agentfeedback ui serves on
-// loopback: the queue, one record with its recomputed warnings, stats and
-// local session status. Queue data reads through the v1 API client (GET);
-// session status reads through the configured local provider. It never
-// mounts the API or /mcp, and answers only requests naming the loopback
-// host, carrying no foreign Origin and starting with the launch token.
 package ui
 
 import (
@@ -28,38 +22,25 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
-// Source is what the page reads from: pkg/client's Do. The handler only
-// ever passes GET.
 type Source interface {
 	Do(ctx context.Context, method, path string, query url.Values, body []byte) (*client.Response, error)
 }
 
-// Config configures the handler.
 type Config struct {
-	// Source answers the API requests.
-	Source Source
-	// SessionsStatus reads local session status, independently of Source.
-	// Nil reports that session status is unavailable.
+	Source         Source
 	SessionsStatus func(context.Context) (sessions.StatusOutput, error)
-	// Token is the first path segment every request must carry.
-	Token string
-	// Addr is the bound loopback address, host:port; requests must name it
-	// or localhost:<port> in Host.
-	Addr string
-	// Mode is the line the nav shows: "local" or the server's host.
-	Mode string
-	// Now is the clock the since presets count back from; nil is time.Now.
-	Now func() time.Time
+	Token          string
+	Addr           string
+	Mode           string
+	Now            func() time.Time
 }
 
-// CSP is the Content-Security-Policy of every response: same-origin
-// scripts, styles and images only, no framing, no remote source.
+// docs/security.md#access-and-network
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 //go:embed templates/*.html static/*
 var assets embed.FS
 
-// NewToken returns 32 random bytes, base64url without padding.
 func NewToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -80,7 +61,6 @@ type handler struct {
 	pages          map[string]*template.Template
 }
 
-// New returns the handler for cfg.
 func New(cfg Config) (http.Handler, error) {
 	if cfg.Source == nil {
 		return nil, errors.New("ui: no source")
@@ -114,7 +94,6 @@ func New(cfg Config) (http.Handler, error) {
 	return h, nil
 }
 
-// parsePages parses each page template together with the layout.
 func parsePages() (map[string]*template.Template, error) {
 	pages := map[string]*template.Template{}
 	for _, name := range []string{"queue", "record", "stats", "sessions", "error"} {
@@ -128,7 +107,6 @@ func parsePages() (map[string]*template.Template, error) {
 	return pages, nil
 }
 
-// setHeaders sets the headers every response carries, errors included.
 func setHeaders(w http.ResponseWriter) {
 	hd := w.Header()
 	hd.Set("Cache-Control", "no-store")
@@ -137,8 +115,7 @@ func setHeaders(w http.ResponseWriter) {
 	hd.Set("Referrer-Policy", "no-referrer")
 }
 
-// ServeHTTP checks, in order, the Host, the Origin, the token and the
-// method, then routes the rest of the path.
+// docs/implementation-rules/internal-ui.md#request-checks
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setHeaders(w)
 	if !contains(h.hosts, r.Host) {
@@ -188,8 +165,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// strip returns the path after "/<token>/", comparing the token in
-// constant time.
+// docs/implementation-rules/internal-ui.md#request-checks
 func (h *handler) strip(path string) (string, bool) {
 	n := len(h.token)
 	if len(path) < n+2 || path[0] != '/' || path[n+1] != '/' {
@@ -202,11 +178,9 @@ func (h *handler) strip(path string) (string, bool) {
 	return path[n+2:], true
 }
 
-// recordID is the record route's id, as the API's pathID accepts it.
 var recordID = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// plain answers a request refused before the token is verified: a short
-// text body that carries nothing of the token, the security headers kept.
+// docs/implementation-rules/internal-ui.md#request-checks
 func plain(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	body := msg + "\n"
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -241,7 +215,6 @@ func (h *handler) static(w http.ResponseWriter, r *http.Request, name, ctype str
 	}
 }
 
-// get issues one GET through the source.
 func (h *handler) get(ctx context.Context, path string, q url.Values) ([]byte, error) {
 	res, err := h.src.Do(ctx, http.MethodGet, path, q, nil)
 	if err != nil {
@@ -251,8 +224,6 @@ func (h *handler) get(ctx context.Context, path string, q url.Values) ([]byte, e
 	return res.Body, nil
 }
 
-// upstream renders a failed API request: a transport error is 502, an API
-// error keeps its status, anything else is 500.
 func (h *handler) upstream(w http.ResponseWriter, r *http.Request, err error) {
 	var ae *client.APIError
 	var te *client.TransportError
@@ -274,12 +245,10 @@ func (h *handler) upstream(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// fail renders the error page with status and msg.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	h.render(w, r, status, "error", page{Title: http.StatusText(status), Data: errorView{Status: status, Message: msg}})
 }
 
-// page is what the layout reads; Data is the page's own view.
 type page struct {
 	Title string
 	Base  string

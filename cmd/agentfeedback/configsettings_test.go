@@ -263,7 +263,7 @@ answer = 42
 name = 'first'
 `
 	getenv, path := configSettingsTestEnv(t, body)
-	// Retain the inode across replacements so the filesystem cannot recycle it.
+	// docs/implementation-rules/cmd-agentfeedback.md#tests
 	original, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)

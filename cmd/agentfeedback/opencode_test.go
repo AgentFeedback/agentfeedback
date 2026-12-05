@@ -70,8 +70,6 @@ func TestInstallOpenCodeAliasOnlySkipsLockAndResolution(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Lock would fail opening this home; neither it nor resolution
-			// is needed for an alias-only request of an unknown version.
 			env.Home = filepath.Join(e.home, "missing")
 			before := snapshot(t, e.home)
 			pos := []string{"opencode"}
@@ -142,8 +140,6 @@ func TestInstallOpenCodeV2(t *testing.T) {
 	}
 	sameTree(t, "after uninstall --mcp", snapshot(t, e.home), before)
 
-	// V1 wiring under an OpenCode 2 binary: doctor points at opencode-v2,
-	// whose install replaces it.
 	if r, out = installRun(t, "install", "opencode-v1", "--server", "local"); r.code != 0 || out["status"] != "installed" {
 		t.Fatalf("explicit V1: %+v", r)
 	}
@@ -181,7 +177,6 @@ func TestInstallOpenCodeV2OnV1(t *testing.T) {
 	if r.code != 0 || out["status"] != "installed" || !slices.Contains(notes, any("opencode-v2 was not detected on this machine; it was wired anyway")) {
 		t.Fatalf("named V2 on V1: %+v %v", r, out)
 	}
-	// The alias follows the record on uninstall, whatever the version.
 	if r, _ := installRun(t, "uninstall", "opencode"); r.code != 0 {
 		t.Fatalf("alias uninstall: %+v", r)
 	}
@@ -231,8 +226,6 @@ func TestManualStepsOpenCodeAliasV2(t *testing.T) {
 	}
 }
 
-// OpenCode 3.x is no verified variant: every path that resolves the
-// opencode alias skips it with the unknown-version warning.
 func TestOpenCodeAliasMajor3(t *testing.T) {
 	e := newInstallEnv(t)
 	putFile(t, filepath.Join(e.bin, "opencode"), "#!/bin/sh\nprintf 'opencode v3.0.0\\n'\n", 0o755)

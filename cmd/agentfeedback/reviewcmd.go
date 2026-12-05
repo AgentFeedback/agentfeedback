@@ -23,29 +23,23 @@ import (
 )
 
 const (
-	// runTSLayout is meta.json's run_ts, in the runner's local time.
-	runTSLayout = "20060102-150405"
-	// sweepMinAge: younger runs are the runner's scoring hook's to submit.
-	sweepMinAge = 2 * time.Hour
-	// submittedMarker holds the id of the row a run dir was filed as.
+	// docs/implementation-rules/cmd-agentfeedback.md#submit-review
+	runTSLayout     = "20060102-150405"
+	sweepMinAge     = 2 * time.Hour
 	submittedMarker = ".submitted"
 	envReviewLogDir = "REVIEW_LOG_DIR"
 	envReviewDirs   = "AGENT_FEEDBACK_REVIEW_DIRS"
 )
 
-// reviewLocation is the zone run_ts is read in; a variable so tests can fix
-// it.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-review
 var reviewLocation = time.Local
 
-// jsonNumber is a JSON number literal.
 var jsonNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 
-// reviewSkip is why a run dir is not submitted.
 type reviewSkip struct {
 	reason, message string
 }
 
-// reviewMeta is the runner's meta.json.
 type reviewMeta struct {
 	Machine string                     `json:"machine"`
 	Skill   string                     `json:"skill"`
@@ -54,7 +48,6 @@ type reviewMeta struct {
 	Slots   map[string]json.RawMessage `json:"slots"`
 }
 
-// label is the scorecard label of slot, "" when there is none.
 func (m reviewMeta) label(slot string) string {
 	var s struct {
 		Label string `json:"label"`
@@ -66,14 +59,12 @@ func (m reviewMeta) label(slot string) string {
 	return ""
 }
 
-// scoreRow is one scorecards.tsv row of the run; a nil field is absent.
 type scoreRow struct {
 	label                 string
 	score, valid, invalid json.RawMessage
 	note                  string
 }
 
-// reviewer is one payload.reviewers row, as the bash client builds it.
 type reviewer struct {
 	Slot      string          `json:"slot"`
 	Model     string          `json:"model"`
@@ -109,8 +100,6 @@ type reviewBody struct {
 	Payload    reviewPayload     `json:"payload"`
 }
 
-// numberText is a numeric field as a JSON number: the literal when it is
-// one, else the parsed value; ok is false for anything else.
 func numberText(s string) (json.RawMessage, bool) {
 	if jsonNumber.MatchString(s) {
 		return json.RawMessage(s), true
@@ -123,8 +112,6 @@ func numberText(s string) (json.RawMessage, bool) {
 	return json.RawMessage(strconv.FormatFloat(f, 'f', -1, 64)), true
 }
 
-// optionalNumber is a scorecard number: blank, PENDING and anything that
-// does not parse are absent.
 func optionalNumber(s string) json.RawMessage {
 	if s == "" || s == "PENDING" {
 		return nil
@@ -134,7 +121,6 @@ func optionalNumber(s string) json.RawMessage {
 	return n
 }
 
-// readMeta reads a run dir's meta.json; ok false when it is missing.
 func readMeta(dir string) (reviewMeta, bool, *reviewSkip) {
 	data, err := os.ReadFile(filepath.Join(dir, "meta.json"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -148,8 +134,7 @@ func readMeta(dir string) (reviewMeta, bool, *reviewSkip) {
 	return m, true, nil
 }
 
-// timestampAmbiguous reports whether another run dir beside dir has the
-// same run_ts: scorecards.tsv rows are keyed by run_ts alone.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-review
 func timestampAmbiguous(dir, runTS string) bool {
 	base, self := filepath.Dir(dir), filepath.Base(dir)
 	entries, err := os.ReadDir(base)
@@ -169,7 +154,6 @@ func timestampAmbiguous(dir, runTS string) bool {
 	return false
 }
 
-// readScorecards returns the scorecards.tsv rows of run_ts.
 func readScorecards(path, runTS string) ([]scoreRow, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -197,9 +181,7 @@ func readScorecards(path, runTS string) ([]scoreRow, error) {
 	return rows, nil
 }
 
-// readOptional reads one of the files --include-outputs sends: a missing
-// file is absent (ok false); any other read error, or a running total over
-// the body limit, is a skip. Sizes are checked before anything is read.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-review
 func readOptional(path string, total *int64) (string, bool, *reviewSkip) {
 	st, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -222,13 +204,8 @@ func readOptional(path string, total *int64) (string, bool, *reviewSkip) {
 	return string(data), true, nil
 }
 
-// buildReview reads a run dir into the v1 review body and its key. Garbled
-// timing columns are dropped with a warning; everything that would make the
-// write-once key hold an untrustworthy run is a skip. drop lists context
-// keys never sent.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-review
 func buildReview(dir string, includeOutputs bool, drop []string, warn func(string)) ([]byte, string, *reviewSkip) {
-	// Absolute, so "." and relative paths name the same basename and ledger
-	// as a sweep does.
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
 	}
@@ -383,7 +360,6 @@ func buildReview(dir string, includeOutputs bool, drop []string, warn func(strin
 
 const reviewSynopsis = "submit review <run_dir> [--include-outputs] [--dry-run] | submit review --sweep [<base>...] [--local | --server URL]"
 
-// runReview is submit review <run_dir> and submit review --sweep.
 func runReview(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("submit review")
 	mf := addModeFlags(fs)
@@ -419,8 +395,6 @@ func runReview(args []string, stdout, stderr io.Writer) error {
 	return finish("submit", o, stdout)
 }
 
-// submitRun builds and sends one run dir and writes its marker after the
-// server stored or already had it.
 func (s *submitter) submitRun(dir string, includeOutputs bool) (client.Outcome, error) {
 	body, key, skip := buildReview(dir, includeOutputs, s.contextDrop(), s.warn)
 	if skip != nil {
@@ -434,14 +408,11 @@ func (s *submitter) submitRun(dir string, includeOutputs bool) (client.Outcome, 
 	return s.sendRun(dir, body)
 }
 
-// contextDrop is the config file's context.drop with the repository's.
 func (s *submitter) contextDrop() []string {
 	return append(slices.Clone(s.file.Context.Drop), s.decision.Drop...)
 }
 
-// sendRun sends a run's body and writes the marker after submitted,
-// duplicate or mismatch: in each the server holds a submission under this
-// key, so a sweep must not send the run again. A dry run writes none.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-review
 func (s *submitter) sendRun(dir string, body []byte) (client.Outcome, error) {
 	o, err := s.send(body)
 	if err != nil {
@@ -465,8 +436,7 @@ func (s *submitter) sendRun(dir string, body []byte) (client.Outcome, error) {
 	return o, nil
 }
 
-// writeMarker writes the marker through a temporary file and a rename, so a
-// symlink named .submitted is replaced, never followed.
+// docs/implementation-rules/cmd-agentfeedback.md#submit-review
 func writeMarker(dir, content string) error {
 	f, err := os.CreateTemp(dir, submittedMarker+".tmp-*")
 	if err != nil {
@@ -487,8 +457,6 @@ func writeMarker(dir, content string) error {
 	return werr
 }
 
-// reviewBases are the positional bases, else REVIEW_LOG_DIR and the
-// colon-separated AGENT_FEEDBACK_REVIEW_DIRS.
 func reviewBases(pos []string) []string {
 	if len(pos) > 0 {
 		return pos
@@ -506,14 +474,8 @@ func reviewBases(pos []string) []string {
 	return out
 }
 
-// sweep flushes the spool, then submits every run dir under the bases that
-// has meta.json, no marker (submitted, duplicate or mismatch), and a run_ts
-// at least two hours old. Skips are warnings, as is a flush that stopped or
-// rejected; each submitted run prints its outcome line; it exits 0.
 func (s *submitter) sweep(pos []string) error {
 	if !s.dryRun {
-		// The sweep flushes first itself, and in local mode ingests the
-		// inbox: it is the start-up pass.
 		skipStartupPass = true
 		c, err := s.client()
 		if err != nil {

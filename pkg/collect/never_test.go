@@ -12,8 +12,6 @@ import (
 	"testing"
 )
 
-// TestNeverCollected plants canaries everywhere the collector must not look
-// and checks none reaches the result.
 func TestNeverCollected(t *testing.T) {
 	hermeticGit(t)
 	const (
@@ -66,8 +64,6 @@ func TestNeverCollected(t *testing.T) {
 	}
 }
 
-// TestContextKeysDocumented: every key Collect can produce is a documented
-// context property of schemas/envelope.v1.json.
 func TestContextKeysDocumented(t *testing.T) {
 	hermeticGit(t)
 	b, err := os.ReadFile(filepath.Join("..", "..", "schemas", "envelope.v1.json"))
@@ -139,8 +135,6 @@ func TestDropAndCwd(t *testing.T) {
 	}
 }
 
-// TestSourceScan keeps the package free of network, user-database, process
-// and environment-listing access.
 func TestSourceScan(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

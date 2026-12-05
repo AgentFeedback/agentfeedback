@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// noRedirect sends req without following redirects, so a ServeMux redirect
-// would surface as its own 3xx.
 func noRedirect(t *testing.T, req *http.Request) response {
 	t.Helper()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

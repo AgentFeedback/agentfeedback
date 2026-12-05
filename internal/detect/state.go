@@ -12,20 +12,14 @@ import (
 	"time"
 )
 
-// Retention of the session files, and how often they are pruned.
 const (
 	retention  = 7 * 24 * time.Hour
 	pruneEvery = 24 * time.Hour
 	maxIDLen   = 128
 )
 
-// SessionsDir is the directory of the session files under the client's
-// cache directory.
 func SessionsDir(cache string) string { return filepath.Join(cache, "sessions") }
 
-// SafeID is a session id fit for a file name: every character outside
-// [A-Za-z0-9._-] replaced by an underscore, at most 128 bytes. An empty id
-// stays empty.
 func SafeID(id string) string {
 	out := strings.Map(func(r rune) rune {
 		switch {
@@ -42,20 +36,12 @@ func SafeID(id string) string {
 	return out
 }
 
-// fileIDMax is the most of the sanitised session id a file name keeps.
 const fileIDMax = 40
 
-// lockPoll is how often Update tries the lock again.
 const lockPoll = 10 * time.Millisecond
 
-// ErrLocked is Update's error when another process held the session's lock
-// until the deadline.
 var ErrLocked = errors.New("the session file stayed locked until the deadline")
 
-// StatePath is the session file of a harness's session; "" for an empty
-// session id. The name is the sanitised id cut to 40 bytes and the first
-// 16 hex digits of the SHA-256 of the whole id, so two ids never share a
-// file.
 func StatePath(cache, harness, sessionID string) string {
 	id := SafeID(sessionID)
 	if id == "" {
@@ -64,7 +50,7 @@ func StatePath(cache, harness, sessionID string) string {
 	if len(id) > fileIDMax {
 		id = id[:fileIDMax]
 	}
-	// V1 keeps its deployed directory, including the sibling file locks.
+	// docs/implementation-rules/internal-detect.md#session-files
 	if harness == "opencode-v1" {
 		harness = "opencode"
 	}
@@ -73,18 +59,9 @@ func StatePath(cache, harness, sessionID string) string {
 	return filepath.Join(SessionsDir(cache), SafeID(harness), id+"-"+hex.EncodeToString(sum[:])[:16]+".json")
 }
 
-// lockSuffix names the lock file beside a session file.
 const lockSuffix = ".lock"
 
-// Update reads the session's state under an exclusive lock, lets fn change
-// it and writes it back by rename (owner-only, directories 0700). The lock
-// is on a sibling <file>.lock and is tried without waiting until deadline;
-// past it Update gives up with ErrLocked and changes nothing. The deadline
-// also bounds the write: once it has passed, after the lock is taken or
-// just before the file is written, Update releases the lock and returns
-// ErrLocked without writing. A missing or
-// unreadable file starts from a fresh state. An empty session id keeps no
-// state: fn is not called.
+// docs/implementation-rules/internal-detect.md#locking
 func Update(cache, harness, sessionID string, deadline time.Time, fn func(*State)) error {
 	path := StatePath(cache, harness, sessionID)
 	if path == "" {
@@ -153,10 +130,6 @@ func Update(cache, harness, sessionID string, deadline time.Time, fn func(*State
 	return nil
 }
 
-// Prune deletes the session files not changed for 7 days with their lock
-// files, the temporary files and the lock files without a session file not
-// changed for 7 days, and the files directly in each of extra not changed for 7 days, at
-// most once a day: the marker file sessions/.pruned records the last pass.
 func Prune(cache string, now time.Time, extra ...string) error {
 	dir := SessionsDir(cache)
 	marker := filepath.Join(dir, ".pruned")

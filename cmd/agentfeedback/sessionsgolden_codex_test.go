@@ -5,10 +5,7 @@ import (
 	"testing"
 )
 
-// The Codex golden store: testdata/stores/codex of internal/sessions under
-// the Codex home. Its rollouts record a fixed working directory that does
-// not exist: the spans of entries without an id are line offsets, which a
-// working directory of varying length would move.
+// docs/implementation-rules/cmd-agentfeedback.md#test-fixtures
 func init() {
 	registerGoldenStore("codex", func(t *testing.T, home string) string {
 		t.Helper()

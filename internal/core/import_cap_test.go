@@ -26,7 +26,6 @@ func TestCapImportWarnings(t *testing.T) {
 	if len(capImportWarnings(ImportResult{Warnings: out.Warnings[:100]}).Warnings) != 100 {
 		t.Fatal("exactly WarningsMax import warnings must pass uncut")
 	}
-	// Two records under the count but over the byte budget together.
 	long := ImportResult{}
 	for line := 1; line <= 2; line++ {
 		for i := 0; i < 20; i++ {

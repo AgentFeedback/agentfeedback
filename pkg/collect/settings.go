@@ -6,8 +6,7 @@ import (
 	"path/filepath"
 )
 
-// RepositorySettings reports the narrowing rules read for a working directory.
-// It exposes only recognised policy values, never arbitrary repository content.
+// docs/implementation-rules/pkg-collect.md#narrowing-rules
 type RepositorySettings struct {
 	Path         string   `json:"path,omitempty"`
 	Present      bool     `json:"present"`
@@ -20,8 +19,6 @@ type RepositorySettings struct {
 	Warnings     []string `json:"warnings,omitempty"`
 }
 
-// ReadRepositorySettings uses the same discovery and parser as collection.
-// Outside Git, only the directory's session-push restriction applies.
 func ReadRepositorySettings(dir string) RepositorySettings {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved

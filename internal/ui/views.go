@@ -30,12 +30,8 @@ var funcs = template.FuncMap{
 	"presets": func() []string { return []string{"all", "1h", "24h", "7d", "30d"} },
 }
 
-// textFilters are the free-text form fields, each passed through as the
-// list parameter of the same name when not empty.
 var textFilters = []string{"project", "category", "harness", "model", "origin", "kind"}
 
-// sincePresets maps a form preset to how far back it reaches; "all" and
-// empty send no since.
 var sincePresets = map[string]time.Duration{
 	"1h":  time.Hour,
 	"24h": 24 * time.Hour,
@@ -43,23 +39,19 @@ var sincePresets = map[string]time.Duration{
 	"30d": 30 * 24 * time.Hour,
 }
 
-// form is the filter form, as submitted and as shown again.
 type form struct {
 	Values map[string]string
 	State  string
 	Since  string
 }
 
-// readForm reads the filter form from q and returns it with the API query
-// it maps to. Kind not given excludes install-check, as list and stats do.
 func (h *handler) readForm(q url.Values) (form, url.Values, error) {
 	f := form{Values: map[string]string{}, State: strings.TrimSpace(q.Get("state")), Since: strings.TrimSpace(q.Get("since"))}
 	api := url.Values{}
 	for _, name := range textFilters {
 		v := q.Get(name)
 		if name != "origin" {
-			// origin is matched exactly and stored verbatim, so it is
-			// sent as typed.
+			// docs/operate.md#web-ui
 			v = strings.TrimSpace(v)
 		}
 		f.Values[name] = v
@@ -92,7 +84,6 @@ func (h *handler) readForm(q url.Values) (form, url.Values, error) {
 	return f, api, nil
 }
 
-// formQuery is the form's own query string, for links that keep it.
 func (f form) formQuery() url.Values {
 	q := url.Values{}
 	for _, name := range textFilters {
@@ -110,7 +101,6 @@ func (f form) formQuery() url.Values {
 	return q
 }
 
-// listRow is the part of a list row the queue shows.
 type listRow struct {
 	ID          int64           `json:"id"`
 	CreatedAt   string          `json:"created_at"`
@@ -133,8 +123,7 @@ type listBody struct {
 	NextBeforeID *int64    `json:"next_before_id"`
 }
 
-// queueView is the queue page. Next and First are url.Values.Encode
-// output, already query-escaped, so the template only normalises them.
+// docs/implementation-rules/internal-ui.md#links-and-templates
 type queueView struct {
 	Form  form
 	Rows  []listRow
@@ -144,7 +133,6 @@ type queueView struct {
 	Paged bool
 }
 
-// queue lists one page of submissions, newest first, without payloads.
 func (h *handler) queue(w http.ResponseWriter, r *http.Request) {
 	f, q, err := h.readForm(r.URL.Query())
 	if err != nil {
@@ -193,7 +181,6 @@ func (h *handler) queue(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, http.StatusOK, "queue", page{Title: "Queue", Data: v})
 }
 
-// member is one top-level member of a record, in record order.
 type member struct {
 	Name   string
 	Raw    json.RawMessage
@@ -209,8 +196,6 @@ type recordView struct {
 	Problem  string
 }
 
-// record shows one submission and the warnings its stored envelope
-// decodes with again.
 func (h *handler) record(w http.ResponseWriter, r *http.Request, id int64) {
 	body, err := h.get(r.Context(), submissionsPath+"/"+strconv.FormatInt(id, 10), nil)
 	if err != nil {
@@ -240,9 +225,7 @@ func (h *handler) record(w http.ResponseWriter, r *http.Request, id int64) {
 	h.render(w, r, http.StatusOK, "record", page{Title: fmt.Sprintf("Submission %d", id), Data: v})
 }
 
-// recomputeWarnings rebuilds the envelope from the record's envelope
-// members, in envelope order, and decodes it again. An inferred kind
-// ("unknown") is left out so the decoder infers it again, as create did.
+// docs/implementation-rules/internal-ui.md#record-warnings
 func recomputeWarnings(byName map[string]json.RawMessage) ([]schema.Detail, error) {
 	var b bytes.Buffer
 	b.WriteByte('{')
@@ -273,9 +256,6 @@ func recomputeWarnings(byName map[string]json.RawMessage) ([]schema.Detail, erro
 	return warnings, nil
 }
 
-// orderedMembers splits a JSON object into its members in order, keeping
-// each value's bytes; objects and arrays are indented, scalars shown as
-// text (a string unquoted).
 func orderedMembers(body []byte) ([]member, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
@@ -320,7 +300,6 @@ func orderedMembers(body []byte) ([]member, error) {
 	return out, nil
 }
 
-// statsKeys are the group keys the stats page shows, one request each.
 var statsKeys = []string{"kind", "project", "harness", "category", "origin"}
 
 type statsBody struct {
@@ -363,8 +342,6 @@ type statsView struct {
 	API     string
 }
 
-// stats shows the totals, one table per group key and the recurring
-// content hashes, under the same filters as the queue.
 func (h *handler) stats(w http.ResponseWriter, r *http.Request) {
 	f, q, err := h.readForm(r.URL.Query())
 	if err != nil {
@@ -421,7 +398,6 @@ func (h *handler) stats(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, http.StatusOK, "stats", page{Title: "Stats", Data: v})
 }
 
-// sessions shows local store metadata, counts and the saved selection only.
 func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
 	if h.sessionsStatus == nil {
 		h.fail(w, r, http.StatusServiceUnavailable, "local session status is unavailable")

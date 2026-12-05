@@ -19,9 +19,7 @@ import (
 )
 
 const (
-	// entryPrefix marks the files this package owns; every other name in
-	// spool/ and rejected/ (the bash client's friction-*.json, *.rejected,
-	// .tmp.*) is left alone.
+	// docs/implementation-rules/pkg-client.md#spool-ownership-and-binding
 	entryPrefix    = "af1-"
 	entrySuffix    = ".json"
 	inflightMarker = ".json.inflight-"
@@ -36,19 +34,12 @@ const (
 	summaryShown   = 120
 )
 
-// SpoolDir holds the submissions waiting to be sent, under the data
-// directory.
 func SpoolDir(data string) string { return filepath.Join(data, "spool") }
 
-// RejectedDir holds the submissions the server refused; it sits beside
-// spool/, not inside it, and is never read for sending.
+// docs/implementation-rules/pkg-client.md#spool-ownership-and-binding
 func RejectedDir(data string) string { return filepath.Join(data, "rejected") }
 
-// entry is one spool or rejected/ file. Body and Response are written as
-// raw bytes (see encode), never re-encoded. Destination is the base URL or
-// LocalDestination the submission was meant for; a Flush delivers an entry
-// only to that destination, so a configured URL that changes never carries
-// pending work to the new server, and local work never reaches a server.
+// docs/operate.md#local-mode-no-server
 type entry struct {
 	V           int             `json:"v"`
 	Kind        string          `json:"kind"`
@@ -64,13 +55,11 @@ type entry struct {
 	Body        json.RawMessage `json:"body"`
 }
 
-// newEntry is an entry bound to this client's destination.
 func (c *Client) newEntry(kind, key string, body []byte, now time.Time) entry {
 	return entry{V: 1, Kind: kind, Key: key, Destination: c.destination, CreatedAt: now.UTC(), NotBefore: now.UTC(), Body: body}
 }
 
-// encode writes the wrapper with Response and Body spliced in as given:
-// json.Marshal would compact them and escape HTML characters.
+// docs/implementation-rules/pkg-client.md#raw-bytes-and-stdout
 func (e entry) encode() ([]byte, error) {
 	head := e
 	head.Response, head.Body = nil, nil
@@ -103,9 +92,7 @@ func (e entry) encode() ([]byte, error) {
 	return out, nil
 }
 
-// decodeEntry reads a wrapper; a file that is not one is an error. An entry
-// without a destination (written before entries recorded one) is an error
-// too: there is no way to know which server it was for.
+// docs/implementation-rules/pkg-client.md#spool-ownership-and-binding
 func decodeEntry(data []byte) (entry, error) {
 	var e entry
 	if err := json.Unmarshal(data, &e); err != nil {
@@ -121,7 +108,6 @@ func decodeEntry(data []byte) (entry, error) {
 	return e, nil
 }
 
-// newEntryName is af1-<UTC time>-<8 hex>.json; names sort oldest first.
 func newEntryName(now time.Time) string {
 	var b [4]byte
 	_, _ = rand.Read(b[:])
@@ -129,8 +115,6 @@ func newEntryName(now time.Time) string {
 	return entryPrefix + now.UTC().Format("20060102T150405.000000000Z") + "-" + hex.EncodeToString(b[:]) + entrySuffix
 }
 
-// ensureDir creates dir owner-only and tightens it every time; a failed
-// chmod is a warning, not a failure.
 func (c *Client) ensureDir(dir string) error { return ensureDir(dir, c.stderr) }
 
 func ensureDir(dir string, stderr io.Writer) error {
@@ -144,9 +128,7 @@ func ensureDir(dir string, stderr io.Writer) error {
 	return nil
 }
 
-// writeAtomic writes data to dir/name through a fresh 0600 temporary file
-// (.tmp-<name>.<random>) in the same directory: fsync, close, rename. The
-// temporary file is removed on any failure.
+// docs/implementation-rules/pkg-client.md#spool-ownership-and-binding
 func (c *Client) writeAtomic(dir, name string, data []byte) error {
 	if err := c.ensureDir(dir); err != nil {
 		return err
@@ -179,7 +161,6 @@ func (c *Client) writeAtomic(dir, name string, data []byte) error {
 	return nil
 }
 
-// writeEntry writes e as dir/name.
 func (c *Client) writeEntry(dir, name string, e entry) error {
 	data, err := e.encode()
 	if err != nil {
@@ -189,8 +170,6 @@ func (c *Client) writeEntry(dir, name string, e entry) error {
 	return c.writeAtomic(dir, name, data)
 }
 
-// writeRejected writes e to rejected/ with the refusal: when, the status,
-// and the server's body (at most 64 KiB; a JSON string when not JSON).
 func (c *Client) writeRejected(name string, e entry, res result, now time.Time) error {
 	at := now.UTC()
 	e.RejectedAt = &at
@@ -212,10 +191,6 @@ func (c *Client) writeRejected(name string, e entry, res result, now time.Time) 
 	return c.writeEntry(RejectedDir(c.dataDir), name, e)
 }
 
-// FlushReport counts what one Flush pass did. Flushed counts 201 and 200;
-// Duplicates is the 200 subset. OtherDestination counts the entries bound
-// to another destination than this client's, left in place and named on
-// stderr. Stopped is "" or why the pass ended early.
 type FlushReport struct {
 	Flushed          int
 	Duplicates       int
@@ -228,19 +203,12 @@ type FlushReport struct {
 	Stopped          string
 }
 
-// candidate is one af1- spool file a pass may handle.
 type candidate struct {
-	name string // current file name
-	base string // af1-<...>.json
+	name string
+	base string
 }
 
-// Flush prunes the spool by retention, then sends every due entry bound to
-// this client's destination, oldest first, by the same retry table as
-// Submit. An entry bound to another destination is left in place untouched,
-// its retention included, and named: only a flush bound to its destination
-// expires it. rejected/ is only pruned, never sent. No request is made when
-// nothing is due. Over the local database the pass stops at the first entry
-// the database cannot take: the rest would wait out the same busy timeout.
+// docs/implementation-rules/pkg-client.md#local-destination
 func (c *Client) Flush(ctx context.Context) FlushReport {
 	var rep FlushReport
 	now := c.now()
@@ -297,7 +265,6 @@ func (c *Client) Flush(ctx context.Context) FlushReport {
 	return rep
 }
 
-// flushHint is the command that delivers an entry bound to dest.
 func flushHint(dest string) string {
 	if dest == LocalDestination {
 		return "run agentfeedback flush --local"
@@ -306,8 +273,7 @@ func flushHint(dest string) string {
 	return "run agentfeedback flush --server " + dest
 }
 
-// candidates lists the af1- entries in spool, oldest first: pending ones and
-// in-flight ones whose claim is older than a minute.
+// docs/implementation-rules/pkg-client.md#concurrent-flushes
 func (c *Client) candidates(spool string, now time.Time) []candidate {
 	entries, err := os.ReadDir(spool)
 	if err != nil {
@@ -342,9 +308,7 @@ func (c *Client) candidates(spool string, now time.Time) []candidate {
 	return out
 }
 
-// quarantine moves an unreadable af1- spool file to rejected/ unchanged; it
-// is never retried. The move is one error line in the client log too, so a
-// pass whose stderr nobody reads still leaves a record.
+// docs/implementation-rules/pkg-client.md#concurrent-flushes
 func (c *Client) quarantine(name string, why error) {
 	c.Log(Outcome{Outcome: OutcomeError, Key: name, Reason: "quarantined"})
 	from := filepath.Join(SpoolDir(c.dataDir), name)
@@ -352,7 +316,6 @@ func (c *Client) quarantine(name string, why error) {
 	if err := c.ensureDir(RejectedDir(c.dataDir)); err == nil {
 		err = os.Rename(from, to)
 		if err == nil {
-			// Its rejected_at is unreadable, so it ages by mtime from now.
 			now := c.now()
 			if err := os.Chtimes(to, now, now); err != nil {
 				fmt.Fprintf(c.stderr, "agentfeedback: warning: cannot set the time of %s (%v); it may be pruned early\n", to, err)
@@ -365,9 +328,7 @@ func (c *Client) quarantine(name string, why error) {
 	fmt.Fprintf(c.stderr, "agentfeedback: warning: spool file %s is not a readable entry (%v) and could not be moved to %s\n", name, why, RejectedDir(c.dataDir))
 }
 
-// retention is how long e is kept unsent: 20 h for a friction bound to a
-// server, 30 days for everything else, frictions bound to LocalDestination
-// included.
+// docs/operate.md#retention
 func retention(e entry) time.Duration {
 	if strings.EqualFold(strings.TrimSpace(e.Kind), "friction") && e.Destination != LocalDestination {
 		return frictionMaxAge
@@ -376,9 +337,7 @@ func retention(e entry) time.Duration {
 	return entryMaxAge
 }
 
-// expire deletes an entry past retention (frictions bound to a server 20 h
-// since created_at; everything else, local-bound frictions included, 30
-// days), warns, and logs it.
+// docs/operate.md#retention
 func (c *Client) expire(path string, e entry, now time.Time) bool {
 	age := now.Sub(e.CreatedAt)
 	friction := strings.EqualFold(strings.TrimSpace(e.Kind), "friction")
@@ -409,8 +368,7 @@ func (c *Client) expire(path string, e entry, now time.Time) bool {
 	return true
 }
 
-// pruneTemps removes this package's temporary files (.tmp-, never the bash
-// client's .tmp.) older than 24 hours by mtime from dir, with a warning each.
+// docs/implementation-rules/pkg-client.md#spool-ownership-and-binding
 func (c *Client) pruneTemps(dir string, now time.Time) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -434,10 +392,7 @@ func (c *Client) pruneTemps(dir string, now time.Time) {
 	}
 }
 
-// pruneRejected deletes af1- rejected/ entries older than 30 days since
-// rejected_at, with a warning and an error line in the client log each. A
-// file whose rejected_at is missing or unreadable (a quarantined file) ages
-// by its mtime.
+// docs/implementation-rules/pkg-client.md#concurrent-flushes
 func (c *Client) pruneRejected(now time.Time) {
 	dir := RejectedDir(c.dataDir)
 	entries, err := os.ReadDir(dir)
@@ -481,14 +436,11 @@ func (c *Client) pruneRejected(now time.Time) {
 	}
 }
 
-// flushOne claims one due entry (stamped with the time of the claim),
-// re-checks that it is still due, sends it, and files the answer with a
-// fresh clock reading. It returns a reason when the pass must stop.
+// docs/implementation-rules/pkg-client.md#concurrent-flushes
 func (c *Client) flushOne(ctx context.Context, cand candidate, rep *FlushReport) string {
 	spool := SpoolDir(c.dataDir)
 	claimed := filepath.Join(spool, cand.base[:len(cand.base)-len(entrySuffix)]+inflightMarker+strconv.FormatInt(c.now().UnixNano(), 10))
 	if err := os.Rename(filepath.Join(spool, cand.name), claimed); err != nil {
-		// Another process took it.
 		return ""
 	}
 	data, err := os.ReadFile(claimed)
@@ -502,9 +454,6 @@ func (c *Client) flushOne(ctx context.Context, cand candidate, rep *FlushReport)
 		return ""
 	}
 	if other, later := e.Destination != c.destination, e.NotBefore.After(c.now()); other || later {
-		// Rescheduled by another process since the listing, or not this
-		// client's (the listing checked the destination; a claim is read
-		// again rather than trusted).
 		if err := os.Rename(claimed, filepath.Join(spool, cand.base)); err != nil {
 			fmt.Fprintf(c.stderr, "agentfeedback: warning: cannot release %s (%v); it is retried once the claim is stale\n", claimed, err)
 		}
@@ -537,8 +486,6 @@ func (c *Client) flushOne(ctx context.Context, cand candidate, rep *FlushReport)
 		e.LastError = res.reason
 		e.NotBefore = c.nextAttempt(now, e.Attempts, res)
 		if err := c.writeEntry(spool, cand.base, e); err != nil {
-			// The claimed file still holds the entry; it is retried once
-			// the claim goes stale.
 			fmt.Fprintf(c.stderr, "agentfeedback: warning: cannot reschedule %s in %s (%v)\n", cand.base, spool, err)
 		} else {
 			_ = os.Remove(claimed)
@@ -561,9 +508,6 @@ func (c *Client) flushOne(ctx context.Context, cand candidate, rep *FlushReport)
 	}
 	e.LastError = res.reason
 	if err := c.writeRejected(cand.base, e, res, now); err != nil {
-		// The claim stays in spool/: a flush may run where nobody reads
-		// stderr, so deleting it would lose the payload. It is sent again
-		// once the claim is stale and ages out under the spool's retention.
 		o.Reason = "rejected_unwritable"
 		c.echoBody(fmt.Sprintf("the rejected directory %s is not writable (%v)", RejectedDir(c.dataDir), err), e.Body)
 		c.Log(o)
@@ -576,27 +520,15 @@ func (c *Client) flushOne(ctx context.Context, cand candidate, rep *FlushReport)
 	return ""
 }
 
-// HasEntries reports whether the spool under data holds any af1- entry at
-// all, due or not, for any destination. It changes nothing.
 func HasEntries(data string) bool {
 	c := &Client{dataDir: data, stderr: io.Discard, now: time.Now}
 
 	return len(c.candidates(SpoolDir(data), c.now())) > 0
 }
 
-// HasDue reports whether the spool under data holds an entry a Flush would
-// send now: one within retention and past its not_before, or one that
-// cannot be decoded, which Flush quarantines. One that cannot be read is not
-// due: Flush skips it too. It reads no configuration, so it cannot tell an
-// entry's destination from the caller's; a Flush then leaves a mismatching
-// one in place without a request. An entry past retention is not due here:
-// only a flush bound to its destination deletes it, so counting it would
-// keep an entry bound elsewhere due forever (HasDueFor counts it for a known
-// destination). It changes nothing.
+// docs/implementation-rules/pkg-client.md#spool-ownership-and-binding
 func HasDue(data string, now time.Time) bool { return hasDue(data, "", now) }
 
-// HasDueFor is HasDue for a flush bound to dest, which also acts on an entry
-// bound to dest that is past retention: it deletes and logs it.
 func HasDueFor(data, dest string, now time.Time) bool { return hasDue(data, dest, now) }
 
 func hasDue(data, dest string, now time.Time) bool {

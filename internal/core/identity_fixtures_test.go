@@ -89,9 +89,6 @@ func identityFixtureWarnings(t *testing.T, got []schema.Detail, want []identityF
 	}
 }
 
-// TestIdentityFixtures consumes every scenario through the real transactional
-// service. Full record snapshots make replay mutation and hash recomputation on
-// tombstones observable, including fields excluded from the identity projection.
 func TestIdentityFixtures(t *testing.T) {
 	t.Parallel()
 	for _, dir := range fixtureDirs(t, "identity") {

@@ -14,26 +14,18 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4"
 )
 
-// The plugin forms are directories, not stdout forms, so they are not in
-// Forms. FormAgentPlugin is an Agent Plugins 1.0.0 bundle of the agentfeedback
-// skill, with an mcp.json only when a server is named; FormMarketplace is a
-// marketplace root that lists that bundle, without mcp.json, for Claude Code
-// and Codex.
 const (
 	FormAgentPlugin = "agent-plugin"
 	FormMarketplace = "marketplace"
 )
 
-// The Agent Plugins schemas the rendered manifests name.
 const (
 	pluginSchema = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 	mcpSchema    = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 )
 
-// pluginDir is where a marketplace root keeps the bundle.
 const pluginDir = "plugins/agentfeedback"
 
-// PluginMeta is source/plugin.json.
 type PluginMeta struct {
 	DisplayName            string       `json:"display_name"`
 	Description            string       `json:"description"`
@@ -45,14 +37,11 @@ type PluginMeta struct {
 	CodexCategory          string       `json:"codex_category"`
 }
 
-// PluginAuthor is the author of the plugin and the owner of the marketplace.
 type PluginAuthor struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
 }
 
-// pluginManifest is plugin.json; Schema is empty, and left out, in the
-// Claude Code manifest.
 type pluginManifest struct {
 	Schema      string       `json:"$schema,omitempty"`
 	Name        string       `json:"name"`
@@ -109,9 +98,6 @@ type codexEntry struct {
 	Category string `json:"category"`
 }
 
-// AgentPlugin renders the plugin bundle: plugin.json, the Claude Code
-// manifest, the agentfeedback skill and its install script, then, only when
-// server is not empty, an mcp.json naming that server's MCP endpoint.
 func AgentPlugin(server string) ([]File, error) {
 	m, _, err := Source()
 	if err != nil {
@@ -134,10 +120,7 @@ func AgentPlugin(server string) ([]File, error) {
 		return nil, err
 	}
 
-	// Claude Code's plugin validator looks for the listing icon at
-	// .claude-plugin/icon.png (a square PNG, 512 to 2048 px); the portal
-	// keeps the first one submitted, so replace source/icon.png before a
-	// plugin is first submitted, not after.
+	// docs/implementation-rules/internal-skillgen.md#plugin-bundle
 	icon, err := fs.ReadFile(sourceFS, "source/icon.png")
 	if err != nil {
 		return nil, err
@@ -164,9 +147,6 @@ func AgentPlugin(server string) ([]File, error) {
 	})}), nil
 }
 
-// Marketplace renders a marketplace root: the Claude Code and Codex
-// marketplace manifests, then the bundle without mcp.json under
-// plugins/agentfeedback/.
 func Marketplace() ([]File, error) {
 	m, _, err := Source()
 	if err != nil {
@@ -223,8 +203,7 @@ func pluginSource(source fs.FS) (PluginMeta, error) {
 	return p, nil
 }
 
-// semver renders the skill's version as the semantic version a plugin
-// manifest needs: "5.0" becomes "5.0.0", "5.0.1" stays.
+// docs/implementation-rules/internal-skillgen.md#plugin-bundle
 func semver(v string) (string, error) {
 	parts := strings.Split(v, ".")
 	if len(parts) != 2 && len(parts) != 3 {
@@ -242,8 +221,7 @@ func semver(v string) (string, error) {
 	return v, nil
 }
 
-// mcpServerURL checks a server for an Agent Plugins mcp.json, which needs
-// https except on the local machine.
+// docs/implementation-rules/internal-skillgen.md#plugin-bundle
 func mcpServerURL(server string) (string, error) {
 	base, err := NormalizeServer(server)
 	if err != nil {
@@ -254,7 +232,6 @@ func mcpServerURL(server string) (string, error) {
 		return "", &ServerError{server, "it does not parse"}
 	}
 	if u.Scheme == "http" {
-		// Host names are case-insensitive; the spec's "exactly localhost" admits no trailing dot.
 		h := u.Hostname()
 		if ip := net.ParseIP(h); !strings.EqualFold(h, "localhost") && (ip == nil || !ip.IsLoopback()) {
 			return "", &ServerError{server, "an Agent Plugins mcp.json needs https unless the host is localhost or a loopback address"}
@@ -264,8 +241,6 @@ func mcpServerURL(server string) (string, error) {
 	return base, nil
 }
 
-// encodeJSON is v as two-space indented JSON ending in one newline; the
-// values are the package's own structs, so encoding cannot fail.
 func encodeJSON(v any) []byte {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

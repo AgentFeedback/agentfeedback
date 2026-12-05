@@ -7,19 +7,14 @@ import (
 	"strings"
 )
 
-// decimal is a JSON number reduced to sign, significant digits and a power of
-// ten: the value is digits × 10^exp. digits has no leading or trailing zeros
-// and is empty for zero, so -0, 0.0 and 0e5 are the same decimal. The
-// exponent is an exact integer kept as decimal digits, so a spelling of any
-// length compares exactly and costs only its own length.
+// docs/implementation-rules/pkg-schema.md#numbers
 type decimal struct {
 	neg    bool
 	digits string
 	exp    bigInt
 }
 
-// bigInt is a signed integer as a decimal digit string: mag has no leading
-// zeros and is "" for zero, which is never negative.
+// docs/implementation-rules/pkg-schema.md#numbers
 type bigInt struct {
 	neg bool
 	mag string
@@ -78,7 +73,6 @@ func (a bigInt) add(b bigInt) bigInt {
 
 func (a bigInt) sub(b bigInt) bigInt { return a.add(b.negate()) }
 
-// small returns the value when it fits comfortably in an int64.
 func (a bigInt) small() (int64, bool) {
 	if len(a.mag) > 18 {
 		return 0, false
@@ -90,7 +84,6 @@ func (a bigInt) small() (int64, bool) {
 	return n, true
 }
 
-// cmpMag compares two magnitudes without leading zeros.
 func cmpMag(a, b string) int {
 	if len(a) != len(b) {
 		if len(a) < len(b) {
@@ -119,7 +112,6 @@ func addMag(a, b string) string {
 	return strings.TrimLeft(string(out), "0")
 }
 
-// subMag returns a-b for magnitudes with a >= b.
 func subMag(a, b string) string {
 	out := make([]byte, len(a))
 	borrow := byte(0)
@@ -140,7 +132,6 @@ func subMag(a, b string) string {
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
-// parseDecimal reads an RFC 8259 number spelling.
 func parseDecimal(s string) (decimal, bool) {
 	var d decimal
 	i := 0
@@ -197,7 +188,6 @@ func parseDecimal(s string) (decimal, bool) {
 	if trimmed == "" {
 		return decimal{}, true
 	}
-	// Shift the exponent down by the fraction and up by the trailing zeros.
 	d.digits = trimmed
 	d.exp = exp.add(bigFromInt(int64(len(digits)-len(trimmed)) - int64(len(frac))))
 	return d, true
@@ -205,10 +195,8 @@ func parseDecimal(s string) (decimal, bool) {
 
 func (d decimal) isZero() bool { return d.digits == "" }
 
-// isInt reports whether the value has a zero fraction (JSON Schema integer).
 func (d decimal) isInt() bool { return d.isZero() || !d.exp.neg }
 
-// cmp returns -1, 0 or 1 as d is less than, equal to or greater than o.
 func (d decimal) cmp(o decimal) int {
 	switch {
 	case d.isZero() && o.isZero():
@@ -229,9 +217,6 @@ func (d decimal) cmp(o decimal) int {
 		}
 		return 1
 	}
-	// Same sign, both non-zero. The order of magnitude is len(digits)+exp;
-	// compare the two exactly, then the significant digits (a proper prefix
-	// is the smaller value, since trailing zeros are gone).
 	order := d.exp.sub(o.exp).add(bigFromInt(int64(len(d.digits)) - int64(len(o.digits))))
 	c := order.sign()
 	if c == 0 {
@@ -243,9 +228,6 @@ func (d decimal) cmp(o decimal) int {
 	return c
 }
 
-// numberOf returns the JSON spelling of a Go number, or false for anything
-// that is not a number. json.Number is the decoder's form; the basic Go
-// numeric types are accepted for callers building payloads by hand.
 func numberOf(v any) (string, bool) {
 	switch n := v.(type) {
 	case json.Number:
@@ -264,7 +246,6 @@ func numberOf(v any) (string, bool) {
 	return "", false
 }
 
-// typeOf names the JSON type of a value from the decoder's tree.
 func typeOf(v any) string {
 	switch v.(type) {
 	case nil:
@@ -287,8 +268,6 @@ func typeOf(v any) string {
 	panic(fmt.Sprintf("schema: unsupported value of type %T; the guide accepts the decoder's JSON tree only", v))
 }
 
-// jsonEqual compares two values as JSON: numbers by decimal value, so 2.0
-// equals 2; containers member by member.
 func jsonEqual(a, b any) bool {
 	switch x := a.(type) {
 	case nil:

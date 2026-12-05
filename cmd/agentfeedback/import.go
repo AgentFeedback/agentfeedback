@@ -13,16 +13,11 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 )
 
-// importOutput is the one JSON line import prints: the restore result and
-// whether it was a dry run.
 type importOutput struct {
 	core.ImportResult
 	DryRun bool `json:"dry_run"`
 }
 
-// runImport restores an export (format 2) into the database, keeping ids.
-// The whole file is verified before anything is written; a conflict is
-// reported, never a failure.
 func runImport(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	fs := newFlagSet("import")
 	dryRun := fs.Bool("dry-run", false, "verify and count without writing")
@@ -51,8 +46,6 @@ func runImport(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 
 	dbPath := cfg.DatabasePath
 	if *dryRun {
-		// A dry run never creates DATABASE_PATH: against a missing database
-		// it counts a restore into a fresh one in a scratch directory.
 		if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
 			tmp, err := os.MkdirTemp("", "agentfeedback-import-")
 			if err != nil {
@@ -79,8 +72,6 @@ func runImport(args []string, _ io.Reader, stdout, stderr io.Writer) error {
 	return writeJSON(stdout, importOutput{ImportResult: res, DryRun: *dryRun})
 }
 
-// restoreErr keeps "rejected" for a failed verification (400, 413); any other
-// problem is a failed restore, which also wrote nothing.
 func restoreErr(path string, err error) error {
 	var p *core.Problem
 	if errors.As(err, &p) {

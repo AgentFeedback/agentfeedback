@@ -4,5 +4,5 @@ package detect
 
 import "os"
 
-// tryLock takes no lock where advisory locks are not available.
+// docs/implementation-rules/internal-detect.md#locking
 func tryLock(*os.File) bool { return true }

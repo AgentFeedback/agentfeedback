@@ -119,7 +119,6 @@ func TestCursorCaptureCompleteLines(t *testing.T) {
 			if string(b) != complete || meta.Format != "cursor-agent-transcript" || meta.LineCount != int64(strings.Count(complete, "\n")) || !meta.Start.Equal(cursorFixtureTime) || !meta.End.Equal(cursorFixtureTime) {
 				t.Fatalf("raw capture or storage-only metadata differs: %+v", meta)
 			}
-			// Exercise the rooted production opener, not only Env.Open.
 			e.Open = nil
 			b, _ = readCapture(t, e, c)
 			if string(b) != complete {
@@ -457,7 +456,6 @@ func TestCursorIndexOnlyDiscovery(t *testing.T) {
 	if err != nil || len(cs) != 0 || len(problems) != 0 || w.opens[path] != 0 {
 		t.Fatalf("unindexed transcript discovered: %+v %+v %v", cs, problems, err)
 	}
-	// Counter-only records, transient locks and temp files are not transcripts.
 	for _, name := range []string{"counter.json", "entry.json.lock", "entry.json.tmp"} {
 		if err := os.WriteFile(filepath.Join(filepath.Dir(index), name), []byte(`{"failures":1}`), 0o600); err != nil {
 			t.Fatal(err)
@@ -467,7 +465,6 @@ func TestCursorIndexOnlyDiscovery(t *testing.T) {
 	if err != nil || len(cs) != 0 || len(problems) != 0 {
 		t.Fatalf("counter-only record became transcript: %+v %+v %v", cs, problems, err)
 	}
-	// A malformed cache record is a problem, not an invented session id.
 	if err := os.WriteFile(index, []byte(`{"cursor":{"conversation_id":"different","transcript_path":"`+path+`","workspace_root":"`+defaultCwd+`"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

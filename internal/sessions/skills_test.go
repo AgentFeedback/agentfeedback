@@ -14,13 +14,10 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
-// skillDirsOf is every harness's skill directories under home, with no
-// environment variable set.
 func skillDirsOf(home string) []harnessreg.SkillDirs {
 	return harnessreg.SkillLocations(harnessreg.Env{Home: home, Getenv: func(string) string { return "" }})
 }
 
-// putSkill writes body as root/dir/SKILL.md.
 func putSkill(t *testing.T, root, dir, body string) string {
 	t.Helper()
 	p := filepath.Join(root, dir, "SKILL.md")
@@ -47,8 +44,6 @@ func mkdir(t *testing.T, p string) string {
 	return p
 }
 
-// projectReaders put one session per reader that records cwd, and return
-// the session id it is listed under.
 var projectReaders = []struct {
 	harness string
 	put     func(w *ocWorld, cwd, sid string) string
@@ -93,9 +88,6 @@ var projectReaders = []struct {
 	}},
 }
 
-// TestListProjects: --project keeps the sessions in the project, by every
-// reader; a symbolic link to the project selects the same sessions; a
-// denied session inside stays listed denied, one outside is not listed.
 func TestListProjects(t *testing.T) {
 	for _, r := range projectReaders {
 		t.Run(r.harness, func(t *testing.T) {
@@ -137,9 +129,6 @@ func TestListProjects(t *testing.T) {
 	}
 }
 
-// TestListProjectsRefusedAfterRead: a session refused once its recorded
-// directory is read is still placed in its project, with nothing of it
-// listed; a row whose file is gone is in no project.
 func TestListProjectsRefusedAfterRead(t *testing.T) {
 	w := newWorld(t)
 	base := t.TempDir()
@@ -182,7 +171,6 @@ func TestSkillsInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	global := putSkill(t, filepath.Join(home, ".claude", "skills"), "mine", skillMD("mine"))
-	// Beyond the repository root: not in its walk.
 	putSkill(t, filepath.Join(base, ".claude", "skills"), "outer", skillMD("outer"))
 
 	env := Env{Home: home, SkillDirs: skillDirsOf(home)}
@@ -227,7 +215,6 @@ func TestSkillsInventory(t *testing.T) {
 		t.Fatalf("problems %+v, want %q", inv.Problems, want)
 	}
 
-	// Without a .git above it, the project directory alone is read.
 	loose := mkdir(t, filepath.Join(t.TempDir(), "loose", "sub"))
 	putSkill(t, filepath.Join(filepath.Dir(loose), ".claude", "skills"), "parent", skillMD("parent"))
 	inv, err = Skills(env, SkillsRequest{Projects: []string{loose}})
@@ -306,18 +293,12 @@ func TestSkillDetection(t *testing.T) {
 		if got, want := hitNames(tr), []string{"review||m1"}; !slices.Equal(got, want) {
 			t.Fatalf("hits %q, want %q", got, want)
 		}
-		// The rewrite that named the skill places it, not the message's
-		// first line: an incremental digest from there still sees it.
 		if at := int64(strings.Index(log, `{"id":"m1","type":"gemini","content":[],"toolCalls":[{"id":"c1","name":"activate_skill","args":{"name":"review"}`)); tr.skillHits[0].offset != at {
 			t.Fatalf("hit offset %d, want %d", tr.skillHits[0].offset, at)
 		}
 	})
 }
 
-// TestSkillsUsed: hits match by exact name, a path by its skill
-// directory; unknown skills (a plugin's "plugin:skill" among them) are
-// dropped, each skill is reported once at its first use, and hits before
-// from are not.
 func TestSkillsUsed(t *testing.T) {
 	home := t.TempDir()
 	cwd := t.TempDir()
@@ -343,9 +324,6 @@ func TestSkillsUsed(t *testing.T) {
 	}
 }
 
-// TestSkillsWalkStopsBelowHome: a .git in the home directory does not make
-// the user-level skill directories project ones, and the home directory as
-// the project has no project skills.
 func TestSkillsWalkStopsBelowHome(t *testing.T) {
 	home := t.TempDir()
 	mkdir(t, filepath.Join(home, ".git"))
@@ -375,8 +353,6 @@ func TestSkillsWalkStopsBelowHome(t *testing.T) {
 	}
 }
 
-// TestSkillsProjectPolicy: a project the [collect] policy denies or
-// disables is not read; a problem names the reason.
 func TestSkillsProjectPolicy(t *testing.T) {
 	home := t.TempDir()
 	proj := mkdir(t, filepath.Join(t.TempDir(), "proj"))
@@ -396,9 +372,6 @@ func TestSkillsProjectPolicy(t *testing.T) {
 	}
 }
 
-// TestListProjectsRefused: a denied (before the read) and a disabled
-// (after it) session inside the project are listed with their state and
-// nothing read from them; a session outside is not listed.
 func TestListProjectsRefused(t *testing.T) {
 	w := newWorld(t)
 	home := w.home
@@ -443,9 +416,6 @@ func TestListProjectsRefused(t *testing.T) {
 	}
 }
 
-// TestDigestSkillsFollowTheCut: a skill first used past the cut of a
-// truncated digest is left out, and the next incremental digest reports
-// it.
 func TestDigestSkillsFollowTheCut(t *testing.T) {
 	w := newWorld(t)
 	putSkill(t, filepath.Join(w.home, ".agents", "skills"), "early", skillMD("early"))

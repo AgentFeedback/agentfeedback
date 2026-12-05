@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// The Claude Code golden store: testdata/stores/claude-code of
-// internal/sessions under the configuration directory, its project
-// directory named after a real working directory.
 func init() {
 	registerGoldenStore("claude-code", func(t *testing.T, home string) string {
 		t.Helper()

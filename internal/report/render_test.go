@@ -15,8 +15,6 @@ import (
 
 var update = flag.Bool("update", false, "rewrite testdata/example.golden.html")
 
-// fakeGH has a known secret format (pkg/scrub's github_token) and is built
-// from repeated characters, so it is no real credential.
 var fakeGH = "ghp_" + strings.Repeat("a", 36)
 
 func render(t *testing.T, raw []byte) string {
@@ -33,7 +31,6 @@ func render(t *testing.T, raw []byte) string {
 	return buf.String()
 }
 
-// elements returns every element named tag in the parsed page.
 func elements(t *testing.T, page, tag string) []*html.Node {
 	t.Helper()
 	doc, err := html.Parse(strings.NewReader(page))
@@ -88,8 +85,6 @@ func TestRender_Golden(t *testing.T) {
 	}
 }
 
-// The page is one file: styles and script inline, nothing it would load,
-// no URL, and the CSP admits exactly the inline style and script.
 func TestRender_SelfContained(t *testing.T) {
 	page := render(t, examples(t)[0])
 	for _, bad := range []string{"http://", "https://", "<link", "<img", "<iframe"} {
@@ -134,7 +129,6 @@ func TestRender_SelfContained(t *testing.T) {
 	}
 }
 
-// Neither a session ref nor a project path reaches the page.
 func TestRender_NoRefsOrPaths(t *testing.T) {
 	raw := examples(t)[0]
 	page := render(t, raw)
@@ -212,8 +206,7 @@ func TestRender_NoGrade(t *testing.T) {
 	}
 }
 
-// The card script makes no request: the only URL it may produce is the
-// object URL of the PNG it draws.
+// docs/security.md#the-client-on-a-machine
 func TestCardScriptMakesNoRequest(t *testing.T) {
 	for _, bad := range []string{"fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "import(", "EventSource",
 		".src", "src=", "location", "window.open", "http", "new Image", "innerHTML", "eval(", "Function("} {
@@ -233,8 +226,7 @@ func TestCardScriptMakesNoRequest(t *testing.T) {
 	}
 }
 
-// The CSP hashes the bytes the page inlines, which are LF-only whatever
-// line ends the checkout gave the assets.
+// docs/implementation-rules/internal-report.md#page-assets-and-the-csp-hash
 func TestAssetsLF(t *testing.T) {
 	if got := lf("a\r\nb\rc\n"); got != "a\nb\nc\n" {
 		t.Fatalf("lf: %q", got)
