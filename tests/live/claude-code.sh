@@ -71,7 +71,7 @@ check() {
   if grep -qF "$KEY" "$json"; then fail "$mode: the key is in $json"; fi
   relayed=$(grep -c '"path":"/mcp"' /tmp/server/log || true)
   list=$(claude_ mcp list 2>&1)
-  grep -F "agentfeedback: $bin mcp --server $URL - " <<<"$list" | grep -q ' Connected$' || fail "$mode: claude mcp list does not connect to agentfeedback: $list"
+  grep -q ' Connected$' <<<"$(grep -F "agentfeedback: $bin mcp --server $URL - " <<<"$list" || true)" || fail "$mode: claude mcp list does not connect to agentfeedback: $list"
   grep -qF "other: $OTHER" <<<"$list" || fail "$mode: the unrelated entry is gone: $list"
   [ "$(grep -c '"path":"/mcp"' /tmp/server/log || true)" -gt "$relayed" ] || fail "$mode: agentfeedback mcp did not relay to $URL/mcp: $(tail -n 5 /tmp/server/log)"
   pass "$mode: install --mcp --server URL writes the stdio entry to $json, without the key, and claude mcp list connects through the relay"
@@ -88,7 +88,7 @@ check() {
   jq -e --arg b "$bin" '.mcpServers.agentfeedback | .type == "stdio" and .command == $b and .args == ["mcp"]' "$json" >/dev/null ||
     fail "$mode: no stdio agentfeedback entry in $json: $(jq -c .mcpServers "$json")"
   list=$(claude_ mcp list 2>&1)
-  grep -F "agentfeedback: $bin mcp - " <<<"$list" | grep -q ' Connected$' || fail "$mode: claude mcp list does not connect to the stdio agentfeedback: $list"
+  grep -q ' Connected$' <<<"$(grep -F "agentfeedback: $bin mcp - " <<<"$list" || true)" || fail "$mode: claude mcp list does not connect to the stdio agentfeedback: $list"
   grep -qF "other: $OTHER" <<<"$list" || fail "$mode: the unrelated entry is gone: $list"
   pass "$mode: install --mcp --server local writes a stdio entry to $json and claude mcp list connects"
   expect unchanged install claude-code --mcp --server local
