@@ -4,9 +4,24 @@ Run AgentFeedback on one machine with no server, or run a server for several mac
 One binary and one SQLite file; a server adds one API key.
 Every step is a command an agent can run.
 
-Contents:
-[Local mode (no server)](#local-mode-no-server) · [Run locally](#run-locally) (a server in Docker) · [Bare binary (no Docker)](#bare-binary-no-docker) · [Canonical issues](#canonical-issues) · [Wire the harnesses](#wire-the-harnesses) · [Build from source](#build-from-source) · [Deploy to a host](#deploy-to-a-host) · [Authenticate a client](#authenticate-a-client) · [Configuration](#configuration)
-· [Backups](#backups) · [Restore and migration](#restore-and-migration) · [Upgrading and downgrading](#upgrading-and-downgrading) · [Key rotation](#key-rotation) · [Retention](#retention) · [Monitoring](#monitoring) · [Uninstall](#uninstall)
+| Section | Read when |
+|---|---|
+| [Local mode (no server)](#local-mode-no-server) | You use AgentFeedback on one machine: the data directory, the file inbox, the web UI, what differs from a server |
+| [Run locally](#run-locally) | You want a server in Docker on this machine |
+| [Bare binary (no Docker)](#bare-binary-no-docker) | You run the server as a plain process or a service |
+| [Canonical issues](#canonical-issues) | You rank or remediate retained issues on a hosted server that offers them |
+| [Wire the harnesses](#wire-the-harnesses) | You install, check or remove the skill, hooks, rule section or MCP entry in a harness |
+| [Build from source](#build-from-source) | You build the binary or the Nix package yourself |
+| [Deploy to a host](#deploy-to-a-host) | You put the server on another machine |
+| [Authenticate a client](#authenticate-a-client) | You give a client the key of a server: pasted, by device login, by self-enrolment or by an enrolment token |
+| [Configuration](#configuration) | You need a server or client setting, its default and where it is read from |
+| [Backups](#backups) | You back the database up |
+| [Restore and migration](#restore-and-migration) | You restore a backup, import an export or move to another server |
+| [Upgrading and downgrading](#upgrading-and-downgrading) | You change the version a machine runs |
+| [Key rotation](#key-rotation) | You replace the API key |
+| [Retention](#retention) | You purge old rows; the server deletes nothing by itself |
+| [Monitoring](#monitoring) | You watch a running server |
+| [Uninstall](#uninstall) | You remove the skills, the wiring or the service |
 
 ## Authenticate a client
 

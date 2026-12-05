@@ -238,7 +238,7 @@ func TestInstall_UnreadablePluginRegistry(t *testing.T) {
 	}
 }
 
-// AFDEV-85: a file install would write, found with exactly its bytes and
+// A file install would write, found with exactly its bytes and
 // no manifest record (an install interrupted before its manifest write),
 // is recorded as install's own and removed by uninstall; one with other
 // bytes beneath a recorded skill directory is still refused.

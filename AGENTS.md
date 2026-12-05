@@ -33,7 +33,7 @@ To **use** AgentFeedback, read the [README](README.md): the binary, `agentfeedba
 | Change the install playbooks or the agent index | [`AGENT-INSTALL.md`](AGENT-INSTALL.md), [`AGENT-INSTALL-STACK.md`](AGENT-INSTALL-STACK.md), [`llms.txt`](llms.txt); the artifact rule in develop.md |
 | Change what the client collects, reads or writes | [`docs/security.md`](docs/security.md) states it; keep it true |
 | Change the integrations list or a hub artifact | `integrations.json`, `schemas/integrations.v1.json`, `integrations/`, [`docs/integrations/clawhub.md`](docs/integrations/clawhub.md), [`docs/integrations/hermes.md`](docs/integrations/hermes.md), [`docs/integrations/nanoclaw.md`](docs/integrations/nanoclaw.md); regenerate the README table with `just box go test . -run TestIntegrationsTable -update` |
-| Change docs | Keep the [README](README.md) route table and this one true (`just docs-check`); one doc per task, no duplicated facts |
+| Change docs | [`docs/README.md`](docs/README.md): the index, the numbered writing rules and where a new doc goes; `just docs-check` enforces them and keeps the [README](README.md) route table and this one true |
 | Run, deploy, back up, migrate | [`docs/operate.md`](docs/operate.md) |
 | Release | [`docs/releases.md`](docs/releases.md) |
 
@@ -41,3 +41,9 @@ To **use** AgentFeedback, read the [README](README.md): the binary, `agentfeedba
 
 Read [`docs/develop.md`](docs/develop.md): the commands, the rules that are not visible in the code, and the verification gates live there and only there.
 Every delivered change lands in a `vMAJOR.MINOR.PATCH` release, which a maintainer cuts when they decide ([`docs/releases.md`](docs/releases.md)).
+
+## Reading the docs and their history
+
+Outside tables and fenced blocks no line of a doc is longer than 400 characters and each holds one sentence, so a search returns the sentences that matter: search first, then read a long doc's contents table and one section.
+`.ignore` keeps the generated copies (`skills/agentfeedback-docs/references/`, `plugins/`) out of a default `rg` search; name the path to search them.
+`git blame --ignore-revs-file .git-blame-ignore-revs -C -C <file>` reads through the commits that only reformatted the docs.

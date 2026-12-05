@@ -647,7 +647,7 @@ func TestMigrate_ImportCountsMustAddUp(t *testing.T) {
 	}
 }
 
-// The project has one domain (agentfeedback.dev; AFDEV-137): the cloud alias
+// The project has one domain (agentfeedback.dev): the cloud alias
 // and the served contract's first server must name its API host, so a future
 // edit cannot point a released binary at a retired or wrong host and pass
 // every test that compares against the constant.

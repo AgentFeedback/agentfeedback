@@ -1,5 +1,8 @@
 # Releases
 
+How a release is versioned, built, published, verified and recovered, then the notes of every version, newest first.
+Read it when you cut or check a release, or need what changed in a version and how to upgrade to it.
+
 ## Versioning and publication
 
 Source releases are annotated, immutable `vMAJOR.MINOR.PATCH` tags, with `-rc.N` pre-releases before a stable one ([Tags](#tags)): patch for compatible fixes, docs and dependency updates; minor for compatible features; major for breaking API or operational contracts.

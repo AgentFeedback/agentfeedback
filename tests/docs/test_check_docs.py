@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests for scripts/check-docs.py: slugs, code skipping, link and anchor
-resolution, the route tables. Fixture repositories are temporary
-directories; no git.
+resolution, the route tables, and the writing rules (shape, opening,
+reachability, ticket keys, doc pointers). Fixture repositories are temporary
+directories; only the last test runs git, on this repository.
 
 Usage: python3 tests/docs/test_check_docs.py
 """
@@ -155,14 +156,16 @@ class LinkTest(unittest.TestCase):
 class RouteTableTest(unittest.TestCase):
     def test_missing_doc(self):
         repo = Repo({"docs/operate.md": "# Operate\n", "llms.txt": "x\n", "docs/recipes/curl.md": "# c\n",
-                     "docs/sub/deep.md": "# not required\n"})
+                     "docs/sub/deep.md": "# nested\n"})
         self.addCleanup(repo.close)
         self.assertEqual(repo.check(), [
             'README.md: route table "Start here" does not name docs/operate.md',
             'README.md: route table "Start here" does not name docs/recipes/curl.md',
+            'README.md: route table "Start here" does not name docs/sub/deep.md',
             'README.md: route table "Start here" does not name llms.txt',
             'AGENTS.md: route table "Route by task" does not name docs/operate.md',
             'AGENTS.md: route table "Route by task" does not name docs/recipes/curl.md',
+            'AGENTS.md: route table "Route by task" does not name docs/sub/deep.md',
             'AGENTS.md: route table "Route by task" does not name llms.txt',
         ])
 
@@ -170,6 +173,329 @@ class RouteTableTest(unittest.TestCase):
         repo = Repo({"AGENTS.md": "# Agents\n\n## Route by task\n\nNo table.\n"})
         self.addCleanup(repo.close)
         self.assertEqual(repo.check(), ['AGENTS.md: no route table under "## Route by task"'])
+
+DOC = "# Doc\n\nWhat it covers.\n"
+KEY = "AF" + "OSS-12"
+
+
+class ScopeTest(unittest.TestCase):
+    def test_docs(self):
+        for rel in ("README.md", "AGENTS.md", "AGENT-INSTALL.md", "AGENT-INSTALL-STACK.md", "docs/api.md",
+                    "docs/integrations/hermes.md", "conformance/README.md", "scripts/npm/README.md"):
+            self.assertTrue(cd.is_doc(rel), rel)
+
+    def test_not_docs(self):
+        for rel in ("docs/recipes/http-curl.md", "skills/agentfeedback/SKILL.md", "docs/openapi.yaml",
+                    "skills/agentfeedback-docs/references/docs/api.md", "internal/skillgen/source/setup.md",
+                    ".agents/skills/plane-cli/SKILL.md", "sub/README.md", "sub/AGENT-INSTALL.md"):
+            self.assertFalse(cd.is_doc(rel), rel)
+
+
+class ShapeTest(unittest.TestCase):
+    def test_line_at_and_over_the_cap(self):
+        self.assertEqual(cd.check_shape("d.md", DOC + "x" * 400 + "\n"), [])
+        problems = cd.check_shape("d.md", DOC + "x" * 401 + "\n")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("d.md:4: a line of 401 characters; the cap is 400", problems[0])
+        self.assertIn("rule 6", problems[0])
+
+    def test_table_row_has_its_own_cap(self):
+        head = DOC + "| a |\n|---|\n"
+        self.assertEqual(cd.check_shape("d.md", head + "| " + "x" * 1196 + " |\n"), [])
+        problems = cd.check_shape("d.md", head + "  | " + "x" * 1200 + " |\n")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("d.md:6: a table row of 1206 characters; the cap is 1200", problems[0])
+
+    def test_pipe_line_outside_a_table_is_a_line(self):
+        problems = cd.check_shape("d.md", DOC + "| " + "x" * 500 + "\n")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("a line of 502 characters; the cap is 400", problems[0])
+
+    def test_crlf_line_end_is_not_counted(self):
+        self.assertEqual(cd.check_shape("d.md", "# Doc\r\n\r\n" + "x" * 400 + "\r\n"), [])
+
+    def test_indented_fence_exempt(self):
+        self.assertEqual(cd.check_shape("d.md", DOC + "- item\n\n      ```\n      " + "x" * 900 + "\n      ```\n"), [])
+
+    def test_html_comment_counts(self):
+        self.assertEqual(len(cd.check_shape("d.md", DOC + "<!-- " + "x" * 400 + " -->\n")), 1)
+
+    def test_fenced_block_exempt(self):
+        self.assertEqual(cd.check_shape("d.md", DOC + "```\n" + "x" * 900 + "\n```\n"), [])
+
+    def test_nested_fence_does_not_reopen(self):
+        text = DOC + "````\n```\n" + "x" * 900 + "\n```\n" + "y" * 900 + "\n````\n" + "z" * 401 + "\n"
+        problems = cd.check_shape("d.md", text)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("d.md:10:", problems[0])
+
+    def test_long_code_span_counts(self):
+        self.assertEqual(len(cd.check_shape("d.md", DOC + "`" + "x" * 400 + "`\n")), 1)
+
+    def test_long_doc_needs_contents_table(self):
+        body = "\n## One\n\n" + ("A sentence.\n" * 6000)
+        problems = cd.check_shape("d.md", DOC + body)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no contents table before the first level-2 heading", problems[0])
+        table = "\n| Section | Read when |\n|---|---|\n| [One](#one) | Always |\n"
+        self.assertEqual(cd.check_shape("d.md", DOC + table + body), [])
+
+    def test_contents_table_names_every_section(self):
+        table = "\n| Section | Read when |\n|---|---|\n| [One](#one) | Always |\n"
+        body = "\n## One\n\n" + ("A sentence.\n" * 6000) + "\n## Two `x`\n\nText.\n\n### Deeper\n"
+        problems = cd.check_shape("d.md", DOC + table + body)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("the contents table has no row that links to #two-x", problems[0])
+        table += "| [Two](#Two-%60x%60) | Sometimes |\n".replace("%60", "")
+        self.assertEqual(cd.check_shape("d.md", DOC + table + body), [])
+
+    def test_contents_pipe_line_without_a_delimiter_row_is_no_table(self):
+        body = "\n| [One](#one) | x |\n\n## One\n\n" + ("A sentence.\n" * 6000)
+        self.assertEqual(len(cd.check_shape("d.md", DOC + body)), 1)
+
+    def test_setext_section_ends_the_contents_area(self):
+        table = "\n| Section | Read when |\n|---|---|\n| [One](#one) | Always |\n"
+        body = "\nOne\n---\n" + table + "\n" + ("A sentence.\n" * 6000)
+        problems = cd.check_shape("d.md", DOC + body)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no contents table", problems[0])
+
+    def test_contents_table_after_the_first_section_does_not_count(self):
+        body = "\n## One\n\n| [One](#one) | x |\n\n" + ("A sentence.\n" * 6000)
+        self.assertEqual(len(cd.check_shape("d.md", DOC + body)), 1)
+
+    def test_contents_table_in_a_fence_does_not_count(self):
+        body = "\n```\n| [One](#one) | x |\n```\n\n## One\n\n" + ("A sentence.\n" * 6000)
+        self.assertEqual(len(cd.check_shape("d.md", DOC + body)), 1)
+
+    def test_short_doc_needs_none(self):
+        self.assertEqual(cd.check_shape("d.md", DOC + "\n## One\n\nText.\n"), [])
+
+    def test_long_doc_without_sections(self):
+        problems = cd.check_shape("d.md", DOC + "A sentence.\n" * 6000)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no level-2 section", problems[0])
+
+
+class OpeningTest(unittest.TestCase):
+    def test_title_then_paragraph(self):
+        self.assertEqual(cd.check_opening("d.md", DOC + "\n## One\n"), [])
+
+    def test_command_block_before_the_paragraph(self):
+        self.assertEqual(cd.check_opening("d.md", "# Doc\n\n```bash\nrun\n```\n\nWhat it covers.\n\n## One\n"), [])
+
+    def test_no_title(self):
+        self.assertEqual(cd.check_opening("d.md", "Text first.\n\n# Doc\n"),
+                         ["d.md: the first line is not a level-1 title (docs/README.md, Writing docs, rule 3)"])
+
+    def test_level_two_first(self):
+        self.assertEqual(len(cd.check_opening("d.md", "## Doc\n\nText.\n")), 1)
+
+    def test_empty(self):
+        self.assertEqual(len(cd.check_opening("d.md", "\n")), 1)
+
+    def test_title_not_on_the_first_line(self):
+        for text in ("\n# Doc\n\nText.\n", "<!-- note -->\n# Doc\n\nText.\n", "---\ntitle: x\n---\n# Doc\n\nText.\n",
+                     "#Doc\n\nText.\n", "#\n\nText.\n"):
+            self.assertEqual(cd.check_opening("d.md", text),
+                             ["d.md: the first line is not a level-1 title (docs/README.md, Writing docs, rule 3)"], text)
+
+    def test_setext_section_ends_the_opening(self):
+        self.assertEqual(len(cd.check_opening("d.md", "# Doc\n\nOne\n---\n\nText.\n")), 1)
+        self.assertEqual(cd.check_opening("d.md", "# Doc\n\nCovers it.\n\nOne\n---\n"), [])
+
+    def test_heading_straight_after_title(self):
+        problems = cd.check_opening("d.md", "# Doc\n\n## One\n\nText.\n")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no paragraph before the first level-2 heading", problems[0])
+
+    def test_only_code_table_or_comment_is_no_paragraph(self):
+        for body in ("```\nwords here\n```\n", "| a | b |\n|---|---|\n", "<!-- words here -->\n", "`code`\n", "123\n",
+                     "### Deeper heading\n", "- a list item\n", "1. a numbered item\n", "> a quote\n", "<p>html words</p>\n",
+                     "[ref]: https://example.com\n"):
+            self.assertEqual(len(cd.check_opening("d.md", "# Doc\n\n" + body + "\n## One\n")), 1, body)
+
+    def test_doc_without_sections(self):
+        self.assertEqual(cd.check_opening("d.md", DOC), [])
+        self.assertEqual(len(cd.check_opening("d.md", "# Doc\n")), 1)
+
+
+class ReachTest(unittest.TestCase):
+    def reach(self, files: dict[str, str]) -> list[str]:
+        repo = Repo(files)
+        self.addCleanup(repo.close)
+        return cd.check_reachability(repo.root, {f: t for f, t in files.items() if cd.is_doc(f)})
+
+    def test_missing_index(self):
+        self.assertEqual(len(self.reach({"docs/a.md": DOC})), 1)
+
+    def test_link_chain_and_orphan(self):
+        problems = self.reach({"docs/README.md": DOC + "[a](a.md)\n", "docs/a.md": DOC + "[b](sub/b.md#x)\n",
+                               "docs/sub/b.md": DOC, "docs/orphan.md": DOC})
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("docs/orphan.md: not reachable from docs/README.md"))
+
+    def test_code_span_path_counts_in_the_index_only(self):
+        files = {"docs/README.md": DOC + "`AGENTS.md` and [a](a.md)\n", "AGENTS.md": DOC,
+                 "docs/a.md": DOC + "`README.md`\n", "README.md": DOC}
+        self.assertEqual([p.split(":")[0] for p in self.reach(files)], ["README.md"])
+
+    def test_index_code_span_in_a_comment_is_no_edge(self):
+        files = {"docs/README.md": DOC + "<!-- `AGENTS.md` -->\n", "AGENTS.md": DOC}
+        self.assertEqual([p.split(":")[0] for p in self.reach(files)], ["AGENTS.md"])
+
+    def test_reference_definition_is_no_edge(self):
+        files = {"docs/README.md": DOC + "[a]: a.md\n", "docs/a.md": DOC}
+        self.assertEqual([p.split(":")[0] for p in self.reach(files)], ["docs/a.md"])
+
+    def test_html_attribute_is_an_edge(self):
+        self.assertEqual(self.reach({"docs/README.md": DOC + '<a href="a.md">a</a>\n', "docs/a.md": DOC}), [])
+
+    def test_index_code_span_naming_a_missing_doc(self):
+        problems = self.reach({"docs/README.md": DOC + "`docs/gone.md` and `*.md` and `not a path.md`\n"})
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("docs/README.md:4: names docs/gone.md, which does not exist"), problems[0])
+
+    def test_link_in_code_or_fence_is_no_edge(self):
+        files = {"docs/README.md": DOC + "`[a](a.md)`\n\n```\n[a](a.md)\n```\n", "docs/a.md": DOC}
+        self.assertEqual(len(self.reach(files)), 1)
+
+    def test_directory_link_reaches_its_readme(self):
+        self.assertEqual(self.reach({"docs/README.md": DOC + "[c](../conformance)\n", "conformance/README.md": DOC}), [])
+
+    def test_generated_doc_need_not_be_reached(self):
+        self.assertEqual(self.reach({"docs/README.md": DOC, "docs/recipes/x.md": DOC}), [])
+
+
+class TicketTest(unittest.TestCase):
+    def tickets(self, files: dict[str, str]) -> list[str]:
+        repo = Repo(files)
+        self.addCleanup(repo.close)
+        return cd.check_tickets(repo.root, sorted(files))
+
+    def test_key_in_any_file(self):
+        problems = self.tickets({"a.go": "// see " + KEY + "\n", "b.md": "AF" + "DEV-7 and AF" + "-3\n"})
+        self.assertEqual(len(problems), 2)
+        self.assertIn("a.go:1: the ticket key " + KEY, problems[0])
+        self.assertIn("rule 13", problems[0])
+
+    def test_not_a_key(self):
+        text = "AF" + "OSS-<n> x" + KEY + " " + KEY + "a LEAF-12 sha-af-12 AF" + "OSS-x UTF-8 0xAF-1 _" + KEY + "\n"
+        self.assertEqual(self.tickets({"a.md": text}), [])
+
+    def test_key_after_a_hyphen(self):
+        self.assertEqual(len(self.tickets({"a.md": "fix-" + KEY + "\n"})), 1)
+
+    def test_symlink_skipped(self):
+        repo = Repo({"real.txt": KEY + "\n"})
+        self.addCleanup(repo.close)
+        (repo.root / "link.txt").symlink_to("real.txt")
+        self.assertEqual(len(cd.check_tickets(repo.root, ["link.txt", "real.txt"])), 1)
+
+    def test_key_in_punctuation(self):
+        self.assertEqual(len(self.tickets({"a.md": "(" + KEY + "), feat/" + KEY + "-slug\n"})), 1)
+
+    def test_delivery_skill_exempt(self):
+        self.assertEqual(self.tickets({".agents/skills/deliver-ticket/x.yaml": KEY + "\n"}), [])
+
+    def test_binary_file_skipped(self):
+        repo = Repo({})
+        self.addCleanup(repo.close)
+        (repo.root / "x.bin").write_bytes(b"\xff\xfe" + KEY.encode())
+        self.assertEqual(cd.check_tickets(repo.root, ["x.bin", "gone.txt"]), [])
+
+
+class PointerTest(unittest.TestCase):
+    def pointers(self, files: dict[str, str]) -> tuple[list[str], int]:
+        repo = Repo({"docs/api.md": "# API\n\n## Create a row\n", **files})
+        self.addCleanup(repo.close)
+        return cd.check_pointers(repo.root, sorted(files))
+
+    def test_resolves(self):
+        problems, count = self.pointers({"a.go": '// docs/api.md#create-a-row\nx := "see docs/api.md"\n',
+                                         "s.sh": "die 'read AGENT-INSTALL.md#step-1'\n",
+                                         "AGENT-INSTALL.md": "# I\n\n## Step 1\n"})
+        self.assertEqual(problems, [])
+        self.assertEqual(count, 3)
+
+    def test_missing_file_and_anchor(self):
+        problems, _ = self.pointers({"a.go": "// docs/gone.md#x\n// docs/api.md#gone\n"})
+        self.assertEqual(len(problems), 2)
+        self.assertIn("a.go:1: cites docs/gone.md, which does not exist", problems[0])
+        self.assertIn("a.go:2: cites docs/api.md#gone, which is not a heading of that file", problems[1])
+        self.assertIn("rule 7", problems[1])
+
+    def test_relative_and_variable_prefixes(self):
+        problems, count = self.pointers({"a.sh": "cat ./docs/gone.md ../../docs/gone.md $ROOT/docs/gone.md ${ROOT}/docs/gone.md\n"})
+        self.assertEqual((len(problems), count), (4, 4))
+
+    def test_fragment_is_read_whole_and_decoded(self):
+        files = {"docs/api.md": "# API\n\n## Create a row\n\n## Café: a/b\n",
+                 "a.go": "// docs/api.md#create-a-row.\n// docs/api.md#caf%C3%A9-ab\n// docs/api.md#create-a-row/x\n"}
+        repo = Repo(files)
+        self.addCleanup(repo.close)
+        problems, count = cd.check_pointers(repo.root, ["a.go"])
+        self.assertEqual(count, 3)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("a.go:3: cites docs/api.md#create-a-row/x", problems[0])
+
+    def test_conformance_readme_is_read(self):
+        problems, _ = self.pointers({"conformance/README.md": "# C\n\nSee docs/gone.md.\n"})
+        self.assertEqual(len(problems), 1)
+
+    def test_release_notes_heading_in_a_fence_is_not_the_cutoff(self):
+        text = "# Releases\n\n```\n## v1.0.0\n```\n\ndocs/gone.md\n\n## v2.0.0\n\ndocs/also-gone.md\n"
+        problems, _ = self.pointers({"docs/releases.md": text})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("docs/releases.md:7:", problems[0])
+
+    def test_markdown_code_span_is_a_pointer(self):
+        problems, _ = self.pointers({"AGENTS.md": "# A\n\nRead `docs/gone.md`.\n"})
+        self.assertEqual(len(problems), 1)
+
+    def test_not_pointers(self):
+        text = "docs/*.md https://example.com/blob/main/docs/gone.md x/docs/gone.md mydocs/gone.md docs/gone.mdx\n"
+        self.assertEqual(self.pointers({"a.go": text}), ([], 0))
+
+    def test_exempt_files(self):
+        gone = "docs/gone.md\n"
+        files = {"a_test.go": gone, "tests/t.py": gone, "pkg/x/testdata/f.json": gone, "conformance/f.json": gone,
+                 "plugins/p.md": gone, ".agents/skills/s/SKILL.md": gone, "skills/agentfeedback-docs/r.md": gone}
+        self.assertEqual(self.pointers(files), ([], 0))
+
+    def test_release_notes_exempt_from_first_version_heading(self):
+        text = "# Releases\n\ndocs/gone.md\n\n## v2.0.0\n\ndocs/also-gone.md\n"
+        problems, _ = self.pointers({"docs/releases.md": text})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("docs/releases.md:3:", problems[0])
+
+
+class RulesTest(unittest.TestCase):
+    def test_clean_tree(self):
+        files = {"docs/README.md": DOC + "[api](api.md) `README.md` `AGENTS.md`\n", "docs/api.md": DOC,
+                 "README.md": DOC, "AGENTS.md": DOC, "skills/x/SKILL.md": "no title, " + "x" * 500 + "\n"}
+        repo = Repo(files)
+        self.addCleanup(repo.close)
+        md = [f for f in sorted(files) if f.endswith(".md")]
+        self.assertEqual(cd.check_rules(repo.root, md, sorted(files)), ([], 4, 0))
+
+    def test_non_utf8_doc_is_a_problem_not_a_crash(self):
+        repo = Repo({"docs/README.md": DOC + "`README.md` `AGENTS.md` [api](api.md)\n", "README.md": TABLE + "[bad](docs/bad.md)\n",
+                     "AGENTS.md": TABLE + "[bad](docs/bad.md)\n", "docs/api.md": DOC})
+        self.addCleanup(repo.close)
+        (repo.root / "docs/bad.md").write_bytes(b"# \xff\n")
+        files = ["AGENTS.md", "README.md", "docs/README.md", "docs/api.md", "docs/bad.md"]
+        problems, _ = cd.check(repo.root, files, files)
+        self.assertIn("docs/bad.md: not a readable UTF-8 text file", problems)
+        self.assertEqual([p for p in cd.check_rules(repo.root, files, files)[0] if "bad.md" in p], [])
+
+
+class RunTest(unittest.TestCase):
+    def test_this_repository_passes(self):
+        problems, summary = cd.run(ROOT)
+        self.assertEqual(problems, [])
+        self.assertRegex(summary, r"^check-docs: \d+ files, \d+ links, route tables complete, "
+                                  r"\d+ docs within the writing rules, \d+ doc pointers resolve$")
 
 
 if __name__ == "__main__":

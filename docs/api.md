@@ -815,7 +815,7 @@ Applies to this contract: [openapi.yaml](openapi.yaml), the schemas under [`sche
 Producers and consumers can rely on it.
 
 - Additive changes never bump a kind's `schema_version`: a new optional payload member, a new `context` key, a new documented value of an existing member.
-  `friction` `evidence[]` and the `context` keys `origin`, `detector` and `session_harness` were added this way to version 1.
+  `friction` `evidence[]` and the `context` keys `origin`, `detector` and `session_harness` are such additions to version 1.
 - A `schema_version` bump means a member changed meaning or shape.
   The new version is a new schema file beside the old one; a server that does not ship a version stores its payload unvalidated with an `unknown_schema_version` warning.
 - Unknown fields are stored, never rejected: an unknown payload member of a kind the server ships a schema for is kept with an `unknown_field` warning (a kind without one is stored unvalidated with `no_schema`), an unknown top-level member is moved into `payload`, an unknown `context` key is kept as sent.

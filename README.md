@@ -62,6 +62,7 @@ A hosted version, in private preview, speaks the same API.
 | Rank and remediate retained issues on a capable hosted server | [`docs/operate.md#canonical-issues`](docs/operate.md#canonical-issues) |
 | Uninstall the skills or the service | [`docs/operate.md#uninstall`](docs/operate.md#uninstall) |
 | Change the code | [`AGENTS.md`](AGENTS.md) then [`docs/develop.md`](docs/develop.md) |
+| Find a doc, or write one | [`docs/README.md`](docs/README.md): every doc with when to read it, and the writing rules |
 | Trust boundary and credentials | [`docs/security.md`](docs/security.md) |
 | Versions and upgrade notes | [`docs/releases.md`](docs/releases.md) |
 | Submit AgentFeedback to an agent platform's catalog (maintainers) | [`docs/integrations/clawhub.md`](docs/integrations/clawhub.md), [`docs/integrations/hermes.md`](docs/integrations/hermes.md), [`docs/integrations/nanoclaw.md`](docs/integrations/nanoclaw.md) |
@@ -79,7 +80,7 @@ A package of that name anywhere else, including the unrelated `agent-feedback` o
 | Homebrew | `brew install --cask agentfeedback/tap/agentfeedback` (macOS and Linux) | release archives via the [Homebrew tap](docs/releases.md#homebrew-publishing) |
 | npm | [`@agentfeedback/cli`](https://www.npmjs.com/package/@agentfeedback/cli), the `@agentfeedback` scope | embedded binaries via the [package publishing workflow](docs/releases.md#npm-publishing) |
 | PyPI | [`agentfeedback-cli`](https://pypi.org/project/agentfeedback-cli/) | platform binary wheels via the [package publishing workflow](docs/releases.md#pypi-publishing) |
-| RubyGems | [`agentfeedback`](https://rubygems.org/gems/agentfeedback) | launcher `0.0.x`; the binary is planned |
+| RubyGems | [`agentfeedback`](https://rubygems.org/gems/agentfeedback) | launcher `0.0.x`; the binary is `[planned]` |
 
 The old npm and PyPI `0.0.x` releases and RubyGems package at `0.0.x` are only a launcher: their `agentfeedback` command runs an `agentfeedback` binary already on `PATH` and otherwise prints the link to [`AGENT-INSTALL.md` step 2.1](AGENT-INSTALL.md#step-21-the-binary).
 

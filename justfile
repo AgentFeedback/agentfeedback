@@ -90,7 +90,7 @@ contract:
     uv run --locked --script scripts/contract-check.py
     npx --yes @redocly/cli@2.65.1 lint docs/openapi.yaml
 
-# Every relative link and anchor in the Markdown files resolves, and the README and AGENTS.md route tables name every document
+# Links, anchors and route tables of the Markdown files, and the checked writing rules of docs/README.md
 docs-check:
     python3 tests/docs/test_check_docs.py
     python3 scripts/check-docs.py

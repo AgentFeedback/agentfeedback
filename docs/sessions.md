@@ -27,6 +27,22 @@ The four [onboarding sources](operate.md#authenticate-a-client) (paste key, emai
 A changed key invalidates credential-scoped cached policy; the server's current policy still governs uploads.
 Keep keys, tokens, device codes, verification URLs and claim URLs out of session logs.
 
+| Section | Read when |
+|---|---|
+| [Push](#push) | You upload whole session logs with `sessions push` |
+| [Harnesses](#harnesses) | You need where a harness keeps its sessions and what its reader reads and skips |
+| [Commands](#commands) | You need a `sessions` subcommand and its flags |
+| [Skills](#skills) | You list the skills on a machine or the skills a session used |
+| [States](#states) | You read or set whether a session was processed |
+| [Watermark](#watermark) | You need how far a session was read and what counts as changed |
+| [Digest format](#digest-format) | You parse `sessions digest --json` |
+| [Transcript format](#transcript-format) | You parse `sessions transcript --json` |
+| [Labelled corpus and known limits](#labelled-corpus-and-known-limits) | You need what the digest can and cannot show, or change a reader or the detector |
+| [Provider boundary](#provider-boundary) | You need what leaves the machine when an agent reads a digest |
+| [Filing from a digest](#filing-from-a-digest) | You file a friction from a digest event with `--context-from` |
+| [Checkup report](#checkup-report) | You write or render a skill checkup report |
+| [MCP tools](#mcp-tools) | You call the session tools over stdio MCP |
+
 ## Push
 
 ```bash
@@ -118,8 +134,8 @@ It contains no transcript text, credentials or session identifiers.
 
 OpenCode V1 session references use `opencode-v1:<id>`.
 The input alias `opencode:<id>` resolves and marks the same session.
-Existing local session state migrates to the canonical name without resetting processed progress; saved harness selections accept the alias too.
-The store paths, SQLite reader format, detector version and finding idempotency keys remain unchanged: retrying a previously filed span still uses its original key.
+Local session state recorded under the alias is kept under the canonical name with its processed progress; saved harness selections accept the alias too.
+The alias changes no store path, SQLite reader format, detector version or finding idempotency key: retrying a span filed under it uses its original key.
 
 OpenCode 2 (checked with 2.2.6) stores sessions in a different schema in the same database files, and migrates a V1 database in place: it adds its own rows with the same session ids and keeps V1's tables.
 A database with a `session_v2` table is therefore read only by `opencode-v2`; the V1 reader skips it, so a session is never listed under both names.

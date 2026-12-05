@@ -77,7 +77,7 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
   compose stacks (local build, image-based deploy) and .env.example
 - `scripts/`
   in-container.sh (runs a command in the gate toolchain image), live-harness.sh (the live Claude Code check), e2e.sh (live v1 contract suite: every openapi.yaml operation, fails on an uncovered one), gate-e2e.sh, deploy.sh, release.sh (the release step behind `just release`), eval-cluster.py (live cluster.py calibration;
-  discloses report text), playbooks.py (the playbook gate: routes through both install playbooks, the Verify condition of each step, `check`, `list`, `run`), check-docs.py (the docs gate: links, anchors, route tables), contract-check.py (the contract gate's checks, api.md examples included)
+  discloses report text), playbooks.py (the playbook gate: routes through both install playbooks, the Verify condition of each step, `check`, `list`, `run`), check-docs.py (the docs gate: links, anchors, route tables, the checked writing rules), contract-check.py (the contract gate's checks, api.md examples included)
 - `references.go`
   embeds the docs, schemas, OpenAPI document and install playbooks for the docs skill, and skills/agentfeedback-triage/ for install (go:embed cannot reach the root from internal/)
 - `.goreleaser.yaml`
@@ -109,7 +109,7 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
   test\_playbooks.py for scripts/playbooks.py (stub playbooks, no Docker);
   Dockerfile of the gate's clean machine (systemd, users stack and client)
 - `tests/docs/`
-  test\_check\_docs.py for scripts/check-docs.py (fixture trees, no git);
+  test\_check\_docs.py for scripts/check-docs.py (fixture trees, and one run on this repository);
   test\_api\_examples.py for contract-check.py's api.md example check (inline OpenAPI document)
 - `tests/ci/`
   Dockerfile of the gate toolchain image: the Go toolchain go.mod pins, Node, uv, just, shellcheck and the Claude Code CLI;
@@ -176,7 +176,7 @@ uv run --locked --script tests/docs/test_api_examples.py  # the api.md example c
 uv run --locked --script scripts/contract-check.py   # schemas valid 2020-12, every example validates, fixtures agree with conformance/reference
 npx --yes @redocly/cli@2.65.1 lint docs/openapi.yaml # OpenAPI lint (recommended ruleset, redocly.yaml)
 python3 conformance/reference/fixtures.py     # the fixtures alone, no dependencies
-just docs-check                               # relative links and anchors in every Markdown file, the README and AGENTS.md route tables (scripts/check-docs.py)
+just docs-check                               # links, anchors, the route tables and the checked writing rules of docs/README.md (scripts/check-docs.py)
 shellcheck -x -P SCRIPTDIR skills/*/scripts/*.sh tests/skill/*.sh
 shellcheck -x scripts/*.sh tests/live/*.sh     # the repository scripts, release.sh included
 python3 scripts/eval-cluster.py <export.ndjson> <labels.json> --allow-repo <remote>... [--live]   # cluster.py calibration
@@ -240,9 +240,7 @@ On macOS with Nix installed, run `nix build` and `nix run . -- version` natively
   Route pattern, allow-listed method, status code.
   Never a raw path, never client input.
 - **Docs are written for agents first.**
-  Lead with the command, state the rule, skip the anecdote.
-  One doc per task, no duplicated facts; keep the README route table true.
-  Nothing machine-, user- or organization-specific.
+  The numbered writing rules, the index of every doc and where a new doc goes are in [README.md](README.md); `just docs-check` enforces the rules marked checked there.
 - **Skill renders are generated.**
   `skills/agentfeedback/SKILL.md` is the `skill-md` render of `internal/skillgen/source/`; edit the fragments, run `just skills`, and commit both.
   `skills/agentfeedback-docs/` is the `docs` render of `docs/*.md`, `docs/recipes/*.md`, `docs/openapi.yaml`, `schemas/` and `AGENT-INSTALL*.md`, so a change to any of those files needs `just skills` and the render committed in the same commit.
@@ -317,7 +315,9 @@ The hosted package-publishing workflow and its registry smoke checks are the onl
 8. The playbook extractor and structure: `python3 tests/playbooks/test_playbooks.py` and `python3 scripts/playbooks.py check`.
 9. `shellcheck -x scripts/*.sh tests/live/*.sh`.
    Packaging behavior: `python3 -m unittest discover -s tests/packaging`, including Homebrew release URL/checksum and platform-selector validation.
-10. `just docs-check`: every relative link and `#anchor` in every Markdown file resolves, rendered copies included, and the `README.md` and `AGENTS.md` route tables name every document (`docs/*.md`, `docs/recipes/*.md`, `docs/openapi.yaml`, both install playbooks, `llms.txt`) (`scripts/check-docs.py` and its tests).
+10. `just docs-check`: every relative link and `#anchor` in every Markdown file resolves, rendered copies included, and the `README.md` and `AGENTS.md` route tables name every document (every `.md` file under `docs/`, `docs/openapi.yaml`, both install playbooks, `llms.txt`).
+    The checked writing rules of [README.md](README.md#writing-docs) hold too: the line and table-row caps, the opening, a contents table that links every section of a long doc, every doc reachable from the index, no ticket key in a file, and every doc path and anchor cited from a file resolving (`scripts/check-docs.py` and its tests).
+    The files are those git tracks or would track; [README.md](README.md#writing-docs) names what each check leaves out.
 11. No gate changed the tree.
 
 `just ci-full` adds:
