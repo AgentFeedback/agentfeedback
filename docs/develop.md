@@ -5,53 +5,136 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
 
 ## Layout
 
-```
-cmd/agentfeedback/              main: bare invocation prints help; server `serve` (internal/api; key from API_KEY or API_KEY_FILE), `serve --init` (api-key and serve.env), `server install --systemd|--launchd|--compose` (writes one service file, starts nothing), `import [--dry-run] <export.ndjson>` (restore keeping ids), `backup <dest.db>`; client `doctor`, `doctor --init`, `doctor --e2e` (submit, list, mark one install-check row, no spool), `submit` (friction|review|<kind>, --stdin, --dry-run), `flush`, `hook <harness> <event>` (what the harness hooks run: per-session failure counts over internal/detect, the note in the harness's output form, the end-of-turn flush in remote mode), `ingest` (the file inbox, also delivered by the start-up pass of every local-mode command), `mcp` (the MCP tools over stdio: on the local database, or in remote mode relayed to the configured server's /mcp through internal/mcp NewRelay; the session tools and submit_feedback's context_from, which shares submit --context-from's body building, answered on this machine in both modes), `sessions` (list, digest, mark, status and skills over internal/sessions, always on the data-directory database, and transcript, which opens no database; `submit --context-from` files from a digest event), `report` (check and render a checkup report over internal/report, no database, nothing sent), `ui` (read-only loopback web page over internal/ui), `version`, `schema`, `skill` (render, render docs, reminder), `prime` (the guidance the session-start hooks print), `init` (local unless a server is named, config.toml only then; wires through install's code, runs the doctor --e2e check, prints the next steps), `install` and `uninstall` (wire the skill, the hooks, the rule section or the MCP entry into the coding-agent harnesses through internal/harness; `install --check` reads the rule sections, `install --project` writes the pointer section into a repository's instruction file), `flush --hook` (what older installs wired), read and processing `list`, `get`, `stats`, `done`, `undo`, `redact`, `rekind`, `export` (streamed, trailer verified), `digest`, `migrate` (to cloud or a URL through its import route, target key from stdin), settings resolved flag > AGENT_FEEDBACK_* env > config.toml (API key: env > config only); no url configured means local mode: the same commands over the API handler in-process on the data-directory database (internal/localmode), `--local` and `--server URL` override per invocation; coverage.toml maps every OpenAPI operation, parameter and body property to a command, flag or argument, or lists it with a reason, and its [local] table lists every flag and argument of each `sessions` and `report` subcommand, `init`, `install` and `prime` (checked by coverage_test.go, also against the [local] tools of internal/mcp/coverage.toml)
-internal/api/                   v1 HTTP transport over internal/core: mux, middleware, query grammar, Problem mapping, bundled openapi.json, /mcp (key, body limit, Error shape around internal/mcp), /skill and discovery; conformance test against docs/openapi.yaml
-internal/mcp/                   MCP server over internal/core (go-sdk): NewServer builds one connection's server, served stateless over Streamable HTTP by Handler and over stdio by `agentfeedback mcp`; six tools answering with the REST bodies, strict argument decoding, the /mcp/{project} preset, server instructions from internal/skillgen; mounted by internal/api; coverage.toml maps every OpenAPI operation, parameter and body property to a tool and argument, or lists it with a reason (checked by coverage_test.go), its [transports] table names both transports, which coverage_test.go checks register the same tools, its [local] table lists the session tools only stdio registers (Config.Sessions), each mapped to a `sessions` subcommand and its flags, and its [local_arguments] table the stdio-only arguments of a shared tool (submit_feedback's context_from and ordinal, Config.ContextFrom), mapped to `submit` flags; NewRelay builds the remote-mode stdio server from a remote /mcp's tools/list plus the same local tools and arguments
-internal/core/                  v1 service, no net/http: create with identity and dedupe, get, list, marks, redaction, stats, export, import and restore of format 2, meta; typed problems
-internal/store/                 SQLite for the v1 API: open + pragmas + the application_id stamp, the numbered migrations (forward-only), hand-written SQL, query plans pinned by a test
-internal/ui/                    the read-only loopback web pages of `agentfeedback ui`: its own handler (Host, Origin, launch token, GET only), html/template views and static assets by go:embed; queue and stats read through pkg/client, sessions directly through local internal/sessions in both modes
-internal/harness/               harness wiring for install and uninstall: the adapter registry (one entry per harness, with its verification record and its user-level and project skill directories, which internal/sessions reads too), a byte-preserving JSON/JSONC editor, the Codex TOML block, the marked rule section in global instruction files, backups, atomic writes and the install.json manifest
-internal/detect/                the hook's rule, no net/http: each harness's hook payload parsed into an event (never a file it names), per-session failure counters in the cache directory under a file lock, the nudge thresholds, the note text (under 600 bytes) and each harness's output form
-internal/report/                the checkup report: validation against schemas/checkup-report.v1.json (santhosh-tekuri/jsonschema; pkg/schema is the submission engine and does not apply here), the grade from the label tables, and the one-file HTML page by html/template with its CSS, the share-card script and a hash-pinned CSP inline (assets/ by go:embed); every report string scrubbed by pkg/scrub; golden page in testdata/
-internal/sessions/              session logs of the harnesses, read on demand: one reader per log format (Claude Code, Codex, Copilot CLI, Gemini CLI, omp, OpenCode), the labelled corpus test, the [collect] policy per session before a log is opened, states and watermarks in the data-directory database, the bounded scrubbed digest, the read-only capped transcript of whole sessions with their recorded rules (transcript_view.go; the edit tools per harness in edit_tools.go), the skill inventory and each session's skills_used (skills.go), Locate and Key for submit --context-from
-internal/localmode/              the local-mode target: the v1 API handler in-process over a core.Service on the data-directory database, served to pkg/client through its transport seam; no /mcp, metrics or health routes; MCPServer builds the stdio MCP server over the same service
-internal/skillgen/               skill generator: source/ (skill.json plus one Markdown fragment per teaching point) rendered into skill-md, agents-md, cursor, prompt (curl), prompt-powershell and mcp; source/docs.json and the reference files rendered into the docs skill; source/plugin.json and source/icon.png (the listing icon) rendered into the agent-plugin bundle and the marketplace root; `skill render`
-pkg/schema/                     v1 schema engine: embedded schemas compiled at init, the x- keywords, guide validation, the text and date-time rules
-pkg/envelope/                   v1 decoder: token-stream parse (spellings, duplicates, UTF-8 repair), inference table, normalisation order, guide and recommended checks; the content_hash member set
-pkg/canonjson/                  v1 canonical JSON writer on the write path's JSON tree and its SHA-256; identity hashes and stored bytes are written with it
-pkg/client/                     v1 client transport: both auth headers, no redirects, the retry table, the spool in the data directory (spool/, rejected/ beside it, every entry bound to its destination, retention), outcome lines and exit codes, the owner-only client.jsonl in the cache directory; `Do` and `Stream` for every other route (`APIError`, `TransportError`)
-pkg/scrub/                      known secret formats in text replaced with [REDACTED:<class>] and counted per class: String, Tree (in place on the JSON tree), JSON (token level, spellings kept); used by submit --scrub and INGEST_SCRUB
-pkg/collect/                    client context collection: project, machine and harness groups (git metadata with or without git, env allow-list looked up by name), deny_paths/opt-in narrowing, repository .agentfeedback.toml that may only narrow
-infra/agentfeedback/            compose stacks (local build, image-based deploy) and .env.example
-scripts/                        in-container.sh (runs a command in the gate toolchain image), live-harness.sh (the live Claude Code check), e2e.sh (live v1 contract suite: every openapi.yaml operation, fails on an uncovered one), gate-e2e.sh, deploy.sh, release.sh (the release step behind
-                                `just release`), eval-cluster.py (live cluster.py calibration; discloses report text), playbooks.py (the playbook gate: routes through both
-                                install playbooks, the Verify condition of each step, `check`, `list`, `run`), check-docs.py (the docs gate: links, anchors, route tables),
-                                contract-check.py (the contract gate's checks, api.md examples included)
-references.go                   embeds the docs, schemas, OpenAPI document and install playbooks for the docs skill, and skills/agentfeedback-triage/ for install (go:embed cannot reach the root from internal/)
-.goreleaser.yaml                release build: six archives, install.sh asset, SHA256SUMS over both (docs/releases.md)
-AGENT-INSTALL.md                client install playbook for agents: one command, one verification, one JSON outcome per step
-AGENT-INSTALL-STACK.md          stack install playbook for agents: server and client on one machine; includes AGENT-INSTALL.md by step number
-llms.txt                        index for agents: raw URLs of both playbooks, docs/openapi.yaml, the schemas and docs/api.md
-skills/agentfeedback/           submission skill: SKILL.md generated from internal/skillgen/source, and scripts/install.sh, which installs the release binary (copied as-is into a harness; no tests inside)
-skills/agentfeedback-docs/      reference skill for integrators and operators, generated by `skill render docs` (installed by `install --docs`)
-plugins/agentfeedback/          Agent Plugins bundle (plugin.json, .claude-plugin/plugin.json, .claude-plugin/icon.png, skills/agentfeedback/), generated by `skill render marketplace`; no mcp.json: `skill render agent-plugin --server URL` adds one for a single server
-.claude-plugin/marketplace.json Claude Code marketplace listing plugins/agentfeedback/, generated by `skill render marketplace`
-.agents/plugins/marketplace.json Codex marketplace listing plugins/agentfeedback/, generated by `skill render marketplace`
-skills/agentfeedback-triage/    processor skill on the agentfeedback CLI or its stdio MCP tools (SKILL.md routing to seven playbooks/, fix-it-session.md starting from the session logs on an empty queue; skill-checkup.md judging sampled sessions with four rubrics and a binary-computed local report; optional scripts/cluster.py + reference/clustering.md); embedded by references.go, installed by `install` and `init` (`--with-triage`, on by default)
-tests/skill/                    hermetic tests: run-tests.sh for install.sh (offline fixture release), test_cluster.py for cluster.py (no requests), triage-playbooks.py runs every triage playbook's bash blocks against a throwaway server and again in local mode, the fix-it session's start over fixture sessions per harness, and the skill checkup's CLI flow and stdio MCP calls with separate report-example validation
-tests/playbooks/                test_playbooks.py for scripts/playbooks.py (stub playbooks, no Docker); Dockerfile of the gate's clean machine (systemd, users stack and client)
-tests/docs/                     test_check_docs.py for scripts/check-docs.py (fixture trees, no git); test_api_examples.py for contract-check.py's api.md example check (inline OpenAPI document)
-tests/ci/                       Dockerfile of the gate toolchain image: the Go toolchain go.mod pins, Node, uv, just, shellcheck and the Claude Code CLI; base images pinned by digest, CLIs by version
-tests/live/                     claude-code.sh, the live harness check's assertions (run by scripts/live-harness.sh)
-tests/plugins/                  opencode-v2.test.mjs: the OpenCode 2 plugin against a fake ctx under node --test, run by internal/harness TestOpenCodeV2PluginNode (skipped without node)
-docs/                           api.md (narrative of the v1 contract, one example per operation, JSON bodies checked), openapi.yaml (the v1 contract; embed.go makes it a Go package for internal/api), operate.md, develop.md, security.md, sessions.md (the session logs: harness stores, states, digest format), releases.md; recipes/ holds http-curl.md and http-powershell.md, the prompt forms rendered by `just skills`; integrations/ holds the hub submission guides (clawhub.md, hermes.md, nanoclaw.md)
-schemas/                        JSON Schema 2020-12: the submission envelope and the kind schemas (friction, review); embed.go makes them a Go package for pkg/schema; integrations.v1.json, the schema of integrations.json (repository data, not embedded by pkg/schema); checkup-report.v1.json, the checkup report `agentfeedback report` reads (local data, embedded for internal/report, not loaded by pkg/schema); both exempt from the openapi.yaml reference check
-integrations.json               the list of integrations (harness adapters, platforms, hubs) with their status, validated by schemas/integrations.v1.json; the README Integrations table is generated from it
-integrations/                   the files submitted to hub catalogs: the Hermes plugin-catalog entry and optional-mcps manifest, the NanoClaw template
-conformance/                    the executable contract: decode fixtures, hash vectors, identity/export/import scenarios, the warning list, independent Python checks and Go consumers (README inside)
-```
+- `cmd/agentfeedback/`
+  main: bare invocation prints help;
+  server `serve` (internal/api; key from API\_KEY or API\_KEY\_FILE), `serve --init` (api-key and serve.env), `server install --systemd|--launchd|--compose` (writes one service file, starts nothing), `import [--dry-run] <export.ndjson>` (restore keeping ids), `backup <dest.db>`;
+  client `doctor`, `doctor --init`, `doctor --e2e` (submit, list, mark one install-check row, no spool), `submit` (friction|review|\<kind>, --stdin, --dry-run), `flush`, `hook <harness> <event>` (what the harness hooks run:
+  per-session failure counts over internal/detect, the note in the harness's output form, the end-of-turn flush in remote mode), `ingest` (the file inbox, also delivered by the start-up pass of every local-mode command), `mcp` (the MCP tools over stdio: on the local database, or in remote mode relayed to the configured server's /mcp through internal/mcp NewRelay;
+  the session tools and submit\_feedback's context\_from, which shares submit --context-from's body building, answered on this machine in both modes), `sessions` (list, digest, mark, status and skills over internal/sessions, always on the data-directory database, and transcript, which opens no database;
+  `submit --context-from` files from a digest event), `report` (check and render a checkup report over internal/report, no database, nothing sent), `ui` (read-only loopback web page over internal/ui), `version`, `schema`, `skill` (render, render docs, reminder), `prime` (the guidance the session-start hooks print), `init` (local unless a server is named, config.toml only then;
+  wires through install's code, runs the doctor --e2e check, prints the next steps), `install` and `uninstall` (wire the skill, the hooks, the rule section or the MCP entry into the coding-agent harnesses through internal/harness;
+  `install --check` reads the rule sections, `install --project` writes the pointer section into a repository's instruction file), `flush --hook` (what older installs wired), read and processing `list`, `get`, `stats`, `done`, `undo`, `redact`, `rekind`, `export` (streamed, trailer verified), `digest`, `migrate` (to cloud or a URL through its import route, target key from stdin),
+  settings resolved flag > AGENT\_FEEDBACK\_\* env > config.toml (API key:
+  env > config only);
+  no url configured means local mode: the same commands over the API handler in-process on the data-directory database (internal/localmode), `--local` and `--server URL` override per invocation;
+  coverage.toml maps every OpenAPI operation, parameter and body property to a command, flag or argument, or lists it with a reason, and its \[local\] table lists every flag and argument of each `sessions` and `report` subcommand, `init`, `install` and `prime` (checked by coverage\_test.go, also against the \[local\] tools of internal/mcp/coverage.toml)
+- `internal/api/`
+  v1 HTTP transport over internal/core: mux, middleware, query grammar, Problem mapping, bundled openapi.json, /mcp (key, body limit, Error shape around internal/mcp), /skill and discovery;
+  conformance test against docs/openapi.yaml
+- `internal/mcp/`
+  MCP server over internal/core (go-sdk): NewServer builds one connection's server, served stateless over Streamable HTTP by Handler and over stdio by `agentfeedback mcp`;
+  six tools answering with the REST bodies, strict argument decoding, the /mcp/{project} preset, server instructions from internal/skillgen;
+  mounted by internal/api;
+  coverage.toml maps every OpenAPI operation, parameter and body property to a tool and argument, or lists it with a reason (checked by coverage\_test.go), its \[transports\] table names both transports, which coverage\_test.go checks register the same tools, its \[local\] table lists the session tools only stdio registers (Config.Sessions), each mapped to a `sessions` subcommand and its flags,
+  and its \[local\_arguments\] table the stdio-only arguments of a shared tool (submit\_feedback's context\_from and ordinal, Config.ContextFrom), mapped to `submit` flags;
+  NewRelay builds the remote-mode stdio server from a remote /mcp's tools/list plus the same local tools and arguments
+- `internal/core/`
+  v1 service, no net/http: create with identity and dedupe, get, list, marks, redaction, stats, export, import and restore of format 2, meta;
+  typed problems
+- `internal/store/`
+  SQLite for the v1 API: open + pragmas + the application\_id stamp, the numbered migrations (forward-only), hand-written SQL, query plans pinned by a test
+- `internal/ui/`
+  the read-only loopback web pages of `agentfeedback ui`: its own handler (Host, Origin, launch token, GET only), html/template views and static assets by go:embed;
+  queue and stats read through pkg/client, sessions directly through local internal/sessions in both modes
+- `internal/harness/`
+  harness wiring for install and uninstall: the adapter registry (one entry per harness, with its verification record and its user-level and project skill directories, which internal/sessions reads too), a byte-preserving JSON/JSONC editor, the Codex TOML block, the marked rule section in global instruction files, backups, atomic writes and the install.json manifest
+- `internal/detect/`
+  the hook's rule, no net/http: each harness's hook payload parsed into an event (never a file it names), per-session failure counters in the cache directory under a file lock, the nudge thresholds, the note text (under 600 bytes) and each harness's output form
+- `internal/report/`
+  the checkup report: validation against schemas/checkup-report.v1.json (santhosh-tekuri/jsonschema; pkg/schema is the submission engine and does not apply here), the grade from the label tables, and the one-file HTML page by html/template with its CSS, the share-card script and a hash-pinned CSP inline (assets/ by go:embed);
+  every report string scrubbed by pkg/scrub;
+  golden page in testdata/
+- `internal/sessions/`
+  session logs of the harnesses, read on demand:
+  one reader per log format (Claude Code, Codex, Copilot CLI, Gemini CLI, omp, OpenCode), the labelled corpus test, the \[collect\] policy per session before a log is opened, states and watermarks in the data-directory database, the bounded scrubbed digest, the read-only capped transcript of whole sessions with their recorded rules (transcript\_view.go;
+  the edit tools per harness in edit\_tools.go), the skill inventory and each session's skills\_used (skills.go), Locate and Key for submit --context-from
+- `internal/localmode/`
+  the local-mode target: the v1 API handler in-process over a core.Service on the data-directory database, served to pkg/client through its transport seam;
+  no /mcp, metrics or health routes;
+  MCPServer builds the stdio MCP server over the same service
+- `internal/skillgen/`
+  skill generator: source/ (skill.json plus one Markdown fragment per teaching point) rendered into skill-md, agents-md, cursor, prompt (curl), prompt-powershell and mcp;
+  source/docs.json and the reference files rendered into the docs skill;
+  source/plugin.json and source/icon.png (the listing icon) rendered into the agent-plugin bundle and the marketplace root;
+  `skill render`
+- `pkg/schema/`
+  v1 schema engine: embedded schemas compiled at init, the x- keywords, guide validation, the text and date-time rules
+- `pkg/envelope/`
+  v1 decoder: token-stream parse (spellings, duplicates, UTF-8 repair), inference table, normalisation order, guide and recommended checks;
+  the content\_hash member set
+- `pkg/canonjson/`
+  v1 canonical JSON writer on the write path's JSON tree and its SHA-256;
+  identity hashes and stored bytes are written with it
+- `pkg/client/`
+  v1 client transport: both auth headers, no redirects, the retry table, the spool in the data directory (spool/, rejected/ beside it, every entry bound to its destination, retention), outcome lines and exit codes, the owner-only client.jsonl in the cache directory;
+  `Do` and `Stream` for every other route (`APIError`, `TransportError`)
+- `pkg/scrub/`
+  known secret formats in text replaced with \[REDACTED:\<class>\] and counted per class: String, Tree (in place on the JSON tree), JSON (token level, spellings kept);
+  used by submit --scrub and INGEST\_SCRUB
+- `pkg/collect/`
+  client context collection: project, machine and harness groups (git metadata with or without git, env allow-list looked up by name), deny\_paths/opt-in narrowing, repository .agentfeedback.toml that may only narrow
+- `infra/agentfeedback/`
+  compose stacks (local build, image-based deploy) and .env.example
+- `scripts/`
+  in-container.sh (runs a command in the gate toolchain image), live-harness.sh (the live Claude Code check), e2e.sh (live v1 contract suite: every openapi.yaml operation, fails on an uncovered one), gate-e2e.sh, deploy.sh, release.sh (the release step behind `just release`), eval-cluster.py (live cluster.py calibration;
+  discloses report text), playbooks.py (the playbook gate: routes through both install playbooks, the Verify condition of each step, `check`, `list`, `run`), check-docs.py (the docs gate: links, anchors, route tables), contract-check.py (the contract gate's checks, api.md examples included)
+- `references.go`
+  embeds the docs, schemas, OpenAPI document and install playbooks for the docs skill, and skills/agentfeedback-triage/ for install (go:embed cannot reach the root from internal/)
+- `.goreleaser.yaml`
+  release build: six archives, install.sh asset, SHA256SUMS over both (docs/releases.md)
+- `AGENT-INSTALL.md`
+  client install playbook for agents: one command, one verification, one JSON outcome per step
+- `AGENT-INSTALL-STACK.md`
+  stack install playbook for agents: server and client on one machine;
+  includes AGENT-INSTALL.md by step number
+- `llms.txt`
+  index for agents: raw URLs of both playbooks, docs/openapi.yaml, the schemas and docs/api.md
+- `skills/agentfeedback/`
+  submission skill: SKILL.md generated from internal/skillgen/source, and scripts/install.sh, which installs the release binary (copied as-is into a harness; no tests inside)
+- `skills/agentfeedback-docs/`
+  reference skill for integrators and operators, generated by `skill render docs` (installed by `install --docs`)
+- `plugins/agentfeedback/`
+  Agent Plugins bundle (plugin.json, .claude-plugin/plugin.json, .claude-plugin/icon.png, skills/agentfeedback/), generated by `skill render marketplace`;
+  no mcp.json: `skill render agent-plugin --server URL` adds one for a single server
+- `.claude-plugin/marketplace.json`
+  Claude Code marketplace listing plugins/agentfeedback/, generated by `skill render marketplace`
+- `.agents/plugins/marketplace.json`
+  Codex marketplace listing plugins/agentfeedback/, generated by `skill render marketplace`
+- `skills/agentfeedback-triage/`
+  processor skill on the agentfeedback CLI or its stdio MCP tools (SKILL.md routing to seven playbooks/, fix-it-session.md starting from the session logs on an empty queue; skill-checkup.md judging sampled sessions with four rubrics and a binary-computed local report; optional scripts/cluster.py + reference/clustering.md);
+  embedded by references.go, installed by `install` and `init` (`--with-triage`, on by default)
+- `tests/skill/`
+  hermetic tests: run-tests.sh for install.sh (offline fixture release), test\_cluster.py for cluster.py (no requests), triage-playbooks.py runs every triage playbook's bash blocks against a throwaway server and again in local mode, the fix-it session's start over fixture sessions per harness, and the skill checkup's CLI flow and stdio MCP calls with separate report-example validation
+- `tests/playbooks/`
+  test\_playbooks.py for scripts/playbooks.py (stub playbooks, no Docker);
+  Dockerfile of the gate's clean machine (systemd, users stack and client)
+- `tests/docs/`
+  test\_check\_docs.py for scripts/check-docs.py (fixture trees, no git);
+  test\_api\_examples.py for contract-check.py's api.md example check (inline OpenAPI document)
+- `tests/ci/`
+  Dockerfile of the gate toolchain image: the Go toolchain go.mod pins, Node, uv, just, shellcheck and the Claude Code CLI;
+  base images pinned by digest, CLIs by version
+- `tests/live/`
+  claude-code.sh, the live harness check's assertions (run by scripts/live-harness.sh)
+- `tests/plugins/`
+  opencode-v2.test.mjs: the OpenCode 2 plugin against a fake ctx under node --test, run by internal/harness TestOpenCodeV2PluginNode (skipped without node)
+- `docs/`
+  api.md (narrative of the v1 contract, one example per operation, JSON bodies checked), openapi.yaml (the v1 contract; embed.go makes it a Go package for internal/api), operate.md, develop.md, security.md, sessions.md (the session logs: harness stores, states, digest format), releases.md;
+  recipes/ holds http-curl.md and http-powershell.md, the prompt forms rendered by `just skills`;
+  integrations/ holds the hub submission guides (clawhub.md, hermes.md, nanoclaw.md)
+- `schemas/`
+  JSON Schema 2020-12: the submission envelope and the kind schemas (friction, review);
+  embed.go makes them a Go package for pkg/schema;
+  integrations.v1.json, the schema of integrations.json (repository data, not embedded by pkg/schema);
+  checkup-report.v1.json, the checkup report `agentfeedback report` reads (local data, embedded for internal/report, not loaded by pkg/schema);
+  both exempt from the openapi.yaml reference check
+- `integrations.json`
+  the list of integrations (harness adapters, platforms, hubs) with their status, validated by schemas/integrations.v1.json;
+  the README Integrations table is generated from it
+- `integrations/`
+  the files submitted to hub catalogs: the Hermes plugin-catalog entry and optional-mcps manifest, the NanoClaw template
+- `conformance/`
+  the executable contract: decode fixtures, hash vectors, identity/export/import scenarios, the warning list, independent Python checks and Go consumers (README inside)
 
 Go toolchain and module versions are pinned in `go.mod`.
 Tools: `just`, `git`, `python3` and Docker on Linux, rootful and without user-namespace remapping (`just ci-full` and `just box` run in containers as your uid, and the uid mapping assumes container uid equals host uid; `scripts/in-container.sh` refuses anything else; buildx for the image); everything else those call is in the toolchain image (`tests/ci/Dockerfile`).
