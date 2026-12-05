@@ -1,36 +1,26 @@
 # AgentFeedback: working in this repo
 
-Asked to install this? Read [`AGENT-INSTALL.md`](AGENT-INSTALL.md) (client) or [`AGENT-INSTALL-STACK.md`](AGENT-INSTALL-STACK.md) (server and client). Both describe release 4.0.0 and later.
+Asked to install this?
+Read [`AGENT-INSTALL.md`](AGENT-INSTALL.md) (client) or [`AGENT-INSTALL-STACK.md`](AGENT-INSTALL-STACK.md) (server and client).
+Both describe release 4.0.0 and later.
 
-Go + SQLite HTTP service that stores write-once feedback from AI coding agents
-(frictions, review runs, events) plus three skills: `agentfeedback`
-(submit/read on the `agentfeedback` CLI, installed everywhere), `agentfeedback-triage` (process
-the queue on the `agentfeedback` CLI plus an optional Python helper;
-user-invoked only) and `agentfeedback-docs` (generated reference docs,
-schemas and OpenAPI document for integrators and operators;
-`skill render docs`).
-Harness-neutral: this is the only agent instructions file (no `CLAUDE.md` or
-`GEMINI.md`); Claude Code loads it when no `CLAUDE.md` exists.
+Go + SQLite HTTP service that stores write-once feedback from AI coding agents (frictions, review runs, events) plus three skills: `agentfeedback` (submit/read on the `agentfeedback` CLI, installed everywhere), `agentfeedback-triage` (process the queue on the `agentfeedback` CLI plus an optional Python helper;
+user-invoked only) and `agentfeedback-docs` (generated reference docs, schemas and OpenAPI document for integrators and operators; `skill render docs`).
+Harness-neutral: this is the only agent instructions file (no `CLAUDE.md` or `GEMINI.md`); Claude Code loads it when no `CLAUDE.md` exists.
 
-Design records live in a private location; if `.kitchen/` is present in this
-checkout, read `.kitchen/AGENTS.md` first.
+Design records live in a private location; if `.kitchen/` is present in this checkout, read `.kitchen/AGENTS.md` first.
 
-Contributor skills are versioned under `.agents/skills/plane-cli/` and
-`.agents/skills/deliver-ticket/` (including its project sidecar); relative
-links under `.claude/skills/` expose the same copies to Claude Code.
+Contributor skills are versioned under `.agents/skills/plane-cli/` and `.agents/skills/deliver-ticket/` (including its project sidecar); relative links under `.claude/skills/` expose the same copies to Claude Code.
 These are development workflows, not skills shipped by the product installer.
-A fresh clone needs no private planning files. Work is tracked in Plane
-(project keys `AFOSS-<n>`). Install `plane-cli` separately at the exact version
-its skill supports, and configure your own authorized connection; credentials
-and instance URLs are never bundled. Delivery also needs
-the tools listed in `docs/develop.md`, plus `jq` and `gh`.
+A fresh clone needs no private planning files.
+Work is tracked in Plane (project keys `AFOSS-<n>`).
+Install `plane-cli` separately at the exact version its skill supports, and configure your own authorized connection; credentials and instance URLs are never bundled.
+Delivery also needs the tools listed in `docs/develop.md`, plus `jq` and `gh`.
 The multi-model review skill is optional: delivery supports harness reviewers.
 
-This file is for agents **changing this repo**. To **use** AgentFeedback,
-read the [README](README.md): the binary, `agentfeedback init` and the
-generated [`agentfeedback` skill](skills/agentfeedback/SKILL.md), or
-[`docs/api.md`](docs/api.md) for raw HTTP. `main` describes release 4.0.0
-and later; the documents of an earlier release are at its tag.
+This file is for agents **changing this repo**.
+To **use** AgentFeedback, read the [README](README.md): the binary, `agentfeedback init` and the generated [`agentfeedback` skill](skills/agentfeedback/SKILL.md), or [`docs/api.md`](docs/api.md) for raw HTTP.
+`main` describes release 4.0.0 and later; the documents of an earlier release are at its tag.
 
 ## Route by task
 
@@ -49,7 +39,5 @@ and later; the documents of an earlier release are at its tag.
 
 ## Before you change anything
 
-Read [`docs/develop.md`](docs/develop.md): the commands, the rules that are not
-visible in the code, and the verification gates live there and only there.
-Every delivered change lands in a `vMAJOR.MINOR.PATCH` release, which a
-maintainer cuts when they decide ([`docs/releases.md`](docs/releases.md)).
+Read [`docs/develop.md`](docs/develop.md): the commands, the rules that are not visible in the code, and the verification gates live there and only there.
+Every delivered change lands in a `vMAJOR.MINOR.PATCH` release, which a maintainer cuts when they decide ([`docs/releases.md`](docs/releases.md)).
