@@ -893,16 +893,18 @@ across template upgrades by the `adopt-deliver-ticket` skill.
 - **Pre-switch keys are dead.** Kaneo keys (`AFDEV-<n>`) do not carry over:
   a ticket recreated in Plane gets a new `AFOSS-<n>` number. An `AFDEV` key in commits or private
   notes never resolves; ask for the matching `AFOSS` key instead of guessing.
-- **Deploy means release, then deploy.** The fleet host only runs published
-  images, so Phase 11 cuts the release (`just release`, which runs the heavy
-  gates in `just ci-full`) and then runs `scripts/deploy.sh <version>`. It
-  happens only when the invocation asks for a deploy and the owner says yes to
-  the Phase 3 deploy question, which names the version; that yes is the maintainer's release request that
-  `docs/releases.md` requires. Without it, the wrap-up states the release
-  class the change needs (patch, minor or major) and that `main` is
-  unreleased since the last tag. Never tag, publish or deploy otherwise.
-  `.private/deploy.env` is only ever sourced by the sidecar's commands,
-  never read or printed.
+- **A requested deploy ends at publication.** The Phase 3 question names the
+  version, and the owner's approval is the release request required by
+  `docs/releases.md`. Phase 11 runs `just release-check` and `just release`,
+  then verifies the published GitHub release and the version in the tagged image.
+  Skip the pre-publication log baseline and run `deploy.watch.logs` once after publication.
+  Never tag, publish or release unless the owner approved that exact version for this run.
+  If the post-publication watch fails, report the failure and stop.
+  Never re-release that version or revert the landed commits on `main` because
+  the published release contains them and stays published.
+  Ship a defect fix as the next patch release in a new run with approval for that exact version.
+  Without approval, the wrap-up states the release class the change needs
+  (patch, minor or major) and that `main` is unreleased since the last tag.
 - **Live credential in the environment**: `AGENT_FEEDBACK_API_KEY` is the
   fleet service's key. Never echo it, never print the environment
   unfiltered, and use throwaway keys (`gate-e2e-key`, `verify-local-key`)
