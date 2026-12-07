@@ -9,7 +9,7 @@ import (
 )
 
 var allowedEnv = map[string]bool{
-	"PI_CODING_AGENT_DIR": true, "OMP_PROFILE": true,
+	"OMPCODE": true, "PI_CODING_AGENT_DIR": true, "OMP_PROFILE": true,
 	"PI_CODING_AGENT": true, "PI_PROFILE": true, "PI_MODEL": true,
 	"OPENCODE": true, "OPENCODE_MODEL": true,
 	"CODEX_SANDBOX": true,
@@ -24,7 +24,7 @@ func TestHarnessAllowList(t *testing.T) {
 		vars    map[string]string
 		model   string
 	}{
-		{"omp", []string{"PI_CODING_AGENT_DIR", "OMP_PROFILE"}, map[string]string{"OMP_PROFILE": "profile"}, ""},
+		{"omp", []string{"OMPCODE", "PI_CODING_AGENT_DIR", "OMP_PROFILE"}, map[string]string{"OMP_PROFILE": "profile"}, ""},
 		{"pi", []string{"PI_CODING_AGENT"}, map[string]string{"PI_PROFILE": "profile"}, "PI_MODEL"},
 		{"opencode-v2", []string{"OPENCODE_SESSION_ID"}, map[string]string{"OPENCODE_SESSION_ID": "session_id"}, "OPENCODE_MODEL"},
 		{"opencode-v1", []string{"OPENCODE"}, nil, "OPENCODE_MODEL"},
@@ -56,7 +56,7 @@ func TestHarnessAllowList(t *testing.T) {
 					env["CLAUDE_EFFORT"] = "leak"
 				}
 				got := map[string]string{}
-				name, model := collectHarness(envMap(env), func(k, v string) {
+				name, model := collectHarness(envMap(env), "", func(k, v string) {
 					if v != "" {
 						got[k] = v
 					}
@@ -87,6 +87,7 @@ func TestHarnessNestedOrder(t *testing.T) {
 		{[]string{"OPENCODE", "CODEX_SANDBOX", "CLAUDECODE"}, "opencode-v1"},
 		{[]string{"OPENCODE", "OPENCODE_SESSION_ID", "CLAUDECODE"}, "opencode-v2"},
 		{[]string{"PI_CODING_AGENT", "OPENCODE"}, "pi"},
+		{[]string{"OMPCODE", "CODEX_SANDBOX", "CLAUDECODE"}, "codex"},
 		{[]string{"CODEX_SANDBOX", "CLAUDECODE"}, "codex"},
 		{[]string{"CLAUDECODE", "PI_MODEL", "OPENCODE_MODEL"}, "claude-code"},
 		{[]string{"PI_MODEL", "OPENCODE_MODEL"}, "pi"},
@@ -98,9 +99,35 @@ func TestHarnessNestedOrder(t *testing.T) {
 		for _, m := range tt.markers {
 			env[m] = "1"
 		}
-		if got, _ := collectHarness(envMap(env), func(string, string) {}); got != tt.want {
+		if got, _ := collectHarness(envMap(env), "", func(string, string) {}); got != tt.want {
 			t.Errorf("%v: got %q, want %q", tt.markers, got, tt.want)
 		}
+	}
+}
+
+func TestNestedHarnessContext(t *testing.T) {
+	const claudeAgent = "claude-code_2-1-337_agent"
+	for _, tt := range []struct {
+		name, marker, agent, harness, wantAgent, session string
+	}{
+		{"omp shell", "OMPCODE", claudeAgent, "omp", "", ""},
+		{"codex worker", "CODEX_SANDBOX", claudeAgent, "codex", "", ""},
+		{"matching agent", "CLAUDECODE", claudeAgent, "claude-code", claudeAgent, "s"},
+		{"custom agent", "OMPCODE", "pipeline-bot", "omp", "pipeline-bot", ""},
+		{"OpenCode parent", "CODEX_SANDBOX", "opencode-v2", "codex", "", ""},
+		{"no detection", "", claudeAgent, "", claudeAgent, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			env := map[string]string{"AI_AGENT": tt.agent, "CLAUDE_CODE_SESSION_ID": "s"}
+			if tt.marker != "" {
+				env["CLAUDECODE"] = "1"
+				env[tt.marker] = "1"
+			}
+			r := Collect(Options{Dir: t.TempDir(), Getenv: envMap(env), LookPath: noGit, Hostname: fixedHost})
+			if r.Harness != tt.harness || r.Context["agent"] != tt.wantAgent || r.Context["session_id"] != tt.session {
+				t.Fatalf("%+v", r)
+			}
+		})
 	}
 }
 

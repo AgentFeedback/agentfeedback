@@ -33,11 +33,17 @@ Read the section you need before you change `pkg/collect`; a comment in that cod
 
 - **`harnesses` is an ordered allow-list: the first harness with a non-empty marker wins, and inner harnesses are listed before `claude-code`.**
   Nested launches carry the outer harness's markers too.
+  The omp shell exports both `OMPCODE` and `CLAUDECODE`, so its exact `OMPCODE` marker takes precedence over Claude Code's marker and the collector skips Claude Code's session variables.
+  A Codex worker can inherit both shell markers, so its own marker takes precedence over them.
   OpenCode 2 sets `OPENCODE_SESSION_ID` beside the `OPENCODE` both versions set, so `opencode-v2` comes before `opencode-v1`.
   `PI_MODEL` and `OPENCODE_MODEL` are legacy wrapper variables and are checked last.
 - **A harness's own variables are read only when that harness is the detected one, and no variable prefix is ever sniffed.**
   Shell profiles export keys such as `OPENCODE_API_KEY` everywhere.
-- **`commonVars` are applied after the harness's own variables, so `AGENT_FEEDBACK_SESSION_ID` overrides a harness session id.**
+- **Omit `context.agent` when `AI_AGENT` identifies a known harness different from the one the report carries, including an explicit harness override.**
+  A worker can inherit its parent's agent name.
+  An agent identifies a harness by its exact name or by that name followed by an underscore, so a custom value such as `pipeline-bot` stays intact.
+  Keep the value when the report has no harness.
+- **`AGENT_FEEDBACK_SESSION_ID` is applied last to the session id so callers can override the detected value.**
 
 ## Home path and remotes
 

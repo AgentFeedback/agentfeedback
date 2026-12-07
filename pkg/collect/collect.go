@@ -13,14 +13,15 @@ type Options struct {
 	Dir  string
 	Home string
 	// docs/security.md#what-gets-stored
-	Getenv        func(string) string
-	LookPath      func(string) (string, error)
-	Hostname      func() (string, error)
-	ClientVersion string
-	WithCwd       bool
-	Context       map[string]string
-	Drop          []string
-	GitTimeout    time.Duration
+	Getenv          func(string) string
+	LookPath        func(string) (string, error)
+	Hostname        func() (string, error)
+	HarnessOverride string
+	ClientVersion   string
+	WithCwd         bool
+	Context         map[string]string
+	Drop            []string
+	GitTimeout      time.Duration
 }
 
 type Result struct {
@@ -52,13 +53,11 @@ var harnesses = []harness{
 	{name: "opencode-v2", markers: []string{"OPENCODE_SESSION_ID"}, vars: []envVar{{"OPENCODE_SESSION_ID", "session_id"}}, model: "OPENCODE_MODEL"},
 	{name: "opencode-v1", markers: []string{"OPENCODE"}, model: "OPENCODE_MODEL"},
 	{name: "codex", markers: []string{"CODEX_SANDBOX"}},
+	{name: "omp", markers: []string{"OMPCODE"}, vars: []envVar{{"OMP_PROFILE", "profile"}}},
 	{name: "claude-code", markers: []string{"CLAUDECODE"}, vars: []envVar{{"CLAUDE_CODE_SESSION_ID", "session_id"}, {"CLAUDE_EFFORT", "effort"}}},
 	{name: "pi", markers: []string{"PI_MODEL"}, vars: []envVar{{"PI_PROFILE", "profile"}}, model: "PI_MODEL"},
 	{name: "opencode-v1", markers: []string{"OPENCODE_MODEL"}, model: "OPENCODE_MODEL"},
 }
-
-// docs/implementation-rules/pkg-collect.md#harness-detection
-var commonVars = []envVar{{"AI_AGENT", "agent"}, {"AGENT_FEEDBACK_SESSION_ID", "session_id"}}
 
 func Collect(opts Options) Result {
 	res := Result{Context: map[string]string{}}
@@ -101,7 +100,7 @@ func Collect(opts Options) Result {
 		res.Machine, _, _ = strings.Cut(h, ".")
 	}
 
-	res.Harness, res.Model = collectHarness(opts.Getenv, set)
+	res.Harness, res.Model = collectHarness(opts.Getenv, opts.HarnessOverride, set)
 
 	if opts.WithCwd {
 		set("cwd", dir)
@@ -169,7 +168,7 @@ func collectRepo(r repo, dir string, opts Options, set func(string, string)) str
 }
 
 // docs/implementation-rules/pkg-collect.md#harness-detection
-func collectHarness(getenv func(string) string, set func(string, string)) (name, model string) {
+func collectHarness(getenv func(string) string, override string, set func(string, string)) (name, model string) {
 	if getenv == nil {
 		return "", ""
 	}
@@ -194,9 +193,21 @@ func collectHarness(getenv func(string) string, set func(string, string)) (name,
 
 		break
 	}
-	for _, v := range commonVars {
-		set(v.key, getenv(v.name))
+	set("session_id", getenv("AGENT_FEEDBACK_SESSION_ID"))
+	agent := getenv("AI_AGENT")
+	reported := override
+	if reported == "" {
+		reported = name
 	}
+	if reported != "" {
+		agentHarness, _, _ := strings.Cut(agent, "_")
+		for _, h := range harnesses {
+			if h.name != reported && agentHarness == h.name {
+				return name, model
+			}
+		}
+	}
+	set("agent", agent)
 
 	return name, model
 }

@@ -29,7 +29,7 @@ func isolateSubmit(t *testing.T) (cfgPath, cache string) {
 	cfgPath, cache = isolate(t)
 	for _, name := range []string{envReviewLogDir, envReviewDirs, "AGENT_FEEDBACK_SESSION_ID", "AI_AGENT",
 		"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT", "OPENCODE", "OPENCODE_MODEL", "PI_CODING_AGENT",
-		"PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_MODEL", "PI_PROFILE", "CODEX_SANDBOX"} {
+		"OMPCODE", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_MODEL", "PI_PROFILE", "CODEX_SANDBOX"} {
 		t.Setenv(name, "")
 	}
 	t.Chdir(t.TempDir())
@@ -124,6 +124,36 @@ func spoolFiles(t *testing.T, dir string) []string {
 	}
 
 	return out
+}
+
+func TestSubmitAgentUsesReportedHarness(t *testing.T) {
+	isolateSubmit(t)
+	t.Setenv("OMPCODE", "1")
+	t.Setenv("AI_AGENT", "claude-code_2-1-337_agent")
+	t.Setenv("AGENT_FEEDBACK_SESSION_ID", "explicit-session")
+	t.Setenv(envHarness, "claude-code")
+	for _, tt := range []struct {
+		name, harness string
+		flags         []string
+		keepAgent     bool
+	}{
+		{"environment", "claude-code", nil, true},
+		{"flag", "codex", []string{"--harness", "codex"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"submit", "friction", "--summary", "example", "--dry-run"}, tt.flags...)
+			r := runCLI(t, "", args...)
+			if r.code != 0 {
+				t.Fatalf("%+v", r)
+			}
+			body := decodeLine(t, strings.Split(r.stdout, "\n")[0])
+			ctx, _ := body["context"].(map[string]any)
+			agent, present := ctx["agent"]
+			if body["harness"] != tt.harness || ctx["session_id"] != "explicit-session" || present != tt.keepAgent || (present && agent != "claude-code_2-1-337_agent") {
+				t.Fatalf("%v", body)
+			}
+		})
+	}
 }
 
 func TestAC1_SubmitFlagsParse(t *testing.T) {

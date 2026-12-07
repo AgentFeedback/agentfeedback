@@ -559,16 +559,6 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 		"app": s.file.Context.App, "workspace": s.file.Context.Workspace, "url": s.file.Context.URL,
 		"channel": s.file.Context.Channel, "task_id": s.file.Context.TaskID, "workflow": s.file.Context.Workflow,
 	}
-	var collected collect.Result
-	if from == nil {
-		collected = collect.Collect(collect.Options{
-			Dir: s.dir, Getenv: os.Getenv, ClientVersion: clientVersion().Version, WithCwd: s.file.Context.Cwd,
-			Context: nonCode, Drop: append(slices.Clone(s.file.Context.Drop), s.decision.Drop...),
-		})
-	} else {
-		collected = from.collect(s, nonCode)
-		obj = from.apply(obj)
-	}
 	settings := resolveClient(flagConfig{}, os.Getenv, s.file)
 
 	obj = obj.setString("kind", kind)
@@ -589,6 +579,25 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 			}
 		}
 	}
+	var collected collect.Result
+	if from != nil {
+		collected = from.collect(s, nonCode)
+		obj = from.apply(obj)
+	}
+	flagOr("harness", "harness", settings.Harness.Value)
+	var reportedHarness string
+	if raw, ok := obj.get("harness"); ok && json.Unmarshal(raw, &reportedHarness) == nil {
+		if canonical := harness.CanonicalName(reportedHarness); canonical != reportedHarness {
+			reportedHarness = canonical
+			obj = obj.setString("harness", canonical)
+		}
+	}
+	if from == nil {
+		collected = collect.Collect(collect.Options{
+			Dir: s.dir, HarnessOverride: reportedHarness, Getenv: os.Getenv, ClientVersion: clientVersion().Version, WithCwd: s.file.Context.Cwd,
+			Context: nonCode, Drop: append(slices.Clone(s.file.Context.Drop), s.decision.Drop...),
+		})
+	}
 	flagOr("key", "key")
 	if version != nil {
 		obj = obj.set("schema_version", version)
@@ -596,12 +605,8 @@ func buildEnvelope(s *submitter, in envelopeInput) (rawObject, []client.Warning,
 	flagOr("summary", "summary")
 	flagOr("project", "project", collected.Project)
 	flagOr("machine", "machine", settings.Machine.Value, collected.Machine)
-	flagOr("harness", "harness", settings.Harness.Value, collected.Harness)
-	if raw, ok := obj.get("harness"); ok {
-		var name string
-		if json.Unmarshal(raw, &name) == nil && name == "opencode" {
-			obj = obj.setString("harness", harness.CanonicalName(name))
-		}
+	if !obj.has("harness") && collected.Harness != "" {
+		obj = obj.setString("harness", collected.Harness)
 	}
 	if from == nil {
 		flagOr("model", "model", settings.Model.Value, collected.Model)
