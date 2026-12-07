@@ -73,6 +73,7 @@ Capture processes records incrementally, retaining bounded scrubbed output rathe
 Individual records still require record-sized decoding buffers.
 The assembled canonical envelope must fit the server's size cap; there is no separate raw-source size cap.
 Uploads resume acknowledged parts and complete as one `kind: session` submission.
+The completion receipt identifies the submission by a positive JSON integer and a UID, which the client records with the pushed revision.
 An unchanged successful revision is `replayed` without sending parts again.
 
 Outcomes are `pushed`, `replayed`, `skipped` with a reason, `deferred`, `suspended`, or `error`.
@@ -118,6 +119,7 @@ Consent and repository restrictions are rechecked, not widened by a pending trig
 The cache's owner-only `push.last-run.json` records start and finish times, pushed, replayed, skipped, deferred and error counts, and any suspension deadline.
 `doctor` prints it as `last push`; both `doctor --json` and `sessions status --json` expose it as `last_push`.
 It contains no transcript text, credentials or session identifiers.
+When sessions end in error, the failure entry in `client.jsonl` lists each error reason and its session count, for example `session sweep failed: invalid_receipt 7`.
 
 ## Harnesses
 

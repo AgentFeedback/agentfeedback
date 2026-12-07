@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,7 +65,7 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 			}
 			outcome := client.Outcome{Outcome: client.OutcomeSubmitted, Reason: "session sweep completed"}
 			if retErr != nil || last.Errors > 0 {
-				outcome = client.Outcome{Outcome: client.OutcomeError, Reason: "session sweep failed"}
+				outcome = client.Outcome{Outcome: client.OutcomeError, Reason: sweepFailureReason(results)}
 			}
 			client.LogTo(cache, outcome, nowFunc(), io.Discard)
 		}()
@@ -170,7 +172,7 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		for _, result := range pass {
 			replaced := false
 			for i := range results {
-				if results[i].Ref == result.Ref {
+				if results[i].SessionKey == result.SessionKey {
 					results[i] = result
 					replaced = true
 					break
@@ -257,6 +259,23 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		}
 	}
 	return nil
+}
+
+func sweepFailureReason(results []capture.PushResult) string {
+	counts := make(map[string]int)
+	for _, result := range results {
+		if result.Status == "error" {
+			counts[result.Reason]++
+		}
+	}
+	if len(counts) == 0 {
+		return "session sweep failed"
+	}
+	var parts []string
+	for _, reason := range slices.Sorted(maps.Keys(counts)) {
+		parts = append(parts, fmt.Sprintf("%s %d", reason, counts[reason]))
+	}
+	return "session sweep failed: " + strings.Join(parts, ", ")
 }
 
 func pushReason(reason string) string {

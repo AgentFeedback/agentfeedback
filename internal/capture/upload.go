@@ -234,8 +234,7 @@ func (r *pushRun) upload(c sessions.CaptureCandidate, m sessions.CaptureMeta, en
 	if json.Unmarshal(submission["uid"], &uid) != nil || !validUUID(uid) {
 		return result, errReceipt
 	}
-	var id string
-	if json.Unmarshal(submission["id"], &id) != nil || !decimalID(id) {
+	if !decimalID(string(submission["id"])) {
 		return result, errReceipt
 	}
 	if _, ok := fields["warnings"]; !ok {

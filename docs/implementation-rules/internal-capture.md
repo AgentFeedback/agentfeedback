@@ -18,6 +18,8 @@ Read the section you need before you change `internal/capture`; a comment in tha
 - **A push result's public JSON carries only scrubbed metadata and fixed outcome reasons, never private policy scope material.**
   `PushResult`, `push_edges_test.go`.
 
+The failed sweep log groups final per-session errors by reason code and records only the codes and counts in alphabetical order.
+
 ## Consent and policy generations
 
 - **A refresh that learned no authenticated identity keeps the latest organisation's consent epoch, even when another caller refreshed it meanwhile.**
@@ -48,6 +50,8 @@ Read the section you need before you change `internal/capture`; a comment in tha
   The hosted meta response has no prefix today; `key.prefix` is its documented optional extension.
 - **An upload sends parts only against the manifest this attempt reconstructed.**
   A concurrent attempt may have stored a manifest with different mutable metadata.
+- The completion receipt carries a positive JSON integer in `submission.id`; checking the raw digits preserves precision.
+  The begin receipt requires `submission_id`, with a decimal string for a completed upload and `null` otherwise.
 - **The complete request has no request entity: not `{}`, not `null`, no JSON framing.**
   `upload.go`.
 

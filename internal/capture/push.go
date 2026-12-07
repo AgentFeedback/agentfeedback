@@ -31,6 +31,7 @@ type PushOptions struct {
 
 // docs/implementation-rules/internal-capture.md#discovery-and-error-text
 type PushResult struct {
+	SessionKey    string `json:"-"`
 	Ref           string `json:"ref"`
 	Revision      string `json:"revision,omitempty"`
 	Status        string `json:"status"`
@@ -60,7 +61,7 @@ func refused(c sessions.CaptureCandidate) bool {
 }
 
 func outcome(c sessions.CaptureCandidate, status, reason string) PushResult {
-	return PushResult{Ref: terminalText(c.Ref), Revision: captureRevision(c), Status: status, Reason: reason}
+	return PushResult{SessionKey: shaText(c.Ref), Ref: terminalText(c.Ref), Revision: captureRevision(c), Status: status, Reason: reason}
 }
 
 func suppressed(c sessions.CaptureCandidate, rows []store.SessionPush, cap int) (string, string) {
@@ -195,7 +196,7 @@ func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env,
 			if p.State == Suspended {
 				status = "suspended"
 			}
-			out = append(out, PushResult{Ref: terminalText(ref), Status: status, Reason: "policy_" + p.State})
+			out = append(out, PushResult{SessionKey: shaText(ref), Ref: terminalText(ref), Status: status, Reason: "policy_" + p.State})
 		}
 		if len(out) == 0 {
 			out = append(out, PushResult{Status: "skipped", Reason: "policy_" + p.State})
@@ -208,7 +209,7 @@ func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env,
 	run := pushRun{ctx: ctx, db: db, client: c, policy: p, opts: opts, clock: clock, deadline: deadline}
 	if run.stopped() {
 		for _, ref := range opts.Refs {
-			out = append(out, PushResult{Ref: terminalText(ref), Status: "deferred", Reason: "push_budget"})
+			out = append(out, PushResult{SessionKey: shaText(ref), Ref: terminalText(ref), Status: "deferred", Reason: "push_budget"})
 		}
 		return out, nil
 	}
@@ -217,7 +218,7 @@ func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env,
 		if run.stopped() {
 			if len(opts.Refs) > 0 {
 				for _, ref := range opts.Refs {
-					out = append(out, PushResult{Ref: terminalText(ref), Status: "deferred", Reason: "push_budget"})
+					out = append(out, PushResult{SessionKey: shaText(ref), Ref: terminalText(ref), Status: "deferred", Reason: "push_budget"})
 				}
 			} else {
 				for _, candidate := range candidates {

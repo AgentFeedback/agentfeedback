@@ -74,7 +74,7 @@ func TestSessionsPushGolden(t *testing.T) {
 						t.Error("complete must have no request entity")
 					}
 					w.WriteHeader(http.StatusCreated)
-					fmt.Fprintf(w, `{"submission":{"id":"42","uid":%q},"warnings":[]}`, uploadID)
+					fmt.Fprintf(w, `{"submission":{"id":42,"uid":%q},"warnings":[]}`, uploadID)
 				default:
 					t.Errorf("unexpected upload request: %s %s", r.Method, r.URL.Path)
 					w.WriteHeader(http.StatusNotFound)

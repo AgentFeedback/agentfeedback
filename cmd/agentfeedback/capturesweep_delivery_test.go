@@ -6,21 +6,45 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/agentfeedback/agentfeedback/v4/internal/capture"
+	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
+func TestSweepFailureReason(t *testing.T) {
+	results := []capture.PushResult{
+		{Status: "error", Reason: "invalid_receipt", Ref: "private-session", Preview: "private transcript"},
+		{Status: "deferred", Reason: "network_error"},
+		{Status: "error", Reason: "http_400", Ref: "/private/path"},
+		{Status: "error", Reason: "invalid_receipt"},
+	}
+	if got := sweepFailureReason(results); got != "session sweep failed: http_400 1, invalid_receipt 2" {
+		t.Fatalf("unexpected failure reason %q", got)
+	}
+	if got := sweepFailureReason(nil); got != "session sweep failed" {
+		t.Fatalf("unexpected run failure reason %q", got)
+	}
+}
+
 func TestFinalHookDeliversAfterExit(t *testing.T) {
-	for _, tc := range []struct{ harness, event string }{{"omp", "agent_end"}, {"pi", "agent_settled"}, {"codex", "Stop"}, {"opencode-v1", "session.idle"}, {"opencode-v2", "session.idle"}} {
+	for _, tc := range []struct {
+		harness, event string
+		invalidReceipt bool
+	}{
+		{"omp", "agent_end", false}, {"pi", "agent_settled", false}, {"codex", "Stop", false}, {"opencode-v1", "session.idle", false}, {"opencode-v2", "session.idle", false}, {"codex", "Stop", true},
+	} {
 		t.Run(tc.harness, func(t *testing.T) {
 			home := goldenWorld(t)
 			cwd := goldenStores[tc.harness](t, home)
-			writeClientConfig(t, "[sessions]\nquiet = '300ms'\npush_batch = 1\npush_budget = '2s'\n")
+			batch := 1
+			if tc.invalidReceipt {
+				batch = 10
+			}
+			writeClientConfig(t, fmt.Sprintf("[sessions]\nquiet = '300ms'\npush_batch = %d\npush_budget = '2s'\n", batch))
 			var completed atomic.Int32
 			var policies atomic.Int32
 			srv := startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +63,11 @@ func TestFinalHookDeliversAfterExit(t *testing.T) {
 					fmt.Fprint(w, `{"id":"4f877165-f34c-4e5c-a27d-031427c07c69","part":1}`)
 				case strings.HasSuffix(r.URL.Path, "/complete"):
 					completed.Add(1)
-					fmt.Fprint(w, `{"submission":{"id":"9007199254740993","uid":"82c6199d-8a9d-476d-b173-af04d731c198"},"warnings":[]}`)
+					if tc.invalidReceipt {
+						fmt.Fprint(w, `{"submission":{"id":"private receipt text"},"warnings":[]}`)
+						return
+					}
+					fmt.Fprint(w, `{"submission":{"id":9007199254740993,"uid":"82c6199d-8a9d-476d-b173-af04d731c198"},"warnings":[]}`)
 				default:
 					http.NotFound(w, r)
 				}
@@ -80,9 +108,27 @@ func TestFinalHookDeliversAfterExit(t *testing.T) {
 					t.Fatal(err)
 				}
 				if !last.Finished.IsZero() {
-					if completed.Load() == 0 || last.Errors != 0 || last.Deferred != 0 || policies.Load() < 2 {
-						log, _ := os.ReadFile(filepath.Join(cache, "client.log"))
+					wantErrors := 0
+					if tc.invalidReceipt {
+						wantErrors = int(completed.Load())
+					}
+					if completed.Load() == 0 || last.Errors != wantErrors || last.Deferred != 0 || policies.Load() < 2 {
+						log, _ := os.ReadFile(client.LogPath(cache))
 						t.Fatalf("delivery: completed=%d policy=%d last=%+v log=%s", completed.Load(), policies.Load(), last, log)
+					}
+					if tc.invalidReceipt {
+						log, err := os.ReadFile(client.LogPath(cache))
+						if err != nil && !os.IsNotExist(err) {
+							t.Fatal(err)
+						}
+						want := fmt.Sprintf(`"reason":"session sweep failed: invalid_receipt %d"`, wantErrors)
+						if !strings.Contains(string(log), want) {
+							if time.Now().After(deadline) {
+								t.Fatalf("missing %s in %s", want, log)
+							}
+							time.Sleep(10 * time.Millisecond)
+							continue
+						}
 					}
 					break
 				}

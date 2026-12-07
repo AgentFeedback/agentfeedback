@@ -144,7 +144,7 @@ func (f *pushFixture) serve(r *http.Request) (*http.Response, error) {
 			f.t.Fatal("complete must have an empty request body")
 		}
 		f.completed = true
-		return boundaryResponse(201, fmt.Sprintf(`{"submission":{"id":"9007199254740993","uid":%q},"warnings":[]}`, submissionTestUID), ""), nil
+		return boundaryResponse(201, fmt.Sprintf(`{"submission":{"id":148,"uid":%q},"warnings":[]}`, submissionTestUID), ""), nil
 	default:
 		f.t.Fatalf("unexpected endpoint %s", r.URL.Path)
 	}
@@ -319,9 +319,17 @@ INSERT INTO part VALUES ('p2','m2','capture',2000,3000,'{"type":"text","text":"a
 				t.Fatal("noncanonical assembled accounting")
 			}
 			delete(p, "transcript")
+			policy, err := CachedPolicy(context.Background(), f.db, f.client, f.options().Policy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, _, err := scopedPushRows(context.Background(), f.db, policy)
+			if err != nil || len(rows) != 1 || rows[0].SubmissionUID != submissionTestUID {
+				t.Fatalf("persisted submission: %+v, %v", rows, err)
+			}
 			before := len(f.calls)
 			out = f.push(f.options(ref))
-			if out[0].Status != "replayed" {
+			if out[0].Status != "replayed" || out[0].Reason != "already_pushed" {
 				t.Fatalf("repeat: %+v", out)
 			}
 			for _, stage := range f.calls[before:] {
@@ -450,6 +458,37 @@ func TestPushFailureStatusMatrixAndNoServerLeaks(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestPushSessionKeyDistinguishesSanitizedRefs(t *testing.T) {
+	first := outcome(sessions.CaptureCandidate{Ref: "codex:a b"}, "error", "invalid_receipt")
+	second := outcome(sessions.CaptureCandidate{Ref: "codex:a\tb"}, "error", "invalid_receipt")
+	if first.Ref != second.Ref || first.SessionKey == second.SessionKey {
+		t.Fatal("colliding display refs must retain distinct session keys")
+	}
+	data, err := json.Marshal(second)
+	if err != nil || strings.Contains(string(data), second.SessionKey) {
+		t.Fatalf("session key in public result: %s (%v)", data, err)
+	}
+}
+
+func TestPushInvalidCompletionID(t *testing.T) {
+	for _, field := range []string{`"id":"148",`, `"id":0,`, `"id":-1,`, `"id":1.5,`, `"id":null,`, ""} {
+		t.Run(field, func(t *testing.T) {
+			f := newPushFixture(t)
+			f.basic("capture")
+			f.hook = func(_ *http.Request, stage string) (*http.Response, error) {
+				if stage == "complete" {
+					return boundaryResponse(201, fmt.Sprintf(`{"submission":{%s"uid":%q},"warnings":[]}`, field, submissionTestUID), ""), nil
+				}
+				return nil, nil
+			}
+			out := f.push(f.options("claude-code:capture"))
+			if len(out) != 1 || out[0].Status != "error" || out[0].Reason != "invalid_receipt" {
+				t.Fatalf("outcomes %+v", out)
+			}
+		})
 	}
 }
 
