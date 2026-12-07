@@ -290,7 +290,8 @@ Discovery preserves session identity across overlapping sources, and the capture
 Revisions are reserved before upload so interrupted delivery can resume consistently.
 
 Existing capture consent, repository restrictions and cutoffs still apply.
-Upgrade the binary, then run `agentfeedback init --yes` to refresh installed harness integrations while keeping the configured destination.
+After upgrading the binary, run `agentfeedback install --list` to see which harnesses are wired, then rerun `agentfeedback install <harness>` for each wired harness with its original non-default flags.
+The install command keeps the configured or recorded destination.
 Restart running harnesses so they load their refreshed extensions.
 This does not enable capture or authorize historical backfill.
 
