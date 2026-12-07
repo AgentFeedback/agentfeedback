@@ -77,7 +77,7 @@ Capture processes records incrementally, retaining bounded scrubbed output rathe
 Individual records still require record-sized decoding buffers.
 The assembled canonical envelope must fit the server's size cap; there is no separate raw-source size cap.
 Uploads resume acknowledged parts and complete as one `kind: session` submission.
-The completion receipt identifies the submission by a positive JSON integer and a UID, which the client records with the pushed revision.
+The completion receipt identifies the submission by a positive JSON integer and a UID, and the client records only the UID with the pushed revision.
 An unchanged successful revision is `replayed` without sending parts again.
 
 Outcomes are `pushed`, `replayed`, `skipped` with a reason, `deferred`, `suspended`, or `error`.
