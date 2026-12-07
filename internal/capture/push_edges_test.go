@@ -226,3 +226,64 @@ func TestPushSummaryTooLargeOnlyAndOfflineCredentialMiss(t *testing.T) {
 		t.Fatal("private scope serialized")
 	}
 }
+
+func TestPushDueSkippedSessionsLeaveBatchSlots(t *testing.T) {
+	f := newPushFixture(t)
+	repo := t.TempDir()
+	f.write(filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	rule := f.write(filepath.Join(repo, ".agentfeedback.toml"), "[collect]\ndisabled = true\n")
+	f.claude("a-refused", testFixtureText(t, "basic.jsonl", "a-refused", filepath.Join(repo, "removed")))
+	f.basic("b-large")
+	f.basic("c-next")
+	f.basic("d-last")
+	opts := f.options()
+	opts.Limit = 1
+	opts.DryRun = true
+	out := f.push(opts)
+	if len(out) != 4 || out[0].Reason != "source_refused" || out[1].Status != "dry-run" || out[2].Reason != "batch_limit" {
+		t.Fatalf("preview %+v", out)
+	}
+	first := true
+	f.hook = func(r *http.Request, stage string) (*http.Response, error) {
+		if stage == "begin" && first {
+			first = false
+			return boundaryResponse(413, "{}", ""), nil
+		}
+		return nil, nil
+	}
+	opts.DryRun = false
+	out = f.push(opts)
+	if len(out) != 4 || out[0].Reason != "source_refused" || out[1].Reason != "too_large" || out[2].Status != "pushed" || out[3].Reason != "batch_limit" {
+		t.Fatalf("upload %+v", out)
+	}
+	if err := os.Remove(rule); err != nil {
+		t.Fatal(err)
+	}
+	f.completed = false
+	out = f.push(opts)
+	if out[0].Ref != "claude-code:a-refused" || out[0].Status != "pushed" {
+		t.Fatalf("rule removed %+v", out)
+	}
+}
+
+func TestPushDueFailedAttemptUsesBatchSlot(t *testing.T) {
+	for _, stage := range []string{"meta", "begin"} {
+		t.Run(stage, func(t *testing.T) {
+			f := newPushFixture(t)
+			f.basic("a")
+			f.basic("b")
+			f.hook = func(r *http.Request, current string) (*http.Response, error) {
+				if current == stage {
+					return boundaryResponse(503, "{}", ""), nil
+				}
+				return nil, nil
+			}
+			opts := f.options()
+			opts.Limit = 1
+			out := f.push(opts)
+			if len(out) != 2 || out[0].Reason != "server_unavailable" || out[1].Reason != "batch_limit" {
+				t.Fatalf("outcomes %+v", out)
+			}
+		})
+	}
+}

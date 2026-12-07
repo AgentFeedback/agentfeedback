@@ -61,10 +61,13 @@ Other formats use the decimal source byte count.
 An unfinished last line is excluded; changes during capture defer the upload.
 
 The configured server must enable processing.
-Collection rules and every recorded repository's `[sessions] push = false` veto apply before export.
+Push checks collection rules and each repository's `[sessions] push = false` veto as soon as the reader identifies its working directories.
+If a reader learns a directory only from the transcript, it decides that refusal after reading the transcript.
+For a removed working directory, push also checks rules in any repository it can still locate.
 Unreadable, unsupported, unknown-project, disabled and denied sessions do not upload.
 The last entry must be at or after this machine first observed enabled policy; `--since` explicitly replaces that cutoff.
 `--due` selects quiet sessions oldest-last-entry first, up to `--limit` (default `sessions.push_batch`); named references bypass quiet time, not safety checks.
+Each dry-run preview and each upload attempt counts toward the batch limit unless the session ends as `skipped`, including a first-time size rejection.
 The run respects `sessions.push_budget` and ten-second request timeouts.
 
 All transcript text is scrubbed before hashing or splitting into parts of at most 4 MiB, at line boundaries where possible.
@@ -403,7 +406,7 @@ Precedence, first match wins:
 | `changed` | the file differs from the marked watermark: `reason` `appended` (larger; digested from the marked size), `truncated` (smaller) or `rotated` (different first line); the last two are digested from the start |
 | `processed` | the file's complete-line size and first-line hash equal the marked watermark |
 
-A recorded working directory that no longer exists gets the user rules only; the repository file cannot be read and is skipped.
+For digest policy, a recorded working directory that no longer exists gets the user rules only.
 A session refused after the read (`disabled` or `denied` by a recorded working directory) is listed with nothing read from the file: no `project`, `cwds`, `start`, `end`, `counts` or `skills_used`.
 `list` and `status` scrub `path`, `project`, `cwds`, `skills_used` and `problems` with the formats of `submit --scrub`.
 

@@ -88,15 +88,16 @@ func suppressed(c sessions.CaptureCandidate, rows []store.SessionPush, cap int) 
 }
 
 type pushRun struct {
-	ctx         context.Context
-	db          *store.DB
-	client      *client.Client
-	policy      Policy
-	opts        PushOptions
-	clock       func() time.Time
-	deadline    time.Time
-	checkSource func() error
-	rows        []store.SessionPush
+	ctx             context.Context
+	db              *store.DB
+	client          *client.Client
+	policy          Policy
+	opts            PushOptions
+	clock           func() time.Time
+	deadline        time.Time
+	attemptedUpload bool
+	checkSource     func() error
+	rows            []store.SessionPush
 }
 
 func (r *pushRun) stopped() bool { return r.ctx.Err() != nil || !r.clock().Before(r.deadline) }
@@ -303,8 +304,11 @@ func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env,
 				return out, errors.New("sessions: could not reserve capture revision")
 			}
 		}
-		selected++
+		run.attemptedUpload = false
 		result, stop, err := run.pushOne(env, candidate)
+		if result.Status == "dry-run" || (run.attemptedUpload && result.Status != "skipped") {
+			selected++
+		}
 		out = append(out, result)
 		if err != nil {
 			return out, err
@@ -323,7 +327,7 @@ func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env,
 
 func safeSourceState(state string) string {
 	switch state {
-	case sessions.StateDisabled, sessions.StateDenied, sessions.StateUnknownProject, sessions.StateUnreadable, sessions.StateUnsupportedFormat, sessions.StateAbsent:
+	case sessions.StateCaptureRefused, sessions.StateDisabled, sessions.StateDenied, sessions.StateUnknownProject, sessions.StateUnreadable, sessions.StateUnsupportedFormat, sessions.StateAbsent:
 		return state
 	default:
 		return "unavailable"

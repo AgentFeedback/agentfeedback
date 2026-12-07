@@ -303,6 +303,34 @@ func TestCapturePolicyRefusals(t *testing.T) {
 			t.Fatal("repository veto consumed more than the Codex metadata line")
 		}
 	})
+	t.Run("omp header veto on additional directory", func(t *testing.T) {
+		root, cwd := captureRepo(t)
+		w := newWorld(t)
+		env := w.env()
+		p := ompPut(t, (ompReader{}).location(env), "session.jsonl", ompHead(t, "session", defaultCwd, cwd)+ompHuman(t, "p", "message"))
+		if err := os.WriteFile(filepath.Join(root, collect.RepoFile), []byte("[sessions]\npush = false\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c := captureOne(t, w, env, Ref(HarnessOMP, "session"))
+		assertCaptureRefused(t, env, c, StateDisabled)
+		if w.opens[p] != 1 {
+			t.Fatalf("expected only the header open, got %d opens", w.opens[p])
+		}
+	})
+	t.Run("removed working directory retains repository collection rule", func(t *testing.T) {
+		root, cwd := captureRepo(t)
+		w := newOCWorld(t)
+		p := w.create(filepath.Join(cwd, "removed"))
+		if err := os.WriteFile(filepath.Join(root, collect.RepoFile), []byte("[collect]\ndisabled = true\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := ocLoadCount(p)
+		c := captureOne(t, w.world, w.env(), Ref(HarnessOpenCode, ocSID))
+		assertCaptureRefused(t, w.env(), c, StateCaptureRefused)
+		if ocLoadCount(p) != before {
+			t.Fatal("repository collection rule loaded OpenCode message content")
+		}
+	})
 	t.Run("OpenCode repository veto never loads messages", func(t *testing.T) {
 		root, cwd := captureRepo(t)
 		w := newOCWorld(t)

@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -93,6 +94,21 @@ func capturePolicy(env Env, cwds []string) (string, string) {
 	for _, cwd := range cwds {
 		if allowed, _ := collect.SessionPush(cwd); !allowed {
 			return StateDisabled, "repo_sessions_push"
+		}
+	}
+	return "", ""
+}
+
+func captureWorkingDirs(env Env, cwds []string) (string, string) {
+	if state, reason := capturePolicy(env, cwds); state != "" {
+		return state, reason
+	}
+	for _, cwd := range cwds {
+		if info, err := os.Stat(cwd); err == nil && info.IsDir() {
+			continue
+		}
+		if d := collect.Check(cwd, env.Home, env.Policy); d.Disabled {
+			return StateCaptureRefused, d.Reason
 		}
 	}
 	return "", ""
@@ -208,7 +224,20 @@ func captureEvaluate(env Env, r reader, c candidate, known []string) CaptureCand
 	if c.gated != nil && c.gated.cwd != "" {
 		pre = append(pre, c.gated.cwd)
 	}
-	if state, reason := capturePolicy(env, pre); state != "" {
+	if _, ok := r.(ompReader); ok {
+		for _, cwd := range c.omp.AdditionalDirectories {
+			if filepath.IsAbs(cwd) {
+				pre = append(pre, cwd)
+			}
+		}
+	}
+	if c.cursor != nil {
+		pre = append(pre, c.cursor.meta.WorkspaceRoots...)
+		if c.cursor.meta.Cwd != "" {
+			pre = append(pre, c.cursor.meta.Cwd)
+		}
+	}
+	if state, reason := captureWorkingDirs(env, pre); state != "" {
 		return refuse(state, reason)
 	}
 	before, err := captureStampOf(r, c)
@@ -238,7 +267,7 @@ func captureEvaluate(env Env, r reader, c candidate, known []string) CaptureCand
 	if tr.parsed == 0 {
 		return refuse(StateUnsupportedFormat, "unsupported session format")
 	}
-	if state, reason := capturePolicy(env, tr.cwds); state != "" {
+	if state, reason := captureWorkingDirs(env, tr.cwds); state != "" {
 		return refuse(state, reason)
 	}
 	if len(tr.cwds) == 0 {
@@ -371,7 +400,7 @@ func CheckCapture(ctx context.Context, env Env, c CaptureCandidate) error {
 		return captureRefusal(c)
 	}
 	s := c.source
-	if state, reason := capturePolicy(env, s.cwds); state != "" {
+	if state, reason := captureWorkingDirs(env, s.cwds); state != "" {
 		return &RefusedError{Ref: scrubString(c.Ref), State: state, Reason: reason}
 	}
 	stamp, err := captureStampOf(s.r, s.c)

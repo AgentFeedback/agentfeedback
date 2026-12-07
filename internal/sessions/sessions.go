@@ -31,6 +31,7 @@ const (
 	StateAbsent            = "absent"
 	StateDisabled          = "disabled"
 	StateDenied            = "denied"
+	StateCaptureRefused    = "refused"
 	StateUnknownProject    = "unknown-project"
 	StateUnreadable        = "unreadable"
 	StateUnsupportedFormat = "unsupported-format"

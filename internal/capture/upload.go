@@ -39,6 +39,9 @@ func (r *pushRun) request(method, path string, body []byte) (*client.Response, e
 	}
 	ctx, cancel := context.WithTimeout(r.ctx, 10*time.Second)
 	defer cancel()
+	if path == uploadsPath || path == "/api/v1/meta" {
+		r.attemptedUpload = true
+	}
 	return r.client.Do(ctx, method, path, nil, body)
 }
 
