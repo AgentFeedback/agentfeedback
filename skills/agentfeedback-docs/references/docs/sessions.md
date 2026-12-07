@@ -86,6 +86,16 @@ A named session that cannot be pushed makes the command exit
    A begin conflict is `replay_mismatch` and is not retried for that revision.
 
 `sessions_pushed` stores only upload metadata and outcomes, scoped to the destination, organisation, credential and consent period, separately from digest watermarks.
+A repository upload veto detected during discovery yields `source_disabled` without a cause.
+A skipped push with reason `source_refused` prints its cause in parentheses and includes it in the JSON `cause` field.
+
+| Cause | What to check |
+|---|---|
+| `collection_disabled` | A collection rule disables a recorded working directory, including one that has been removed. |
+| `repo_sessions_push` | A recorded working directory belongs to a repository that vetoes session uploads. |
+| `source_open_refused` | The reader could not capture the session when opening or rechecking it, for example because the format was unsupported. |
+| `pending_context_removed` | A pending upload includes a context key missing from the current capture, for example after a settings change or removal of the working directory. |
+
 `session_manifests` retains the initial scrubbed upload metadata and partition size while an upload is pending, so retries do not change identity when repository facts or file timestamps change.
 Current collection rules and repository vetoes still apply before each request.
 Pending metadata is removed on completion, terminal rejection, a new revision or a changed consent scope.

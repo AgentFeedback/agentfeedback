@@ -235,7 +235,7 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		err = writeJSON(stdout, results)
 	} else {
 		for _, result := range results {
-			if _, err = fmt.Fprintf(stdout, "%s: %s (revision %s, %d bytes, %d parts)%s\n", result.Ref, result.Status, dash(result.Revision), result.Bytes, result.Parts, pushReason(result.Reason)); err != nil {
+			if _, err = fmt.Fprintf(stdout, "%s: %s (revision %s, %d bytes, %d parts)%s\n", result.Ref, result.Status, dash(result.Revision), result.Bytes, result.Parts, pushReason(result.Reason, result.Cause)); err != nil {
 				break
 			}
 			if result.Preview != "" {
@@ -278,9 +278,12 @@ func sweepFailureReason(results []capture.PushResult) string {
 	return "session sweep failed: " + strings.Join(parts, ", ")
 }
 
-func pushReason(reason string) string {
+func pushReason(reason, cause string) string {
 	if reason == "" {
 		return ""
+	}
+	if cause != "" {
+		return ": " + reason + " (" + cause + ")"
 	}
 	return ": " + reason
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -59,6 +60,33 @@ func TestSessionsPushRefusalAndPreviewDoNotUpload(t *testing.T) {
 	if r.code != 0 || len(preview) != 1 || preview[0].Status != "dry-run" || !strings.Contains(preview[0].Preview, "The deploy is still failing") {
 		t.Fatalf("dry-run: %+v", r)
 	}
+	if strings.Contains(r.stdout, `"cause"`) {
+		t.Fatal("successful preview includes cause")
+	}
+	rule := filepath.Join(filepath.Dir(cwd), ".agentfeedback.toml")
+	if err := os.Mkdir(filepath.Join(filepath.Dir(cwd), ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(cwd), ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rule, []byte("[collect]\ndisabled = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"sessions", "push", "claude-code:s1", "--since", "2020-01-01T00:00:00Z", "--dry-run"}
+	r = runCLI(t, "", args...)
+	if r.code != 1 || !strings.Contains(r.stdout, ": source_refused (collection_disabled)") {
+		t.Fatal(r)
+	}
+	r = runCLI(t, "", append(args, "--json")...)
+	var rows []struct{ Reason, Cause string }
+	decodeJSON(t, r.stdout, &rows)
+	if r.code != 1 || len(rows) != 1 || rows[0].Reason != "source_refused" || rows[0].Cause != "collection_disabled" {
+		t.Fatal(r)
+	}
+	if err := os.Remove(rule); err != nil {
+		t.Fatal(err)
+	}
 	writeClientConfig(t, "[collect]\ndeny_paths = ["+string(mustJSONString(cwd))+"]\n")
 	r = runCLI(t, "", "sessions", "push", "claude-code:s1", "--since", "2020-01-01T00:00:00Z", "--json")
 	var refused []struct {
@@ -67,6 +95,10 @@ func TestSessionsPushRefusalAndPreviewDoNotUpload(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(r.stdout), &refused); err != nil || r.code != 1 || len(refused) != 1 || refused[0].Status != "skipped" {
 		t.Fatalf("denied named push: %+v", r)
+	}
+	r = runCLI(t, "", args...)
+	if r.code != 1 || !strings.HasSuffix(strings.TrimSpace(r.stdout), ": source_denied") {
+		t.Fatal(r)
 	}
 	if uploads.Load() != 0 {
 		t.Fatalf("refusal/dry-run made %d upload requests", uploads.Load())

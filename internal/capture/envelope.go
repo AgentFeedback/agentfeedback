@@ -26,13 +26,13 @@ func shaText(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func captureEnvelope(env sessions.Env, c sessions.CaptureCandidate, m sessions.CaptureMeta, revision string, opts PushOptions) (map[string]any, scrub.Counts, bool) {
+func captureEnvelope(env sessions.Env, c sessions.CaptureCandidate, m sessions.CaptureMeta, revision string, opts PushOptions) (map[string]any, scrub.Counts, string) {
 	for _, cwd := range c.Cwds {
 		if collect.Check(cwd, env.Home, env.Policy).Disabled {
-			return nil, nil, false
+			return nil, nil, causeCollectionDisabled
 		}
 		if allowed, _ := collect.SessionPush(cwd); !allowed {
-			return nil, nil, false
+			return nil, nil, causeRepoPush
 		}
 	}
 	r := collect.Result{Context: map[string]string{}}
@@ -44,7 +44,7 @@ func captureEnvelope(env sessions.Env, c sessions.CaptureCandidate, m sessions.C
 		if st, err := os.Stat(c.Cwd); err == nil && st.IsDir() {
 			d := collect.Check(c.Cwd, env.Home, env.Policy)
 			if d.Disabled {
-				return nil, nil, false
+				return nil, nil, causeCollectionDisabled
 			}
 			drop := append(append([]string(nil), opts.Drop...), d.Drop...)
 			r = collect.Collect(collect.Options{Dir: c.Cwd, Home: env.Home, Getenv: func(string) string { return "" }, ClientVersion: opts.ClientVersion, WithCwd: opts.WithCwd, Drop: drop})
@@ -76,7 +76,7 @@ func captureEnvelope(env sessions.Env, c sessions.CaptureCandidate, m sessions.C
 	counts := scrub.Tree(e)
 	// docs/implementation-rules/internal-capture.md#envelope-and-parts
 	e["key"], e["harness"] = "session-"+shaText(c.Harness+"\x00"+c.SessionID+"\x00"+revision), c.Harness
-	return e, counts, true
+	return e, counts, ""
 }
 
 func number(n int64) json.Number { return json.Number(formatRevision(n)) }

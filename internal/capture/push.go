@@ -11,6 +11,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/sessions"
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
+	"github.com/agentfeedback/agentfeedback/v4/pkg/collect"
 )
 
 const captureTimeLayout = time.RFC3339Nano
@@ -36,6 +37,7 @@ type PushResult struct {
 	Revision      string `json:"revision,omitempty"`
 	Status        string `json:"status"`
 	Reason        string `json:"reason,omitempty"`
+	Cause         string `json:"cause,omitempty"`
 	Bytes         int64  `json:"bytes,omitempty"`
 	Parts         int    `json:"part_count,omitempty"`
 	Preview       string `json:"preview,omitempty"`
@@ -277,7 +279,11 @@ func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env,
 			break
 		}
 		if refused(candidate) {
-			out = append(out, outcome(candidate, "skipped", "source_"+safeSourceState(candidate.State)))
+			result := outcome(candidate, "skipped", "source_"+safeSourceState(candidate.State))
+			if candidate.State == sessions.StateCaptureRefused {
+				result.Cause = causeCollectionDisabled
+			}
+			out = append(out, result)
 			continue
 		}
 		if candidate.End.Before(cutoff) {
@@ -382,9 +388,9 @@ func (r *pushRun) pushOne(env sessions.Env, c sessions.CaptureCandidate) (PushRe
 		result.Reason = "invalid_capture_range"
 		return result, false, nil
 	}
-	envelope, metadataCounts, allowed := captureEnvelope(env, c, meta, result.Revision, r.opts)
-	if !allowed {
-		result.Status, result.Reason = "skipped", "source_refused"
+	envelope, metadataCounts, cause := captureEnvelope(env, c, meta, result.Revision, r.opts)
+	if cause != "" {
+		result.Status, result.Reason, result.Cause = "skipped", "source_refused", cause
 		return result, false, nil
 	}
 	counts.Add(metadataCounts)
@@ -408,7 +414,7 @@ func (r *pushRun) pushOne(env sessions.Env, c sessions.CaptureCandidate) (PushRe
 		newContext, _ := envelope["context"].(map[string]any)
 		for key := range oldContext {
 			if _, allowed := newContext[key]; !allowed {
-				result.Status, result.Reason = "skipped", "source_refused"
+				result.Status, result.Reason, result.Cause = "skipped", "source_refused", "pending_context_removed"
 				return result, false, nil
 			}
 		}
@@ -473,12 +479,28 @@ func (r *pushRun) pushOne(env sessions.Env, c sessions.CaptureCandidate) (PushRe
 	return result, false, nil
 }
 
+const (
+	causeCollectionDisabled = "collection_disabled"
+	causeRepoPush           = "repo_sessions_push"
+)
+
+func refusalCause(refusal *sessions.RefusedError) string {
+	switch refusal.Reason {
+	case causeRepoPush:
+		return causeRepoPush
+	case collect.ReasonDisabled, collect.ReasonDenyPaths, collect.ReasonOptInOnly, collect.ReasonRepoDisabled, collect.ReasonRepoDenyPaths:
+		return causeCollectionDisabled
+	default:
+		return "source_open_refused"
+	}
+}
+
 func captureReadFailure(result PushResult, err error) PushResult {
 	var denied *sessions.RefusedError
 	if errors.Is(err, sessions.ErrCaptureChanged) {
 		result.Status, result.Reason = "deferred", "source_changed"
 	} else if errors.As(err, &denied) {
-		result.Status, result.Reason = "skipped", "source_refused"
+		result.Status, result.Reason, result.Cause = "skipped", "source_refused", refusalCause(denied)
 	}
 	return result
 }
@@ -494,6 +516,7 @@ func (r *pushRun) uploadFailure(c sessions.CaptureCandidate, result PushResult, 
 	result.Status, result.Reason = "error", "invalid_receipt"
 	stop := false
 	var api *client.APIError
+	var denied *sessions.RefusedError
 	switch {
 	case errors.Is(err, errManifestChanged):
 		result.Reason = "replay_mismatch"
@@ -532,8 +555,8 @@ func (r *pushRun) uploadFailure(c sessions.CaptureCandidate, result PushResult, 
 		result.Status, result.Reason, stop = "deferred", "push_budget", true
 	case errors.Is(err, errConsent):
 		result.Status, result.Reason, stop = "suspended", "policy_changed", true
-	case errors.As(err, new(*sessions.RefusedError)):
-		result.Status, result.Reason = "skipped", "source_refused"
+	case errors.As(err, &denied):
+		result.Status, result.Reason, result.Cause = "skipped", "source_refused", refusalCause(denied)
 	default:
 		if !errors.Is(err, errReceipt) {
 			result.Status, result.Reason = "deferred", "network_error"

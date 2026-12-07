@@ -731,8 +731,8 @@ func TestPushPreviewUTF8AndMetadataScrub(t *testing.T) {
 	f := newPushFixture(t)
 	c := sessions.CaptureCandidate{Harness: "claude-code", SessionID: "source", Reader: "claude-code-jsonl", Size: 12, Cwd: "/gone/ghp_" + strings.Repeat("x", 36)}
 	m := sessions.CaptureMeta{Format: "claude-code-jsonl", End: f.now, Model: "ghp_" + strings.Repeat("x", 36)}
-	e, counts, allowed := captureEnvelope(f.env, c, m, "12", f.options())
-	if !allowed {
+	e, counts, cause := captureEnvelope(f.env, c, m, "12", f.options())
+	if cause != "" {
 		t.Fatal("unexpected context refusal")
 	}
 	if counts.Total() != 2 || strings.Contains(string(canonjson.Marshal(e)), strings.Repeat("x", 36)) {

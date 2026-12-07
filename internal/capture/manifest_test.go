@@ -69,7 +69,7 @@ func TestPushRechecksRepositoryVetoBeforeParts(t *testing.T) {
 		return nil, nil
 	}
 	out := f.push(f.options("claude-code:veto"))
-	if out[0].Reason != "source_refused" {
+	if out[0].Reason != "source_refused" || out[0].Cause != "repo_sessions_push" {
 		t.Fatal(out)
 	}
 	for _, call := range f.calls {
@@ -107,5 +107,27 @@ func TestPendingManifestContainsNoTranscript(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPendingManifestRemovedContext(t *testing.T) {
+	f := newPushFixture(t)
+	repo := t.TempDir()
+	f.claude("pending", testFixtureText(t, "basic.jsonl", "pending", repo))
+	opts := f.options("claude-code:pending")
+	opts.WithCwd = true
+	f.hook = func(_ *http.Request, stage string) (*http.Response, error) {
+		if stage == "part" {
+			return boundaryResponse(503, `{}`, ""), nil
+		}
+		return nil, nil
+	}
+	if out := f.push(opts); out[0].Reason != "server_unavailable" {
+		t.Fatal(out)
+	}
+	opts.WithCwd = false
+	opts.DryRun = true
+	if out := f.push(opts); out[0].Reason != "source_refused" || out[0].Cause != "pending_context_removed" {
+		t.Fatal(out)
 	}
 }

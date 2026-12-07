@@ -149,8 +149,8 @@ func TestPushContextRecordedRepositoryAndEmptyEnvironment(t *testing.T) {
 	m := sessions.CaptureMeta{Format: "claude-code-jsonl", Model: "recorded-model", End: f.now}
 	opts := f.options()
 	opts.WithCwd = true
-	e, _, allowed := captureEnvelope(f.env, c, m, "123", opts)
-	if !allowed {
+	e, _, cause := captureEnvelope(f.env, c, m, "123", opts)
+	if cause != "" {
 		t.Fatal("repository refused")
 	}
 	ctx := e["context"].(map[string]any)
@@ -167,7 +167,7 @@ func TestPushContextRecordedRepositoryAndEmptyEnvironment(t *testing.T) {
 		t.Fatal("process environment leaked")
 	}
 	f.write(filepath.Join(repo, ".agentfeedback.toml"), "[sessions]\npush = false\n")
-	if _, _, allowed := captureEnvelope(f.env, c, m, "123", opts); allowed {
+	if _, _, cause := captureEnvelope(f.env, c, m, "123", opts); cause != "repo_sessions_push" {
 		t.Fatal("repository capture veto ignored")
 	}
 }
@@ -240,7 +240,7 @@ func TestPushDueSkippedSessionsLeaveBatchSlots(t *testing.T) {
 	opts.Limit = 1
 	opts.DryRun = true
 	out := f.push(opts)
-	if len(out) != 4 || out[0].Reason != "source_refused" || out[1].Status != "dry-run" || out[2].Reason != "batch_limit" {
+	if len(out) != 4 || out[0].Reason != "source_refused" || out[0].Cause != "collection_disabled" || out[1].Status != "dry-run" || out[2].Reason != "batch_limit" {
 		t.Fatalf("preview %+v", out)
 	}
 	first := true
@@ -253,7 +253,7 @@ func TestPushDueSkippedSessionsLeaveBatchSlots(t *testing.T) {
 	}
 	opts.DryRun = false
 	out = f.push(opts)
-	if len(out) != 4 || out[0].Reason != "source_refused" || out[1].Reason != "too_large" || out[2].Status != "pushed" || out[3].Reason != "batch_limit" {
+	if len(out) != 4 || out[0].Reason != "source_refused" || out[0].Cause != "collection_disabled" || out[1].Reason != "too_large" || out[2].Status != "pushed" || out[3].Reason != "batch_limit" {
 		t.Fatalf("upload %+v", out)
 	}
 	if err := os.Remove(rule); err != nil {
@@ -285,5 +285,36 @@ func TestPushDueFailedAttemptUsesBatchSlot(t *testing.T) {
 				t.Fatalf("outcomes %+v", out)
 			}
 		})
+	}
+}
+
+func TestReadRefusalCause(t *testing.T) {
+	for _, tc := range []struct{ state, reason, want string }{
+		{sessions.StateDenied, "deny_paths", "collection_disabled"},
+		{sessions.StateDenied, "private reader detail", "source_open_refused"},
+		{sessions.StateDisabled, "repo_sessions_push", "repo_sessions_push"},
+		{sessions.StateUnreadable, "private reader detail", "source_open_refused"},
+	} {
+		result := captureReadFailure(PushResult{}, &sessions.RefusedError{State: tc.state, Reason: tc.reason})
+		if result.Status != "skipped" || result.Reason != "source_refused" || result.Cause != tc.want {
+			t.Fatal(result)
+		}
+	}
+}
+
+func TestPushSourceOpenRefused(t *testing.T) {
+	f := newPushFixture(t)
+	f.basic("capture")
+	opens := 0
+	f.env.Open = func(path string) (io.ReadCloser, error) {
+		opens++
+		if opens > 1 {
+			return nil, os.ErrPermission
+		}
+		return os.Open(path)
+	}
+	out := f.push(f.options("claude-code:capture"))
+	if len(out) != 1 || out[0].Status != "skipped" || out[0].Reason != "source_refused" || out[0].Cause != "source_open_refused" {
+		t.Fatal(out)
 	}
 }
