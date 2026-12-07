@@ -24,6 +24,7 @@ type PushOptions struct {
 	Since         time.Time
 	Limit         int
 	DryRun        bool
+	Machine       string
 	ClientVersion string
 	WithCwd       bool
 	Drop          []string

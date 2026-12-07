@@ -52,6 +52,7 @@ agentfeedback sessions push codex:<session-id> --since 2026-01-01T00:00:00Z --dr
 ```
 
 Push supports Claude Code (`claude-code-jsonl`), Codex (`codex-rollout`), omp (`omp-jsonl`), pi (`pi-jsonl`), OpenCode V1 and 2 (`opencode-virtual-log`) and Cursor (`cursor-agent-transcript`, storage only).
+Explicit pushes and automatic sweeps label each new session envelope with the first nonempty value from `AGENT_FEEDBACK_MACHINE`, the top-level `machine` setting in `config.toml`, and the short hostname.
 It sends the whole complete-line revision, not the digest or only new entries.
 For omp and pi, a persisted, increasing decimal revision is reserved per session and destination/consent scope.
 The complete-line fingerprint and byte count identify an unchanged revision; appends, same-size rewrites and truncations reserve a newer number, rather than reusing a byte count.

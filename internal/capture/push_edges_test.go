@@ -14,6 +14,7 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/internal/sessions"
 	"github.com/agentfeedback/agentfeedback/v4/internal/store"
 	"github.com/agentfeedback/agentfeedback/v4/pkg/canonjson"
+	"github.com/agentfeedback/agentfeedback/v4/pkg/scrub"
 )
 
 func TestPushGrowthPartialLinesAndSourceMutation(t *testing.T) {
@@ -152,6 +153,15 @@ func TestPushContextRecordedRepositoryAndEmptyEnvironment(t *testing.T) {
 	e, _, cause := captureEnvelope(f.env, c, m, "123", opts)
 	if cause != "" {
 		t.Fatal("repository refused")
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, _, _ := strings.Cut(host, ".")
+	wantMachine, _ := scrub.String(strings.ToValidUTF8(short, "�"))
+	if e["machine"] != wantMachine {
+		t.Fatal("machine differs from the scrubbed short hostname")
 	}
 	ctx := e["context"].(map[string]any)
 	if e["project"] != "project" || e["model"] != "recorded-model" || ctx["session_id"] != "recorded-session" || ctx["session_harness"] != "claude-code" {

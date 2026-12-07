@@ -158,7 +158,7 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		pass, passErr := capture.Push(ctx, svc.db, c, svc.env, capture.PushOptions{
 			Policy: capture.Options{Server: mode.Settings.URL.Value, Quiet: cfg.Quiet, PolicyTTL: cfg.PolicyTTL, Now: nowFunc(), Clock: nowFunc},
 			Config: cfg, Refs: refs, Since: sinceTime, Limit: *limit, DryRun: *dryRun,
-			ClientVersion: clientVersion().Version, WithCwd: file.Context.Cwd, Drop: file.Context.Drop,
+			Machine: mode.Settings.Machine.Value, ClientVersion: clientVersion().Version, WithCwd: file.Context.Cwd, Drop: file.Context.Drop,
 			Log: func(message string) {
 				if run != nil {
 					client.LogTo(cache, client.Outcome{Outcome: client.OutcomeSubmitted, Reason: "session sweep: " + message}, nowFunc(), io.Discard)

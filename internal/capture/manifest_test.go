@@ -31,6 +31,7 @@ func TestPushResumeKeepsInitialMetadata(t *testing.T) {
 	initial := canonjson.Marshal(f.manifest)
 	f.hook = nil
 	opts.ClientVersion = "new-client-version"
+	opts.Machine = "new-machine"
 	at := f.now.Add(-30 * time.Minute)
 	if err := os.Chtimes(path, at, at); err != nil {
 		t.Fatal(err)

@@ -44,7 +44,8 @@ func TestFinalHookDeliversAfterExit(t *testing.T) {
 			if tc.invalidReceipt {
 				batch = 10
 			}
-			writeClientConfig(t, fmt.Sprintf("[sessions]\nquiet = '300ms'\npush_batch = %d\npush_budget = '2s'\n", batch))
+			t.Setenv(envMachine, "env-machine")
+			writeClientConfig(t, fmt.Sprintf("machine = 'file-machine'\n[sessions]\nquiet = '300ms'\npush_batch = %d\npush_budget = '2s'\n", batch))
 			var completed atomic.Int32
 			var policies atomic.Int32
 			srv := startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +59,10 @@ func TestFinalHookDeliversAfterExit(t *testing.T) {
 				case r.URL.Path == "/api/v1/meta":
 					fmt.Fprint(w, `{}`)
 				case r.URL.Path == "/api/v1/sessions/uploads":
+					var manifest struct{ Envelope struct{ Machine string } }
+					if err := json.NewDecoder(r.Body).Decode(&manifest); err != nil || manifest.Envelope.Machine != "env-machine" {
+						t.Errorf("upload machine = %q, decode error = %v", manifest.Envelope.Machine, err)
+					}
 					fmt.Fprintf(w, `{"id":"4f877165-f34c-4e5c-a27d-031427c07c69","expires_at":%q,"received_parts":[],"submission_id":null}`, time.Now().Add(time.Hour).Format(time.RFC3339Nano))
 				case strings.Contains(r.URL.Path, "/parts/"):
 					fmt.Fprint(w, `{"id":"4f877165-f34c-4e5c-a27d-031427c07c69","part":1}`)
@@ -136,6 +141,14 @@ func TestFinalHookDeliversAfterExit(t *testing.T) {
 					t.Fatal("detached delivery did not finish")
 				}
 				time.Sleep(10 * time.Millisecond)
+			}
+			if tc.harness == "codex" && !tc.invalidReceipt {
+				t.Setenv("XDG_DATA_HOME", t.TempDir())
+				before := completed.Load()
+				explicit := runCLI(t, "", "sessions", "push", "--due", "--since", "2020-01-01T00:00:00Z", "--json")
+				if explicit.code != 0 || completed.Load() <= before {
+					t.Fatalf("explicit push: %+v", explicit)
+				}
 			}
 		})
 	}

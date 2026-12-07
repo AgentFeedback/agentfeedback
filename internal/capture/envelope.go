@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -68,7 +69,7 @@ func captureEnvelope(env sessions.Env, c sessions.CaptureCandidate, m sessions.C
 			},
 		},
 	}
-	for k, v := range map[string]string{"project": r.Project, "machine": r.Machine, "model": m.Model} {
+	for k, v := range map[string]string{"project": r.Project, "machine": cmp.Or(opts.Machine, r.Machine), "model": m.Model} {
 		if v != "" {
 			e[k] = strings.ToValidUTF8(v, "�")
 		}

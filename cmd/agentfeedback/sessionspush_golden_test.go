@@ -23,6 +23,9 @@ func TestSessionsPushGolden(t *testing.T) {
 	for _, harness := range []string{"claude-code", "codex", "opencode-v1", "opencode-v2", "cursor"} {
 		t.Run(harness, func(t *testing.T) {
 			home := goldenWorld(t)
+			writeClientConfig(t, "machine = 'file-machine'\n")
+			t.Setenv("AI_AGENT", "pushing-agent")
+			t.Setenv(envModel, "pushing-model")
 			goldenStores[harness](t, home)
 			listed := runCLI(t, "", "sessions", "list", "--harness", harness, "--json")
 			if listed.code != 0 {
@@ -123,6 +126,9 @@ func TestSessionsPushGolden(t *testing.T) {
 					t.Fatal("manifest digest/bytes differ from uploaded transcript")
 				}
 				envelope := manifest["envelope"].(map[string]any)
+				if envelope["machine"] != "file-machine" {
+					t.Fatalf("machine = %v, want file-machine", envelope["machine"])
+				}
 				payload := envelope["payload"].(map[string]any)
 				revision := manifest["revision"].(string)
 				if harness == "cursor" && payload["format"] != "cursor-agent-transcript" {
