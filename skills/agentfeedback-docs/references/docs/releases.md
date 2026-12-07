@@ -266,6 +266,19 @@ Rewrite relative document links as absolute URLs under `https://github.com/Agent
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.
 
+## v4.8.1 — Upgrade and session receipt documentation corrections
+
+Documentation corrections; the binary behaves as 4.8.0.
+
+- **Upgrade step:** the v4.7.0 notes now give the step that keeps your harness choices: `agentfeedback install --list`, then `agentfeedback install <harness>` again for each wired harness with its original non-default flags.
+  `agentfeedback init --yes` without `--harnesses` wires every detected harness with default options.
+- **Session receipts:** the session reference states that the client records only the UID from an upload's completion receipt.
+
+No API, configuration or database changes.
+Upgrade by replacing the binary or image; no additional steps are required.
+
+Built with GoReleaser 2.20.5.
+
 ## v4.8.0 — Session push fixes and nested-harness attribution
 
 Session push works against servers that follow the API contract: the client accepts the integer submission ID in an upload's completion receipt, where it previously rejected every completed upload as `invalid_receipt`.
