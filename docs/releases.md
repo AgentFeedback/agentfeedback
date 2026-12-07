@@ -266,6 +266,23 @@ Rewrite relative document links as absolute URLs under `https://github.com/Agent
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.
 
+## v4.8.0 — Session push fixes and nested-harness attribution
+
+Session push works against servers that follow the API contract: the client accepts the integer submission ID in an upload's completion receipt, where it previously rejected every completed upload as `invalid_receipt`.
+A session uploaded by an affected release is recognised as already delivered on its next push.
+
+- **Refused sessions no longer stall the queue:** a session that ends `skipped` does not count toward `sessions.push_batch`, so old refused sessions cannot keep newer ones from uploading.
+- **Refusals name their cause:** a `source_refused` outcome carries a `cause` code (`collection_disabled`, `repo_sessions_push`, `source_open_refused` or `pending_context_removed`) in the text output and as an optional `--json` field.
+- **One machine name:** session uploads use the same machine label as `submit`: `AGENT_FEEDBACK_MACHINE`, then `machine` in `config.toml`, then the short hostname.
+- **Nested harnesses:** a report filed from omp's shell is attributed to omp, not Claude Code, and a worker no longer carries the agent name of the harness that started it.
+- **Bounded sweep worker:** the automatic sweep worker stops at its documented lifetime bound, and a failed sweep logs each error reason with its session count.
+
+Existing capture consent, repository restrictions and cutoffs still apply.
+The public HTTP API remains compatible with 4.x clients and servers.
+No configuration or database changes; upgrade by replacing the binary or image.
+
+Built with GoReleaser 2.20.5.
+
 ## v4.7.0 — Native harness session capture
 
 Automatic session capture supports native omp and pi journals, Codex rollouts, and both OpenCode storage formats, alongside Claude Code.
