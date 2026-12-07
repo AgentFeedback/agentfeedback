@@ -69,7 +69,7 @@ Unreadable, unsupported, unknown-project, disabled and denied sessions do not up
 The last entry must be at or after this machine first observed enabled policy; `--since` explicitly replaces that cutoff.
 `--due` selects quiet sessions oldest-last-entry first, up to `--limit` (default `sessions.push_batch`); named references bypass quiet time, not safety checks.
 Each dry-run preview and each upload attempt counts toward the batch limit unless the session ends as `skipped`, including a first-time size rejection.
-The run respects `sessions.push_budget` and ten-second request timeouts.
+Each pass has its own `sessions.push_budget` (90 seconds by default), with a ten-second timeout per request.
 
 All transcript text is scrubbed before hashing or splitting into parts of at most 4 MiB, at line boundaries where possible.
 JSON string values are decoded for scrubbing, including escaped credentials; multiline private keys are redacted across records.
@@ -125,15 +125,22 @@ No timestamp permits bypassing a still-running child's lock; after a crash, a la
 The parent launches its own running executable, not a PATH lookup, and does not wait for the delay or uploads; the whole hook trigger shares the hook's deadline.
 
 Each pass refreshes policy and applies the quiet-session selection, `sessions.push_batch` and `sessions.push_budget` described above.
-If a pass defers work (including a session that is not quiet or a batch/budget limit), the detached worker waits `sessions.quiet` and rechecks without needing another CLI invocation.
-A suspension waits until its retry deadline.
-It exits when no deferred work or coalesced trigger remains, or a pass fails.
-This is delayed, bounded-per-pass work, not a resident daemon; a busy source can keep the worker waiting across passes.
+After the worker accepts the inherited lock, its deadline is its launch time plus twice `sessions.quiet` plus `sessions.push_budget`, including the initial wait and all rechecks (11 minutes 30 seconds with the defaults).
+At the deadline the worker cancels the pass and allows up to 15 seconds for it to finish.
+If the worker is still running, the watchdog preserves recorded outcomes, counts the in-flight pass once as deferred with reason `push_budget`, writes the last-run summary, releases the lock, logs the cutoff and exits.
+The watchdog allows three more seconds for finalization, for a total of up to 18 seconds beyond the deadline (11 minutes 48 seconds from launch with the defaults).
+If storage stalls during watchdog finalization, the worker exits at the end of that grace period and the interrupted run may leave no summary or cutoff log entry.
+A normal finish releases ownership and disarms the watchdog before the command writes its final log and closes the database.
+A `batch_limit` deferral triggers an immediate recheck unless the same pass also found a session that needs a quiet interval.
+The worker delays the recheck by `sessions.quiet` for `not_quiet` or `source_changed` deferrals.
+The worker exits on suspension, on a pass failure, or when no scheduled recheck or coalesced trigger remains.
+Other deferrals, including `push_budget`, can retry on a later eligible trigger.
+A suspended worker records the retry deadline for the next eligible trigger.
 Consent and repository restrictions are rechecked, not widened by a pending trigger.
 The cache's owner-only `push.last-run.json` records start and finish times, pushed, replayed, skipped, deferred and error counts, and any suspension deadline.
 `doctor` prints it as `last push`; both `doctor --json` and `sessions status --json` expose it as `last_push`.
 It contains no transcript text, credentials or session identifiers.
-When sessions end in error, the failure entry in `client.jsonl` lists each error reason and its session count, for example `session sweep failed: invalid_receipt 7`.
+When a worker finishes normally with session errors, its failure entry in `client.jsonl` lists each error reason and its session count, for example `session sweep failed: invalid_receipt 7`.
 
 ## Harnesses
 

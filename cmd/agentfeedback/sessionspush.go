@@ -15,6 +15,9 @@ import (
 	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
+var sweepExit = os.Exit
+var sessionsPushPass = capture.Push
+
 const sessionsPushSynopsis = "sessions push [<harness:id>...] [--due] [--since T] [--dry-run] [--limit N] [--json]"
 
 func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
@@ -34,30 +37,15 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 	var results []capture.PushResult
 	var suspendedUntil *time.Time
 	finished := false
-	summary := func() capture.LastRun {
-		last := capture.LastRun{Started: run.Started(), Finished: nowFunc(), SuspendedUntil: suspendedUntil}
-		for _, result := range results {
-			switch result.Status {
-			case "pushed":
-				last.Pushed++
-			case "replayed":
-				last.Replayed++
-			case "deferred", "suspended":
-				last.Deferred++
-			case "error":
-				last.Errors++
-			default:
-				last.Skipped++
-			}
-		}
-		if retErr != nil && last.Errors == 0 {
-			last.Errors++
-		}
-		return last
-	}
+	ctx := context.Background()
 	if run != nil {
+		run.Watch(nowFunc, sweepExit)
+		defer run.StopWatch()
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, run.Deadline())
+		defer cancel()
 		defer func() {
-			last := summary()
+			last := run.Summary(suspendedUntil, retErr != nil)
 			if !finished {
 				if err := run.Finish(last); err != nil {
 					retErr = errors.Join(retErr, err)
@@ -101,10 +89,13 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		return err
 	}
 	var pushErr error
-	var deadline time.Time
+
 	for {
 		if run != nil {
-			if err := run.Begin(); err != nil {
+			if err := run.Begin(ctx); err != nil {
+				if errors.Is(err, context.DeadlineExceeded) {
+					break
+				}
 				return err
 			}
 		}
@@ -135,27 +126,15 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		if err != nil {
 			return errClientSetup(err)
 		}
-		svc, err := newSessionsService(context.Background(), os.Getenv, stderr)
+		svc, err := newSessionsService(ctx, os.Getenv, stderr)
 		if err != nil {
 			return err
 		}
 		cfg := file.Sessions.config()
-		ctx := context.Background()
-		cancel := func() {}
 		if run != nil {
-			quiet, budget := cfg.Quiet, cfg.PushBudget
-			if quiet <= 0 {
-				quiet = 5 * time.Minute
-			}
-			if budget <= 0 {
-				budget = 90 * time.Second
-			}
-			if deadline.IsZero() {
-				deadline = run.Started().Add(2*quiet + budget)
-			}
-			ctx, cancel = context.WithDeadline(ctx, deadline)
+			run.StartPass()
 		}
-		pass, passErr := capture.Push(ctx, svc.db, c, svc.env, capture.PushOptions{
+		pass, passErr := sessionsPushPass(ctx, svc.db, c, svc.env, capture.PushOptions{
 			Policy: capture.Options{Server: mode.Settings.URL.Value, Quiet: cfg.Quiet, PolicyTTL: cfg.PolicyTTL, Now: nowFunc(), Clock: nowFunc},
 			Config: cfg, Refs: refs, Since: sinceTime, Limit: *limit, DryRun: *dryRun,
 			Machine: mode.Settings.Machine.Value, ClientVersion: clientVersion().Version, WithCwd: file.Context.Cwd, Drop: file.Context.Drop,
@@ -167,7 +146,9 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 				}
 			},
 		})
-		cancel()
+		if run != nil {
+			run.EndPass(pass, passErr)
+		}
 		pushErr = passErr
 		for _, result := range pass {
 			replaced := false
@@ -184,7 +165,9 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		}
 		if run != nil {
 			suspendedUntil = nil
-			policy, policyErr := capture.CachedPolicy(context.Background(), svc.db, c, capture.Options{Server: mode.Settings.URL.Value, Quiet: cfg.Quiet, PolicyTTL: cfg.PolicyTTL, Now: nowFunc(), Clock: nowFunc})
+			readCtx, stopRead := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			policy, policyErr := capture.CachedPolicy(readCtx, svc.db, c, capture.Options{Server: mode.Settings.URL.Value, Quiet: cfg.Quiet, PolicyTTL: cfg.PolicyTTL, Now: nowFunc(), Clock: nowFunc})
+			stopRead()
 			if policyErr == nil && !policy.RetryAt.IsZero() {
 				suspendedUntil = &policy.RetryAt
 			}
@@ -192,32 +175,15 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		if run == nil || pushErr != nil {
 			break
 		}
-		var retryAt time.Time
-		for _, result := range pass {
-			if result.Status != "deferred" {
-				continue
-			}
-			switch result.Reason {
-			case "batch_limit":
-				if retryAt.IsZero() {
-					retryAt = nowFunc()
-				}
-			case "not_quiet", "capture_changed":
-				quiet := cfg.Quiet
-				if quiet <= 0 {
-					quiet = 5 * time.Minute
-				}
-				retryAt = nowFunc().Add(quiet)
-			}
-		}
-		if suspendedUntil != nil || !retryAt.Before(deadline) || !nowFunc().Before(deadline) {
-			if err := run.Finish(summary()); err != nil {
+		retryAt := sweepRetryAt(pass, nowFunc(), cfg.Quiet)
+		if suspendedUntil != nil || !retryAt.Before(run.Deadline()) || !nowFunc().Before(run.Deadline()) {
+			finished = true
+			if err := run.Finish(run.Summary(suspendedUntil, false)); err != nil {
 				return err
 			}
-			finished = true
 			break
 		}
-		again, err := run.Continue(summary(), retryAt)
+		again, err := run.Continue(run.Summary(suspendedUntil, false), retryAt)
 		if !again {
 			finished = true
 		}
@@ -259,6 +225,24 @@ func runSessionsPush(args []string, stdout, stderr io.Writer) (retErr error) {
 		}
 	}
 	return nil
+}
+
+func sweepRetryAt(pass []capture.PushResult, now time.Time, quiet time.Duration) time.Time {
+	var retryAt time.Time
+	for _, result := range pass {
+		if result.Status != "deferred" {
+			continue
+		}
+		switch result.Reason {
+		case "batch_limit":
+			if retryAt.IsZero() {
+				retryAt = now
+			}
+		case "not_quiet", "source_changed":
+			retryAt = now.Add(quiet)
+		}
+	}
+	return retryAt
 }
 
 func sweepFailureReason(results []capture.PushResult) string {

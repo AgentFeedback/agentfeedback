@@ -168,7 +168,7 @@ func Push(ctx context.Context, db *store.DB, c *client.Client, env sessions.Env,
 	}
 	budget := opts.Config.PushBudget
 	if budget <= 0 {
-		budget = 90 * time.Second
+		budget = DefaultPushBudget
 	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()

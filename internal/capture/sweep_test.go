@@ -3,8 +3,11 @@
 package capture
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,7 +16,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/agentfeedback/agentfeedback/v4/internal/sessions"
+	"github.com/agentfeedback/agentfeedback/v4/pkg/client"
 )
 
 func TestSweepChildProcess(t *testing.T) {
@@ -60,7 +67,7 @@ func TestSweepChildProcess(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	suspended := run.Started().Add(time.Hour)
+	suspended := run.Deadline()
 	err = run.Finish(LastRun{
 		Finished: run.Started().Add(time.Second), Pushed: 2, Replayed: 3,
 		Skipped: 4, Deferred: 5, Errors: 6, SuspendedUntil: &suspended,
@@ -330,7 +337,7 @@ func TestSweepPersistsOwnerOnlySummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	suspended := f.now.Add(time.Hour)
+	suspended := f.now.Add(2*f.opts.Config.Quiet + f.opts.Config.PushBudget)
 	want := LastRun{
 		Started: f.now, Finished: f.now.Add(time.Second), Pushed: 2,
 		Replayed: 3, Skipped: 4, Deferred: 5, Errors: 6, SuspendedUntil: &suspended,
@@ -424,4 +431,143 @@ func TestSweepFinishFailureStillReleasesOwnership(t *testing.T) {
 	if err := run.Close(); err != nil {
 		t.Fatalf("Close after Finish is not idempotent: %v", err)
 	}
+}
+
+func newWatchedRun(t *testing.T, exit func(int)) *SweepRun {
+	t.Helper()
+	cache := t.TempDir()
+	lock, held, err := openSweepLock(filepath.Join(cache, "push.lock"))
+	if !held || err != nil {
+		t.Fatalf("lock: %v %v", held, err)
+	}
+	run := &SweepRun{cache: cache, lock: lock, started: time.Now(), deadline: time.Now().Add(time.Second)}
+	run.Watch(time.Now, exit)
+	t.Cleanup(run.StopWatch)
+	return run
+}
+
+type stalledScrubReader struct{ wait func() }
+
+func (r stalledScrubReader) Read([]byte) (int, error) { r.wait(); return 0, io.EOF }
+
+func TestSweepWatchdogStopsStalledPass(t *testing.T) {
+	for _, stage := range []string{"enumeration", "scrubbing", "upload"} {
+		t.Run(stage, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newPushFixture(t)
+				f.basic("capture")
+				exited := make(chan int, 1)
+				run := newWatchedRun(t, func(code int) { exited <- code })
+				run.StartPass()
+				run.EndPass([]PushResult{{SessionKey: "earlier-ok", Status: "pushed"}, {SessionKey: "earlier-error", Status: "error"}}, nil)
+				ctx, cancel := context.WithDeadline(context.Background(), run.Deadline())
+				defer cancel()
+				interrupted := false
+				wait := func() {
+					if interrupted {
+						return
+					}
+					interrupted = true
+					code := <-exited
+					got, err := ReadLastRun(run.cache)
+					if code != 1 || err != nil || got.Pushed != 1 || got.Errors != 1 || got.Deferred != 1 || !got.Finished.Equal(run.Deadline().Add(cooperativeGrace)) || ctx.Err() != context.DeadlineExceeded {
+						t.Fatalf("exit %d summary %+v ctx=%v read=%v", code, got, ctx.Err(), err)
+					}
+					lock, held, err := openSweepLock(filepath.Join(run.cache, "push.lock"))
+					if !held || err != nil {
+						t.Fatalf("cutoff retained lock: %v %v", held, err)
+					}
+					if err := lock.Close(); err != nil {
+						t.Fatal(err)
+					}
+					log, err := os.ReadFile(client.LogPath(run.cache))
+					if err != nil || strings.Count(string(log), "\n") != 1 || !strings.Contains(string(log), "deadline: push_budget") || !strings.Contains(string(log), `"outcome":"error"`) {
+						t.Fatalf("log %q: %v", log, err)
+					}
+				}
+				run.StartPass()
+				switch stage {
+				case "enumeration":
+					f.env.Open = func(path string) (io.ReadCloser, error) { wait(); return os.Open(path) }
+					_, _ = sessions.CaptureCandidates(ctx, f.db, f.env, nil)
+				case "scrubbing":
+					_, _, _ = scrubTranscript(stalledScrubReader{wait}, maxEnvelope)
+				case "upload":
+					f.hook = func(req *http.Request, stage string) (*http.Response, error) {
+						if stage == "begin" {
+							wait()
+							return nil, context.DeadlineExceeded
+						}
+						return nil, nil
+					}
+					_, _ = Push(ctx, f.db, f.client, f.env, f.options("claude-code:capture"))
+				}
+				if !interrupted {
+					t.Fatal("pass did not reach blocked stage")
+				}
+			})
+		})
+	}
+}
+
+func TestSweepWatchdogRetainsReturnedError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		exited := make(chan int, 1)
+		run := newWatchedRun(t, func(code int) { exited <- code })
+		run.StartPass()
+		run.EndPass(nil, errors.New("push failed"))
+		if code := <-exited; code != 1 {
+			t.Fatalf("fatal push exit=%d", code)
+		}
+		last, err := ReadLastRun(run.cache)
+		if err != nil || last.Errors != 1 || last.Deferred != 0 {
+			t.Fatalf("completed pass %+v %v", last, err)
+		}
+	})
+}
+
+func TestSweepNormalFinishDuringGraceStopsTimers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		exited := make(chan int, 2)
+		run := newWatchedRun(t, func(code int) { exited <- code })
+		run.StartPass()
+		<-time.After(time.Until(run.Deadline()))
+		run.EndPass([]PushResult{{SessionKey: "a", Status: "deferred", Reason: "push_budget"}}, nil)
+		if err := run.Finish(run.Summary(nil, false)); err != nil {
+			t.Fatal(err)
+		}
+		<-time.After(cooperativeGrace + finalizationGrace + time.Second)
+		select {
+		case code := <-exited:
+			t.Fatalf("exit after normal finish: %d", code)
+		default:
+		}
+		got, err := ReadLastRun(run.cache)
+		if err != nil || !got.Finished.Equal(run.Deadline()) || got.Deferred != 1 {
+			t.Fatalf("normal summary %+v %v", got, err)
+		}
+	})
+}
+
+func TestSweepWatchdogForcesExitDuringStalledLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := t.TempDir()
+		lock, held, err := openSweepLock(filepath.Join(cache, "push.lock"))
+		if !held || err != nil {
+			t.Fatalf("lock: %v %v", held, err)
+		}
+		run := &SweepRun{cache: cache, lock: lock, started: time.Now(), deadline: time.Now().Add(time.Minute)}
+		logging, release := make(chan struct{}), make(chan struct{})
+		exited := make(chan int, 2)
+		run.watch(time.Now, func(code int) { exited <- code }, func(string, client.Outcome, time.Time, io.Writer) { close(logging); <-release })
+		defer run.StopWatch()
+		defer close(release)
+		<-logging
+		if !time.Now().Equal(run.Deadline().Add(cooperativeGrace)) {
+			t.Fatalf("log started at %v", time.Now())
+		}
+		if code := <-exited; code != 1 || !time.Now().Equal(run.Deadline().Add(cooperativeGrace+finalizationGrace)) {
+			t.Fatalf("forced exit %d at %v", code, time.Now())
+		}
+	})
 }

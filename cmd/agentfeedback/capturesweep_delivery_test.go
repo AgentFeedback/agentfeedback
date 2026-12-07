@@ -153,3 +153,25 @@ func TestFinalHookDeliversAfterExit(t *testing.T) {
 		})
 	}
 }
+
+func TestSweepRecheckTiming(t *testing.T) {
+	now := time.Unix(100, 0)
+	quiet := 5 * time.Minute
+	for _, tc := range []struct {
+		reasons []string
+		want    time.Time
+	}{
+		{[]string{"batch_limit"}, now},
+		{[]string{"source_changed", "batch_limit"}, now.Add(quiet)},
+		{[]string{"batch_limit", "not_quiet"}, now.Add(quiet)},
+		{[]string{"push_budget"}, time.Time{}},
+	} {
+		var pass []capture.PushResult
+		for _, reason := range tc.reasons {
+			pass = append(pass, capture.PushResult{Status: "deferred", Reason: reason})
+		}
+		if got := sweepRetryAt(pass, now, quiet); !got.Equal(tc.want) {
+			t.Errorf("%v: got %v want %v", tc.reasons, got, tc.want)
+		}
+	}
+}

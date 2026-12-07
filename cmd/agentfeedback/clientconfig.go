@@ -102,10 +102,10 @@ func (s sessionsConfig) config() capture.Config {
 		batch = 5
 	}
 	return capture.Config{
-		Quiet:      duration(s.Quiet, 5*time.Minute),
+		Quiet:      duration(s.Quiet, capture.DefaultQuiet),
 		PolicyTTL:  duration(s.PolicyTTL, 5*time.Minute),
 		PushBatch:  batch,
-		PushBudget: duration(s.PushBudget, 90*time.Second),
+		PushBudget: duration(s.PushBudget, capture.DefaultPushBudget),
 	}
 }
 

@@ -745,3 +745,22 @@ func TestPushPreviewUTF8AndMetadataScrub(t *testing.T) {
 		t.Fatal("capture origin")
 	}
 }
+
+func TestForegroundPushBudgetPreservesSuspensionWriteFailure(t *testing.T) {
+	f := newPushFixture(t)
+	f.basic("capture")
+	f.hook = func(req *http.Request, stage string) (*http.Response, error) {
+		if stage == "begin" {
+			f.now = f.now.Add(DefaultPushBudget)
+			if err := f.db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			return boundaryResponse(429, "{}", ""), nil
+		}
+		return nil, nil
+	}
+	out, err := Push(context.Background(), f.db, f.client, f.env, f.options("claude-code:capture"))
+	if err == nil || err.Error() != "sessions: could not suspend capture policy" || len(out) != 1 || out[0].Reason != "rate_limited" {
+		t.Fatalf("suspension write: %+v, %v", out, err)
+	}
+}

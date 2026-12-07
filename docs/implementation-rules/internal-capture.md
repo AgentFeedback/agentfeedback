@@ -74,6 +74,12 @@ The failed sweep log groups final per-session errors by reason code and records 
   The control environment marker alone is not sufficient.
 - **`AcceptSweep` unsets the control environment variable before `Push` runs.**
   No subprocess of `Push` may receive the control marker.
+- **The detached worker arms its deadline watchdog from the launcher's lock metadata before waiting or opening the session store.**
+  The pass context expires at the launch deadline, and the independent watchdog fires 15 seconds later if normal cancellation has not finished.
+  It uses completed passes’ recorded outcomes and counts an interrupted pass once as deferred, even when a synchronous read or scrub prevents identifying a session.
+  The timer and the normal finish share the lock guard so only the owner writes the summary.
+  Before taking that guard, the watchdog arms an independent three-second exit timer so a stalled summary or log write cannot retain the process.
+  A reserved revision is reused for the same fingerprint, and the persisted manifest lets a retry discover acknowledged parts or a completed upload after an interruption.
 - **A `SweepRun` stays open for the whole `Push` call, including policy refresh and outcome recording.**
   It owns the inherited lock until `Finish` or `Close`.
 - **`Finish` writes the run summary by owner-only atomic rename before releasing ownership, and releases the lock even when the write fails; `ReadLastRun` reads only a complete summary, never partial progress.**
