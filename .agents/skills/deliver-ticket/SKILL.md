@@ -19,7 +19,7 @@ license: MIT
 metadata:
   author: "foae"
   template: adopt-deliver-ticket
-  template_version: "1.10.0"
+  template_version: "1.12.0"
   adopted: "2026-09-27"
 ---
 
@@ -123,6 +123,30 @@ impossible: Phases 11 and 12 are skipped.
   A question that a file, a test run or the ticket's comments can answer is
   never asked. The stops the gate policy names (Phase 9's low-confidence
   stop among them) remain; this rule governs everything outside them.
+- **A recorded decision is not an assumption you may replace.** What the
+  repo records (the design doc the ticket names, the entries of
+  `project.decision_records`) binds the delivery like the ticket does.
+  Before the interview, a plan that would depart from one is a Phase 3
+  question: the user decides, and a decision the user changes is corrected
+  in its record in the same change. From the interview until the change
+  lands (Phases 4 to 9):
+  - **A wrong fact.** The code shows the doc wrong on a name, a path, a
+    signature or a count, and correcting it leaves what the decision
+    promises unchanged: correct the doc in the same change and say so in
+    the delivery summary.
+  - **A decision that cannot hold.** It cannot be built as recorded,
+    building it would break another recorded decision, or new evidence shows
+    it wrong (a fact it did not weigh, shown in the code or the data): do
+    not design around it. Move the ticket to `tracker.states.blocked` when
+    the tracker has one, with the Phase 0 step 4 comment (resume at Phase 2,
+    and the state it left) naming the decision, where it is recorded and the
+    evidence against it, and end the run with a report. The user chooses its
+    replacement; a delivery never does.
+
+  A valid finding against the plan agreed in the interview stays Phase 9's
+  conditional stop. Once the change has landed, Phases 11 and 12 run their
+  own recovery first; a decision the deploy disproved goes in the ticket
+  comment and the report.
 - **Keep end-to-end tests simple.** Prove behaviour with unit and
   integration tests that mock the collaborators the project does not own.
   Write a true end-to-end test only when the repo already has an easy,
@@ -185,6 +209,7 @@ hardcoded here; the table shows where they go.
 | Plan interview (Phase 3) | Always when `policy.interview` is `always`; when `conditional`, only when Phase 3 step 0 finds a trigger. In a batch run it happens **once**, for every ticket together, before the first ticket starts | sidecar `policy.interview`; "interview me" |
 | Required gate (Phases 6 and 9) | When a required gate cannot run on this machine and no CI check on the PR runs it (always the case when `pr.state` is skipped or impossible). A gate that runs and fails is fixed per Phase 6, never a stop | none |
 | Review-fix direction (Phase 9) | Only when a valid finding contradicts the agreed plan or your confidence is low | none |
+| Recorded decision cannot hold (Phases 4 to 9, until the change lands) | When a decision the repo records (the ticket's design doc, `project.decision_records`) cannot be built as recorded, would break another recorded decision, or is shown wrong by new evidence: the ticket moves to `blocked` and the run ends with a report; a batch continues with the next ticket. A wrong fact in a doc is corrected in the same change, never a stop | none |
 | Merge (Phase 10) | Stops when `policy.merge` is `pause`, or the user said "pause before merge". `pr.required_approvals` > 0 is a **wait**, not a stop | sidecar `policy.merge` |
 | Deploy (Phase 11, or before merge/push when `deploy.merge_deploys`) | `declined` skips deploy and watch without asking again (the ticket then does not reach done); with `merge_deploys` it ends the run before the merge/push instead. `deferred` (`deploy.on_request` with no request) skips them too, and the ticket does reach done. `approved` proceeds. `pending` (an unanswered question or a "pause before deploy" checkpoint) stops and asks once. A yes **is** the human authorisation this gate exists to obtain, for this run only; it never changes the sidecar. In a batch run the deploy happens once, after the last ticket lands | sidecar `deploy.auto`, `deploy.on_request`; a refusal overrides both |
 | Pre-deploy gates (Phase 11, or Phase 10 step 4 with `merge_deploys`) | A failing command in `deploy.gates` blocks the deploy. One fix-forward round is allowed when the cause is in this run's landed changes and the fix is small; otherwise the run ends with the change landed and the deploy not done, and the report says why | none |
@@ -329,6 +354,9 @@ the batch stands and which answers belong to which ticket.
    - `blocked`: Phase 3 confirms the impediment cleared (step 1); then move
      the ticket back to the state the comment names and resume at the phase
      it names, reusing the posted plan: no re-plan, no new plan comment.
+     The exception is a ticket blocked on a recorded decision (its comment
+     names the decision): resume at Phase 2, plan again against the record
+     as it now stands, and post the new plan.
    - `in_progress` without such a comment: read the plan comment and the
      branch, and resume at the first incomplete phase.
    - `in_review`: if the change already landed, resume at Phase 11, or at
@@ -383,8 +411,8 @@ Per sidecar (`workspace`):
 0. **Decide whether the interview runs.** With `policy.interview: always`
    it always runs; go to step 1. With `conditional` it runs when any of
    these holds: (a) Phase 2 recorded a genuine design decision the ticket,
-   the repo and its docs do not settle, or a point where your confidence is
-   low; (b) the panel question fires (step 2); (c) a deploy question is due
+   the repo and its docs do not settle, a plan that would contradict a
+   recorded decision, or a point where your confidence is low; (b) the panel question fires (step 2); (c) a deploy question is due
    (step 3); (d) the ticket is `blocked` and its impediment must be
    confirmed cleared (step 1); (e) the invocation says "interview me";
    (f) the run is a batch.
@@ -533,7 +561,9 @@ harness has none) and say so in the wrap-up.
    SKILL.md exactly for the launch recipe of your harness, the review root
    (the workspace path: the worktree in worktree mode, the main checkout in
    in-place mode), the caller-model variable, and the mandatory prompt
-   footer. It is direct-invocation only, so a skill tool may refuse it or
+   footer. Give the prompt the requirement that skill's step 3 asks for:
+   the ticket's acceptance criteria, and the paths of the design doc and
+   the decision records the plan read. It is direct-invocation only, so a skill tool may refuse it or
    not list it: read that SKILL.md by path and follow it; the panel
    recorded in Phase 3 is the user's request for this run. Launch it in
    the background; it takes several minutes and a foreground call that dies
@@ -541,8 +571,8 @@ harness has none) and say so in the wrap-up.
 2. If it is absent and `review.allow_harness_fallback` is true and the
    harness has reviewer subagents: launch at least one, preferably two,
    independent read-only reviewer subagents against the same SHA and range,
-   with the same light prompt (what changed, why, files, design intent, focus
-   on correctness). Name the degraded coverage in the wrap-up. If the flag is
+   with the same light prompt (what changed, why, files, design intent, the
+   ticket's acceptance criteria, focus on correctness). Name the degraded coverage in the wrap-up. If the flag is
    false, or the harness has no subagents, this is a conditional stop: ask
    whether to proceed on your own single review, wait for a machine with the
    panel, or skip review for this run, recommendation first.
@@ -558,10 +588,25 @@ harness has none) and say so in the wrap-up.
 1. Validate every finding against the actual code at HEAD. Categorise valid,
    invalid, acknowledged. Cross-referenced findings carry more weight;
    scrutinise singletons. Reason over the evidence, never the paraphrase.
+   Two kinds of correct finding are acknowledged, not valid, whichever
+   reviewer raised them:
+   - one about an input or state you can show cannot occur: you checked
+     every producer and can name what rules it out. Not finding a producer
+     is not evidence, and an open case is step 3's low-confidence stop.
+     Anything crossing a trust boundary, any failure a dependency can
+     return and any state the code reaches by itself (concurrent runs, a
+     partial failure, a retry) count as produced;
+   - one that reopens a decision the user made or the repo records, without
+     a fact the decision did not weigh.
+
+   `adv-review`'s step 6 has the full rule. Name each in the delivery
+   summary with its reason. Settle step 3's stop and the hard rule's stop
+   on a recorded decision before step 2 fixes anything.
 2. Fix the valid ones, follow Phase 6's generated-render preparation when
    applicable, and **re-run every gate in `gates.commands`** on the fixed tree
    (skip when `gates.state` is not live, as in Phase 6), then commit any
-   remaining changes once they pass; do not create an empty commit. Push once only when PR flow is live; otherwise
+   remaining changes once they pass; do not create an empty commit. Push once
+   only when PR flow is live; otherwise
    defer the push to Phase 10. Acknowledge out-of-scope or infrastructure
    findings with a reason instead of expanding the PR. Capture the new head
    SHA; Phase 10 requires the gates (and CI, where it exists) green on
@@ -569,7 +614,10 @@ harness has none) and say so in the wrap-up.
    that cannot run here applies to the re-run too.
 3. **Conditional stop**: if a valid finding contradicts the agreed plan or you
    are not confident whether it is valid, ask the user with your
-   recommendation first. Otherwise do not stop.
+   recommendation first. Otherwise do not stop. A finding that brings new
+   evidence against a decision the repo records is the hard rule's stop
+   instead: score the reviewers (step 4), fix nothing, and move the ticket
+   to `blocked`.
 4. Score the reviewers if the review skill asks for it (see its SKILL.md).
 5. A blocking bot review you fix gets re-reviewed after the push; wait for
    the new review rather than overriding.
