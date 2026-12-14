@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #   "jsonschema==4.26.0",
-#   "pyyaml==6.0.3",
+#   "pyyaml==6.0.4",
 #   "rfc3339-validator==0.1.4",
 # ]
 # ///

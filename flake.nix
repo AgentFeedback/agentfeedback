@@ -16,7 +16,7 @@
             # Updated to the release version before tagging; untagged development is explicit.
             version = "4.8.0";
             src = self;
-            vendorHash = "sha256-Yl0GExFu8q1ji7jnwMx+0I4xonCYmgYGXDzG9C1rd+o=";
+            vendorHash = "sha256-PiQZ9JgorDnhxy7lIF1RmiZ6BYWbzgPckL9xCLuCvWU=";
             subPackages = [ "cmd/agentfeedback" ];
             ldflags = [ "-s" "-w" "-X main.version=${version}" "-X main.commit=${self.rev or self.dirtyRev or "unknown"}" ];
             meta = {
