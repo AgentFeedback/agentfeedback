@@ -14,7 +14,7 @@
           default = pkgs.buildGo127Module rec {
             pname = "agentfeedback";
             # Updated to the release version before tagging; untagged development is explicit.
-            version = "4.8.0";
+            version = "4.8.1";
             src = self;
             vendorHash = "sha256-PiQZ9JgorDnhxy7lIF1RmiZ6BYWbzgPckL9xCLuCvWU=";
             subPackages = [ "cmd/agentfeedback" ];

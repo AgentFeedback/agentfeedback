@@ -266,6 +266,16 @@ Rewrite relative document links as absolute URLs under `https://github.com/Agent
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.
 
+## v4.8.1 — Dependency refresh
+
+Refreshes the SQLite driver, MCP SDK, OpenAPI library and Go networking and terminal modules, plus the PyYAML dependency used by the contract checks.
+The release documentation clarifies how to preserve harness choices when upgrading, and the session reference clarifies which receipt identifier the client keeps.
+
+No API, configuration or database changes.
+Upgrade by replacing the binary or image.
+
+Built with GoReleaser 2.20.6.
+
 ## v4.8.0 — Session push fixes and nested-harness attribution
 
 Session push works against servers that follow the API contract: the client accepts the integer submission ID in an upload's completion receipt, where it previously rejected every completed upload as `invalid_receipt`.
