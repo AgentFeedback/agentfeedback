@@ -58,9 +58,15 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           version=${RELEASE_TAG#v}
-          output=$(npx --yes "@agentfeedback/cli@$version" version)
-          printf '%s\n' "$output"
-          [[ "$output" == "agentfeedback $version "* ]]
+          for attempt in {1..40}; do
+            if output=$(npm_config_cache="$RUNNER_TEMP/npm-$attempt" npx --yes "@agentfeedback/cli@$version" version); then
+              printf '%s\n' "$output"
+              [[ "$output" == "agentfeedback $version "* ]]
+              exit
+            fi
+            sleep 15
+          done
+          exit 1
 
   pypi:
     runs-on: ubuntu-latest
@@ -101,6 +107,7 @@ jobs:
       - name: Run published CLI through pipx
         shell: bash
         env:
+          PIPX_HOME: ${{ runner.temp }}/pipx
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           python -m pip install pipx

@@ -116,6 +116,7 @@ Listing changes ship with a new release; do not republish an existing version to
 
 Stable versions publish under `latest`; `X.Y.Z-rc.N` publishes under `next` without changing `latest`.
 The `npm-smoke` job runs the exact published version through npx on Ubuntu, macOS and Windows and checks its version output.
+It tries for ten minutes, each time with an empty npm cache, because the registry can accept a version before it serves it.
 Link that workflow run when verifying a newly enabled channel.
 
 Before the first release, configure each of the seven packages on npm: Settings → Trusted Publisher → GitHub Actions, owner `AgentFeedback`, repository `agentfeedback`, workflow filename `publish.yml`, environment blank, and allow direct `npm publish`.
@@ -148,6 +149,7 @@ These checks establish asset integrity, not independent authenticity: checksums 
 Both execute the binary inside the wheel, never a command found on `PATH` or downloaded at runtime.
 Tags `vX.Y.Z-rc.N` map to PEP 440 `X.Y.ZrcN`; the binary itself still reports `X.Y.Z-rc.N`.
 The `pypi-smoke` job checks that exact version through pipx on Ubuntu, macOS and Windows after publication.
+It gives pipx a private `PIPX_HOME`, because pipx refuses the shared `/opt/pipx` of the hosted Ubuntu runner.
 Use `--spec` because the distribution is `agentfeedback-cli` but its executable is `agentfeedback`.
 
 Every wheel has Python/ABI tags `py3-none` and requires Python 3.8 or later:
