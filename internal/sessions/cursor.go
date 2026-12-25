@@ -273,6 +273,6 @@ func (r cursorReader) load(env Env, c candidate) (*transcript, error) {
 	if err := cursorIndexUnchanged(env, c); err != nil {
 		return nil, err
 	}
-	t.start, t.end = c.mtime, c.mtime
+	t.seen(c.mtime)
 	return t, nil
 }

@@ -81,6 +81,11 @@ func TestCursorSyntheticListGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			for _, s := range l.Sessions {
+				if s.Start.Location() != time.UTC || s.End.Location() != time.UTC {
+					t.Fatalf("%s: start %v and end %v are not UTC", s.Ref, s.Start, s.End)
+				}
+			}
 			got, err := json.MarshalIndent(l, "", "  ")
 			if err != nil {
 				t.Fatal(err)
