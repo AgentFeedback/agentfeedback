@@ -311,7 +311,7 @@ The hosted package-publishing workflow and its registry smoke checks are the onl
 
 `just ci`:
 
-1. The Go toolchain is the `toolchain` line of `go.mod`.
+1. The Go toolchain is the `toolchain` line of `go.mod`: unless `GOTOOLCHAIN` is set, the recipe sets it to that line, so a newer `go` on the host downloads and runs the pinned one.
 2. `just check` (gofmt, go vet, go mod tidy, build) clean, and it rewrote no file: commit what it changed.
 3. `just staticcheck` clean.
 4. No generated render has uncommitted edits, `just skills` leaves every checked-in render unchanged (the skills, the plugin bundle, both marketplace manifests, `docs/recipes/`), and `claude plugin validate --strict` passes on `plugins/agentfeedback` and the repository root (skipped with a note when `claude` is not on the host's PATH).

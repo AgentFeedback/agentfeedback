@@ -119,6 +119,7 @@ ci:
     #!/usr/bin/env bash
     set -euo pipefail
     want=$(sed -n 's/^toolchain //p' go.mod)
+    export GOTOOLCHAIN=${GOTOOLCHAIN:-$want}
     if [ "$(go env GOVERSION)" != "$want" ]; then
         echo "just ci: go is $(go env GOVERSION), go.mod pins $want; update tests/ci/Dockerfile or go.mod so they agree" >&2
         exit 1
