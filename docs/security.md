@@ -152,6 +152,7 @@ Opt-in only: the full working directory, which holds the home path and so the us
 Never collected: the username or home path (except through that opt-in), IP or MAC addresses, serial numbers, other processes, files other than `.git` metadata and `.agentfeedback.toml`, and environment variables not on the allow-list.
 The `[collect]` table in `config.toml` and a repository's `.agentfeedback.toml` can only narrow this.
 Even so, a remote, a branch or a hostname can reveal private repository names and internal hosts, and report prose holds whatever the agent wrote.
+The same goes for `friction_target`: the agent writes its repository URL and error line, so neither collection narrowing nor the stripping of a collected remote applies to them.
 
 `submit <kind> --scrub`, and any submission whose `context.origin` is `session-scan`, replaces known secret formats in every string value of the body (summary, payload, context, any other member) with `[REDACTED:<class>]` before checking or sending;
 member names are never changed, and a non-empty string under a secret-named member (`password`, `token`, `api_key`, `client_secret` and similar) is redacted whole.

@@ -26,6 +26,27 @@ agentfeedback submit friction --stdin <<'JSON'
 }
 JSON
 ```
+
+Coding agent, after one exact error stopped it and it knows which repository
+has to change:
+
+```bash
+agentfeedback submit friction --stdin <<'JSON'
+{
+  "summary": "make setup fails on a fresh clone because .env.example is missing",
+  "category": "tooling",
+  "suggested_fix": "Commit .env.example.",
+  "friction_target": {
+    "kind": "repo",
+    "component": "example-app",
+    "repository": "github.com/example/example-app",
+    "operation": "make setup",
+    "diagnostic": "cp: cannot stat '.env.example': No such file or directory"
+  },
+  "model": "<your model id>"
+}
+JSON
+```
 <!-- end -->
 <!-- only: http -->
 Coding agent without the binary, after a test run failed on a busy port:
@@ -44,6 +65,15 @@ Research agent, after a data portal's search ignored its date filter:
 Coding agent, after a test run failed on a busy port:
 `submit_feedback` with `kind` `friction`, `summary` "make test needs port 5432
 free and says nothing when it is taken", `category` `tooling`.
+
+Coding agent, after one exact error stopped it and it knows which repository
+has to change:
+`submit_feedback` with `kind` `friction`, `summary` "make setup fails on a
+fresh clone because .env.example is missing", and `payload` `{"category":
+"tooling", "friction_target": {"kind": "repo", "component": "example-app",
+"repository": "github.com/example/example-app", "operation": "make
+setup", "diagnostic": "cp: cannot stat '.env.example': No such file or
+directory"}}`.
 
 Support agent, after the help-desk search returned archived articles only:
 `submit_feedback` with `kind` `friction`, `summary` "Help-desk search returns

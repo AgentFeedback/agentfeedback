@@ -44,10 +44,26 @@
           "span":    { "type": "string", "description": "opaque position in the source, such as a session digest span" }
         }
       }
+    },
+    "friction_target": {
+      "type": "object",
+      "description": "What has to change and the exact error that says so, for a report that one exact error caused. Every member is a string; a server that groups reports can put the same failure together by it.",
+      "additionalProperties": true,
+      "properties": {
+        "kind":       { "type": "string", "enum": ["repo", "package", "harness_component", "external_skill", "machine_runtime", "upstream_service"], "description": "what sort of thing has to change" },
+        "component":  { "type": "string", "description": "one common name of what has to change: the repository without its owner, the registry name of a package, or the product name of a harness, skill, runtime or service" },
+        "repository": { "type": "string", "description": "host and path of the repository's remote, such as github.com/example/example-app, for kind repo" },
+        "identity":   { "type": "string", "description": "another canonical identifier, when the name alone is not one" },
+        "operation":  { "type": "string", "description": "the command the agent ran, or the action, without flags, paths or values" },
+        "error_code": { "type": "string", "description": "code the tool printed, when it is not in the diagnostic" },
+        "diagnostic": { "type": "string", "description": "the one error line that says what went wrong, copied exactly, with the home directory as ~" },
+        "version":    { "type": "string", "description": "version of the component" }
+      }
     }
   },
   "examples": [
     { "category": "documentation", "details": "Step 3 says --init; the flag was removed in 3.0.", "suggested_fix": "Drop the flag from the README.", "fix_status": "applied", "fix_ref": "example@a1b2c3d", "severity": "low" },
-    { "category": "tooling", "details": "The test command failed three times on the same missing fixture directory.", "evidence": [ { "tool": "bash", "command": "go test ./pkg/store", "error": "exit 1: no such file or directory", "count": "3", "at": "2026-10-07T09:58:12Z", "span": "s12" } ] }
+    { "category": "tooling", "details": "The test command failed three times on the same missing fixture directory.", "evidence": [ { "tool": "bash", "command": "go test ./pkg/store", "error": "exit 1: no such file or directory", "count": "3", "at": "2026-10-07T09:58:12Z", "span": "s12" } ] },
+    { "category": "tooling", "details": "make setup copies .env.example, which is not in the repository.", "suggested_fix": "Commit .env.example.", "friction_target": { "kind": "repo", "component": "example-app", "repository": "github.com/example/example-app", "operation": "make setup", "diagnostic": "cp: cannot stat '.env.example': No such file or directory" } }
   ]
 }

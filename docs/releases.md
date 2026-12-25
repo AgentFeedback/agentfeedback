@@ -7,7 +7,7 @@ Read it when you cut or check a release, or need what changed in a version and h
 
 Source releases are annotated, immutable `vMAJOR.MINOR.PATCH` tags, with `-rc.N` pre-releases before a stable one ([Tags](#tags)): patch for compatible fixes, docs and dependency updates; minor for compatible features; major for breaking API or operational contracts.
 Every delivered change belongs to a release.
-The two skills carry their own `version` in their `SKILL.md`; bump one only when its command contract changes.
+The two skills carry their own `version` in their `SKILL.md`; bump one only when the commands or rules it teaches change.
 The `agentfeedback` skill's `SKILL.md` is generated: its version is in `internal/skillgen/source/skill.json`, and `just skills` renders it.
 
 Maintainers decide when to cut a release, by hand, when they judge `main` ready; landed changes never trigger one.

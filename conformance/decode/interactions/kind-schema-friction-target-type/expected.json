@@ -1,0 +1,10 @@
+{
+  "row": "friction friction_target that is not an object: a violation warns and is stored as sent",
+  "status": 201,
+  "warnings": [
+    {
+      "code": "type_mismatch",
+      "pointer": "/payload/friction_target"
+    }
+  ]
+}

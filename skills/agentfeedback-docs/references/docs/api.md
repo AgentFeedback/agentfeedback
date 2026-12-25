@@ -103,6 +103,8 @@ Hosted reads require a `read`-scoped key and mutations require `process`; the ba
 A submission is any JSON object.
 The server never rejects a body for its shape: the [envelope schema](../schemas/envelope.v1.json) describes what is stored after inference, and deviations are normalised and reported as warnings.
 The envelope members are `kind`, `schema_version`, `key`, `summary`, `machine`, `model`, `harness`, `project`, `occurred_at`, `context` and `payload`; `payload` is validated as a guide against the kind schema when the server ships one ([`friction`](../schemas/kinds/friction.v1.json), [`review`](../schemas/kinds/review.v1.json)).
+A `friction` payload can carry `friction_target`, an object of strings that says what has to change and quotes the exact error, so that a server that groups reports puts the same failure together.
+Its members are in the `friction` schema; a value outside the schema warns and is stored as sent.
 The stored record adds `id`, `uid` (a UUIDv7), `content_hash`, `created_at`, the processing fields and `redacted_at` (the `Submission` schema in [openapi.yaml](openapi.yaml)).
 
 **Decoding and inference.**
@@ -815,7 +817,7 @@ Applies to this contract: [openapi.yaml](openapi.yaml), the schemas under [`sche
 Producers and consumers can rely on it.
 
 - Additive changes never bump a kind's `schema_version`: a new optional payload member, a new `context` key, a new documented value of an existing member.
-  `friction` `evidence[]` and the `context` keys `origin`, `detector` and `session_harness` are such additions to version 1.
+  `friction` `evidence[]` and `friction_target`, and the `context` keys `origin`, `detector` and `session_harness` are such additions to version 1.
 - A `schema_version` bump means a member changed meaning or shape.
   The new version is a new schema file beside the old one; a server that does not ship a version stores its payload unvalidated with an `unknown_schema_version` warning.
 - Unknown fields are stored, never rejected: an unknown payload member of a kind the server ships a schema for is kept with an `unknown_field` warning (a kind without one is stored unvalidated with `no_schema`), an unknown top-level member is moved into `payload`, an unknown `context` key is kept as sent.

@@ -1,0 +1,15 @@
+{
+  "row": "friction friction_target is a guide: a violation warns and is stored as sent",
+  "status": 201,
+  "note": "A kind outside the enum is out_of_range; a number where a string belongs is a type mismatch.",
+  "warnings": [
+    {
+      "code": "out_of_range",
+      "pointer": "/payload/friction_target/kind"
+    },
+    {
+      "code": "type_mismatch",
+      "pointer": "/payload/friction_target/version"
+    }
+  ]
+}

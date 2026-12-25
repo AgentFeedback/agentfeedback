@@ -57,7 +57,7 @@ var envelopeTypes = map[string]map[string]any{
 	"project":        prop("string", "project or repository name"),
 	"occurred_at":    {"type": "string", "format": "date-time", "description": "RFC 3339 time of the event; defaults to the time of the call"},
 	"context":        {"type": "object", "description": "string-valued metadata such as git_branch or git_commit"},
-	"payload":        {"type": "object", "description": "kind-specific body; friction: category, details, suggested_fix"},
+	"payload":        {"type": "object", "description": "kind-specific body; friction: category, details, suggested_fix, friction_target"},
 }
 
 func submitSchema(preset bool) map[string]any {
@@ -140,7 +140,8 @@ var (
 
 const submitDescription = "File feedback at the end of a task when something slowed you down: a missing or wrong doc, " +
 	"a tool that behaved unlike its name, stale config, several attempts at something that should have been written down. " +
-	`Send kind "friction", a one-line summary (required) and payload {category, details, suggested_fix}. ` +
+	`Send kind "friction", a one-line summary (required) and payload {category, details, suggested_fix}; ` +
+	`add friction_target to the payload only when one exact error stopped you and you know what has to change. ` +
 	"Never include credentials, tokens or private data. Returns the stored submission and any warnings; " +
 	"an identical retry returns the existing row."
 

@@ -298,7 +298,8 @@ On macOS with Nix installed, run `nix build` and `nix run . -- version` natively
   A changed Dockerfile is a new image tag, `AF_CI_IMAGE_REBUILD=1` rebuilds from fresh base layers, and `ci-host` fails when the image's Go differs from `go.mod`'s `toolchain`.
 - **Compatibility.**
   Everything in API 1.0 keeps working.
-  Additive changes bump the API minor in `docs/openapi.yaml`'s `info.version` and api.md's version line and "Changes" section; anything else is a major release.
+  An added route, parameter or response member bumps the API minor in `docs/openapi.yaml`'s `info.version` and api.md's version line and "Changes" section; an added kind-payload member does not ([version axes](api.md#version-axes)).
+  Anything that changes or removes one is a major release.
   A server change that breaks older clients also raises `core.ClientMinVersion`, which `/api/v1/meta` serves as `client.min_version`.
 
 ## Verification before you are done

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -988,6 +989,25 @@ func TestRun_FlagErrorPrintedOnce(t *testing.T) {
 		if out := lastJSONLine(t, r.stdout); out["status"] != "error" {
 			t.Fatalf("%v: %+v", args, r)
 		}
+	}
+}
+
+func TestSkillStdinExamplesAreValid(t *testing.T) {
+	isolate(t)
+	skill := runCLI(t, "", "skill", "render", "skill-md").stdout
+	bodies := regexp.MustCompile(`(?s)submit friction --stdin <<'JSON'\n(.*?)\nJSON\n`).FindAllStringSubmatch(skill, -1)
+	targets := 0
+	for _, m := range bodies {
+		r := runCLI(t, m[1], "submit", "friction", "--stdin", "--dry-run")
+		if r.code != 0 || lastJSONLine(t, r.stdout)["outcome"] != "valid" {
+			t.Fatalf("%s\n%+v", m[1], r)
+		}
+		if strings.Contains(m[1], `"friction_target"`) {
+			targets++
+		}
+	}
+	if targets == 0 {
+		t.Fatal("no example shows friction_target")
 	}
 }
 

@@ -29,8 +29,9 @@ JSON
 ```
 
 The members above have flags of the same name with dashes (`--suggested-fix`,
-`--fix-status`, `--fix-ref`, `--project`); `context` goes in the stdin JSON,
-or one pair per repeatable `--context key=value` flag.
+`--fix-status`, `--fix-ref`, `--project`); `friction_target` and `context` go
+in the stdin JSON, and `context` also as one pair per repeatable
+`--context key=value` flag.
 `--dry-run` prints the body that would be sent and outcome `valid`, and sends
 nothing.
 `--scrub` replaces known secret formats (keys, tokens, private keys, URL
