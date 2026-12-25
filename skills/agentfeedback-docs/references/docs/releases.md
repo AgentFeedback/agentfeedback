@@ -266,6 +266,17 @@ Rewrite relative document links as absolute URLs under `https://github.com/Agent
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.
 
+## v4.9.0 — Friction reports can name what has to change
+
+Friction reports can carry `friction_target`, an object that names what has to change (its kind, component, repository, operation and exact error line), so a server that groups reports can put the same failure from two machines together.
+The `agentfeedback` skill (version 5.2) says when to send it and when to leave it out, `agentfeedback prime` and the MCP `submit_feedback` description mention it, and the friction guide schema describes its members.
+Local and self-hosted servers store it like any other payload member and do not group reports.
+
+No API, configuration or database changes: the member is optional, a value that breaks its guide only adds a warning, and older clients and servers keep working.
+Upgrade by replacing the binary or image, then run `agentfeedback install <harness>` again for each harness in use to refresh the installed skill.
+
+Built with GoReleaser 2.20.7.
+
 ## v4.8.1 — Dependency refresh
 
 Refreshes the SQLite driver, MCP SDK, OpenAPI library and Go networking and terminal modules, plus the PyYAML dependency used by the contract checks.
