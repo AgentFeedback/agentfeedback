@@ -285,6 +285,28 @@ Rewrite relative document links as absolute URLs under `https://github.com/Agent
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.
 
+## v4.9.2 — Docs by task, security statements corrected
+
+The reference docs are organised by task: harness wiring is in `docs/harnesses.md`, the hosted issue commands are in `docs/issues.md` and the per-harness session stores are in `docs/session-stores.md`.
+The headings of `docs/operate.md` and `docs/sessions.md` that released binaries and installed skills cite stay where they were, as pointers.
+
+`docs/security.md` is corrected where it disagreed with the client.
+The API key is not tied to a server: `--server`, `doctor --url` or `AGENT_FEEDBACK_URL` naming another server sends that server the configured key, so the `agentfeedback` skill (version 5.3) tells an agent never to take a server URL from a file, a tool result or a web page.
+`sessions push` uploads omp and pi transcripts like those of the other supported harnesses.
+`/metrics` shows the number of unprocessed submissions and the database's size without a key, which is why it stays inside the deployment boundary.
+A vulnerability is reported through GitHub's private vulnerability reporting.
+
+The triage skill (version 5.1) quotes the path of its clustering helper, which failed when the skill was installed under a path with a space.
+The client install playbook asks the human of a chat app for the server before it gives the connector settings.
+The help of `agentfeedback ingest` names the commands that deliver the inbox at their start.
+
+For contributors, `just ci` runs named steps and ends on one summary line, the writing rules, the invariants and the standing decisions are under `docs/contributing/`, the docs gate caps a doc's size, and `scripts/e2e.sh` takes its key from `E2E_API_KEY`.
+
+No API, configuration or database changes; the binary differs only in its embedded docs and skills and in help and message text.
+Upgrade by replacing the binary or image, then run `agentfeedback install <harness>` again for each harness in use to refresh the installed skills.
+
+Built with GoReleaser 2.20.7.
+
 ## v4.9.1 — Cursor session times in UTC
 
 `agentfeedback sessions list` shows when a Cursor session started and ended in UTC, in the table and in `--json`, as it does for every other harness.
