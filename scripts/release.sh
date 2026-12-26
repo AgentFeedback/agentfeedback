@@ -95,7 +95,7 @@ done
 docker buildx version >/dev/null || die "docker with buildx is required for the images and the playbook gate"
 # docs/implementation-rules/scripts.md#releasesh
 docker login ghcr.io </dev/null >/dev/null 2>&1 ||
-    die "docker has no working login for ghcr.io; run docker login ghcr.io with a token that can write packages"
+    die "docker has no working login for ghcr.io; run docker login ghcr.io with a token that can write packages (docs/releases.md#registry-login has the commands)"
 have=$(goreleaser --version | awk '$1 == "GitVersion:" { print $2 }')
 # docs/releases.md#versioning-and-publication
 IFS=. read -r min_major min_minor min_patch <<< "$goreleaser_min_version"

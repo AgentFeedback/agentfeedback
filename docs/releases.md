@@ -6,6 +6,7 @@ Read it when you cut or check a release, or need what changed in a version and h
 | Section | Read when |
 |---|---|
 | [Versioning and publication](#versioning-and-publication) | You choose a version number, need who may release, or set up the tools and access a release needs |
+| [Registry login](#registry-login) | `just release-check` says Docker has no working login for `ghcr.io`, or you prepare a machine or a session to release |
 | [Tags](#tags) | You name a stable or a pre-release tag, or need what each publishes |
 | [Assets](#assets) | You need the files a release carries, their names and how the binaries are built |
 | [Homebrew publishing](#homebrew-publishing) | You install through Homebrew, or the tap update failed or needs a repair |
@@ -26,7 +27,7 @@ The `agentfeedback` skill's `SKILL.md` is generated: its version is in `internal
 Maintainers decide when to cut a release, by hand, when they judge `main` ready; landed changes never trigger one.
 An agent pushes a `v*` tag, creates a GitHub release or pushes an image (the steps of [Cutting a release](#cutting-a-release) and of [Recovery](#recovery)) only when a maintainer asks for that version.
 
-Maintainers need Git, the tools `just ci-full` needs ([develop.md](develop.md)), stable GoReleaser 2.x at version 2.19.0 or newer (`brew install goreleaser` or the matching archive from github.com/goreleaser/goreleaser/releases), Docker with buildx logged in to `ghcr.io` (push access to the `agentfeedback/agentfeedback` package),
+Maintainers need Git, the tools `just ci-full` needs ([develop.md](develop.md)), stable GoReleaser 2.x at version 2.19.0 or newer (`brew install goreleaser` or the matching archive from github.com/goreleaser/goreleaser/releases), Docker with buildx logged in to `ghcr.io` (push access to the `agentfeedback/agentfeedback` package; [Registry login](#registry-login) has the check and the commands),
 able to build and run `linux/amd64` and `linux/arm64` images (on a machine of the other architecture, QEMU emulation:
 `docker run --privileged --rm tonistiigi/binfmt --install all`;
 `docker buildx ls` lists the platforms) and allowed to run a privileged container (the playbook gate runs systemd in one), `curl`, and an authenticated GitHub CLI (`gh`) with write access to the repository and its tags, and to `AgentFeedback/homebrew-tap` for stable releases.
@@ -39,6 +40,33 @@ The release preflight rejects older GoReleaser versions, prereleases and unknown
 Supported versions still have to pass `goreleaser check` and the full build and image smoke gates.
 Archives are reproducible only with the same GoReleaser version: record the actual version in the release notes and use it for reproduction or recovery.
 For older releases without that note, use the version pinned by `scripts/release.sh` at the tag.
+
+## Registry login
+
+A release pushes the image to `ghcr.io` with the login Docker has stored for the user who runs it.
+`just release-check` and `just release` check that `docker login ghcr.io </dev/null` succeeds before the gates run and before anything becomes public.
+GoReleaser pushes the image after the tag is public, so a push that fails then leaves a public tag with no release and no image ([Recovery](#recovery)).
+The check proves only that a login is stored: the stored token must also hold the `write:packages` scope and stay valid until the push, which nothing shows before the push.
+`gh auth login` does not write Docker's credentials, and the token `gh` holds by default has no `write:packages` scope, so a machine that can run `gh` is not thereby able to release.
+Check the login before you prepare a release, so that a missing one is found before the release commit is pushed.
+
+Docker stores the token unencrypted in `~/.docker/config.json` unless a credential helper is configured, so prefer the token that can do least.
+
+- **A classic personal access token with only the `write:packages` scope**, which the maintainer types at the prompt of `docker login ghcr.io -u <account>`.
+  It does not expire with the `gh` credential, and GitHub Packages accepts no fine-grained token.
+  No agent asks for this token, sees it or passes it as an argument.
+- **The `gh` credential**, when the maintainer is not at a terminal of the machine:
+
+  ```bash
+  gh auth refresh -h github.com -s write:packages
+  gh auth token | docker login ghcr.io -u <account> --password-stdin
+  ```
+
+  This stores the maintainer's broader credential in Docker's file, and the scope stays on the `gh` token afterwards.
+  `gh auth refresh` prints a one-time code and the address `https://github.com/login/device`, then exits 0 once the maintainer has entered the code in a browser on any machine; the code is good for 15 minutes.
+  An agent runs it in the background, passes the code and the address to the maintainer, and goes on when the command has exited 0.
+  A token that `gh` reports as expiring lasts eight hours, and `gh` replaces it as it nears its end, which ends the stored login and the token `scripts/release.sh` took for GoReleaser: run both commands, then start the release at once, and run them again before a later release.
+  `gh auth status` lists the scopes of the `gh` token, not of the token Docker stored, so run `docker login` again after every `gh auth refresh`.
 
 ## Tags
 
@@ -189,6 +217,8 @@ Yanking preserves explicitly pinned historical installs without allowing an unpi
 
 ## Cutting a release
 
+Before step 1, check the registry login ([Registry login](#registry-login)): the scripts check it in step 4, after `main` is pushed.
+
 1. Update the stable version link in `README.md` (stable releases only) and add notes to this file, including the actual `goreleaser --version`.
    Set `version` in `flake.nix` to the tag without its `v` prefix; the release preflight rejects a mismatch.
    Nix source archives do not contain Git tags, so they need this explicit version.
@@ -210,7 +240,7 @@ Yanking preserves explicitly pinned historical installs without allowing an unpi
    A version-prefixed title is rejected.
    GoReleaser's changelog processing must stay enabled: setting `changelog.disable: true` discards even the supplied `--release-notes`.
 
-   Both check the tag form, the GoReleaser version, that `install.sh` exists, that `origin` is this repository, a clean `main` equal to `origin/main`, that the tag exists neither locally nor on `origin`, that `gh` can push, `goreleaser check`, and `just ci-full` (the release gate: e2e, fuzz, contract and the live harness on top of the merge gate).
+   Both check the tag form, that Docker holds a stored login for `ghcr.io`, the GoReleaser version, that `install.sh` exists, that `origin` is this repository, a clean `main` equal to `origin/main`, that the tag exists neither locally nor on `origin`, that `gh` can push, `goreleaser check`, and `just ci-full` (the release gate: e2e, fuzz, contract and the live harness on top of the merge gate).
    The preflight then builds a snapshot of all six targets into `dist/release/`, checks that its `SHA256SUMS` lists exactly the six archives and `install.sh` and that every line matches (the `install.sh` line against the committed file), builds the two snapshot images and smoke-tests them (each platform's binary prints the snapshot version,
    and the image started with no arguments answers `/ready`), and stops.
    `just release` instead builds the release against a local tag (`goreleaser release --skip=publish`), checks it and runs both install playbooks against it in a clean container (`just playbooks <tag> dist/release`, [develop.md](develop.md#verification-before-you-are-done), with every `AF_PLAYBOOK_*` answer unset: no exposure, the default harness;
