@@ -91,7 +91,7 @@ func TestInsertAndGetReturnTheStoredBytesExactly(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 
-	// docs/develop.md#rules-that-are-not-visible-in-the-code
+	// docs/contributing/invariants.md#payloads-pass-through-as-raw-json
 	payload := json.RawMessage("{\"z\": 1,  \"a\": 18446744073709551615, \"e\": 1e2, \"s\": \"café � \\u0000 \\/\", \"n\": {\"deep\": [true, null]}}")
 	contextBytes := json.RawMessage(`{"git_commit": "a1b2c3d",  "client": "agentfeedback/4.0.0"}`)
 	s := newSub("u-bytes")

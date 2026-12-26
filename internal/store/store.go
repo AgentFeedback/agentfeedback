@@ -29,7 +29,7 @@ var migrationsFS embed.FS
 // docs/operate.md#upgrading-and-downgrading
 var ErrSchemaTooNew = errors.New("database schema is newer than this binary supports")
 
-// docs/develop.md#rules-that-are-not-visible-in-the-code
+// docs/contributing/invariants.md#migrations-are-forward-only-and-append-only
 var ErrForeignDatabase = errors.New("database was not created by this version of agentfeedback")
 
 // docs/implementation-rules/internal-store.md#opening-and-migrating

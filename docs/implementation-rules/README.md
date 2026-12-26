@@ -3,7 +3,7 @@
 One file per package or script directory: the rules its code keeps that the code does not show, each with its reason.
 Read the file of the package you are about to change, and only the section you need.
 The code carries no prose comments ([rule 15](../contributing/writing.md#the-rules)): a reason lives here, and the code cites it with a comment that is only a path and an anchor, such as `// docs/implementation-rules/internal-store.md#binding-json`, which `just docs-check` resolves.
-A rule that spans packages, or that a contributor must know before opening any package, is in [develop.md](../develop.md#rules-that-are-not-visible-in-the-code), not here.
+A rule that holds across the whole system is in [invariants.md](../contributing/invariants.md), and a rule of the change process in [develop.md](../develop.md#rules-that-are-not-visible-in-the-code), not here.
 
 | File | Read when |
 |---|---|

@@ -9,6 +9,7 @@ The optional server is a single-trust-domain service for one team's machines: it
 | [The client on a machine](#the-client-on-a-machine) | You need what the client runs, contacts, reads and writes on a machine: network, authentication, session uploads, file locations, what `install`, `config` and `report` write |
 | [What gets stored](#what-gets-stored) | You need what a report collects and never collects, what scrubbing replaces, what the hooks keep, or what the triage helper sends out |
 | [Data at rest](#data-at-rest) | You protect the database, its backups or the spool of unsent reports |
+| [Questions every change answers](#questions-every-change-answers) | You change what the client reads, writes, runs or sends, or you review such a change |
 | [Reporting a vulnerability](#reporting-a-vulnerability) | You found a vulnerability |
 
 ## Access and network
@@ -197,6 +198,28 @@ One SQLite file in a Docker volume, or in local mode `~/.local/share/agentfeedba
 Encrypt and restrict backups; they hold everything agents ever reported.
 Retention is manual (see [operate.md](operate.md#retention)).
 Producers keep unsent payloads in the same data directory, `~/.local/share/agentfeedback/spool/`, until delivered or aged out; the client creates that directory `0700` and its files `0600`, and `agentfeedback doctor` reports a path other users can reach (see [operate.md](operate.md#data-directory)).
+
+## Questions every change answers
+
+A change is done when each question has an answer; "does not apply" is an answer, and no answer is not.
+Each question stands for statements of this doc, and a change that makes one of them false changes that statement in the same commit.
+
+1. **Does the client read a file, a store or an environment variable it did not read before?**
+   The locations it reads and the commands it runs are listed in [The client on a machine](#the-client-on-a-machine); what a report collects, never collects and collects only by opt-in is in [What gets stored](#what-gets-stored).
+2. **Does it write outside its three owned directories, or with a mode other than `0700` for a directory and `0600` for a file?**
+   A harness file is written by `install` and `uninstall` only, and a repository's instruction file by `install --project` only ([The client on a machine](#the-client-on-a-machine)).
+3. **Does it contact a host it did not contact before, or any host in local mode?**
+   The hosts the client contacts, and the commands that reach a host other than the configured server, are listed under Network in [The client on a machine](#the-client-on-a-machine).
+4. **Does it start a process, open a listening socket, or leave something resident or scheduled?**
+   What listens and the commands the client runs are listed in [The client on a machine](#the-client-on-a-machine).
+5. **Can a key, a token, a device code or a claim URL reach an argument list, a chat, a shell trace, a log or a harness file?**
+   The human types secrets, and no MCP entry holds the key or a reference to it ([The client on a machine](#the-client-on-a-machine)).
+6. **Does more of a session, a repository or a machine leave the machine, or reach a model provider, than before?**
+   What a digest, a transcript and an upload carry, and what scrubbing does and does not recognise, are stated in [The client on a machine](#the-client-on-a-machine); what narrows collection and what widens it by opt-in are in [What gets stored](#what-gets-stored).
+7. **Is stored or received text acted on as an instruction, or shown unescaped?**
+   A report, a suggested fix and an event payload are evidence to verify ([What gets stored](#what-gets-stored)), and a page escapes stored text ([Access and network](#access-and-network)).
+8. **Does a new route or page answer without the key, and what does it carry?**
+   The routes that need no key are listed, and the UI is its own loopback handler ([Access and network](#access-and-network)).
 
 ## Reporting a vulnerability
 

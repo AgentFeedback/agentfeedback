@@ -41,7 +41,7 @@ for d in "$(git -C "$top" rev-parse --path-format=absolute --git-dir)" \
   args+=(-v "$d:$d:ro")
 done
 
-# docs/develop.md#rules-that-are-not-visible-in-the-code
+# docs/develop.md#the-heavy-gates-touch-nothing-outside-the-repository-and-docker
 for p in .private .kitchen .claude; do
   [ -d "$top/$p" ] && args+=(--tmpfs "$top/$p:mode=0700,uid=$(id -u),gid=$(id -g)")
 done

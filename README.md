@@ -63,7 +63,8 @@ A hosted version, in private preview, speaks the same API.
 | Know what differs between local mode and a server | [`docs/operate.md#local-mode-or-a-server-what-differs`](docs/operate.md#local-mode-or-a-server-what-differs) |
 | Rank and remediate retained issues on a capable hosted server | [`docs/issues.md`](docs/issues.md) |
 | Uninstall the skills or the service | [`docs/operate.md#uninstall`](docs/operate.md#uninstall) |
-| Change the code | [`AGENTS.md`](AGENTS.md) then [`docs/develop.md`](docs/develop.md); the rules of one package and their reasons are in [`docs/implementation-rules/`](docs/implementation-rules/README.md) |
+| Change the code | [`AGENTS.md`](AGENTS.md), then [`docs/contributing/invariants.md`](docs/contributing/invariants.md) (what must stay true) and [`docs/develop.md`](docs/develop.md); the rules of one package and their reasons are in [`docs/implementation-rules/`](docs/implementation-rules/README.md) |
+| Ask why something is the way it is | [`docs/contributing/decisions.md`](docs/contributing/decisions.md): the standing choices and their reasons |
 | Find a doc, or write one | [`docs/README.md`](docs/README.md): every doc with when to read it; [`docs/contributing/writing.md`](docs/contributing/writing.md): the writing rules |
 | Trust boundary and credentials | [`docs/security.md`](docs/security.md) |
 | Versions and upgrade notes | [`docs/releases.md`](docs/releases.md) |
@@ -120,6 +121,6 @@ The table is generated from [`integrations.json`](integrations.json); the status
 
 Not a review runner, benchmark, dashboard or automated fixer.
 It stores what agents report and lets a processor work through it.
-Records are never overwritten: a correction is a new submission.
+A record's content is never edited: a correction is a new submission, and a redaction replaces the content with a tombstone.
 
 MIT licensed.

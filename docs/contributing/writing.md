@@ -48,6 +48,7 @@ Their numbers are stable: a gate message and a review cite "rule 6".
    - **Both limits count `releases.md` up to its first version heading.**
      The notes of a version only grow, and a reader opens one version.
    - *Why:* a search returns the sentence that matched, a diff shows the sentence that changed, and no file needs loading whole.
+     Why these limits and not a list of oversized docs: [decisions.md](decisions.md#a-doc-is-at-most-60000-bytes-and-release-notes-do-not-count).
    - *Note:* the gate cannot tell one sentence from two; "one sentence per line" is the author's part, the cap is the gate's.
 7. **Sections stand alone, and are cited by path and anchor** (*checked*: every `docs/<path>.md#<anchor>` and install-playbook citation in a file resolves, from code, scripts and error messages too).
    A heading says what its section holds, and there is no "as above".
@@ -123,8 +124,9 @@ When a gate reads a doc or a program wrongly, the gate is wrong: fix it (`script
 | How to run, configure, back up or migrate | A section of [operate.md](../operate.md) |
 | How to wire a harness | A section of [harnesses.md](../harnesses.md) |
 | How a harness stores its sessions, or what its reader reads | The harness's section of [session-stores.md](../session-stores.md) |
-| What a route does, with an example | [openapi.yaml](../openapi.yaml) first, then [api.md](../api.md); the six-artifact rule of [develop.md](../develop.md#rules-that-are-not-visible-in-the-code) |
-| A rule the code must keep that the code does not show | The package's file under [implementation-rules/](../implementation-rules/README.md); a rule that spans packages, in [develop.md](../develop.md#rules-that-are-not-visible-in-the-code) |
+| What a route does, with an example | [openapi.yaml](../openapi.yaml) first, then [api.md](../api.md); what else follows the change is in [develop.md](../develop.md#a-change-reaches-every-consumer) |
+| A rule the code must keep that the code does not show | The package's file under [implementation-rules/](../implementation-rules/README.md); one that holds across the whole system, in [invariants.md](invariants.md); one of the change process, in [develop.md](../develop.md#rules-that-are-not-visible-in-the-code) |
+| A choice between options that a later reader would question | An entry in [decisions.md](decisions.md), in the commit that makes the choice |
 | What the client collects, reads or writes | [security.md](../security.md) |
 | What changed in a release | The version's notes in [releases.md](../releases.md) |
 | How to submit to a new catalog | A new file under `docs/integrations/`, with a row in the index and in both route tables |
