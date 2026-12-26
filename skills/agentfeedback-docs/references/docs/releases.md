@@ -149,7 +149,8 @@ These checks establish asset integrity, not independent authenticity: checksums 
 Both execute the binary inside the wheel, never a command found on `PATH` or downloaded at runtime.
 Tags `vX.Y.Z-rc.N` map to PEP 440 `X.Y.ZrcN`; the binary itself still reports `X.Y.Z-rc.N`.
 The `pypi-smoke` job checks that exact version through pipx on Ubuntu, macOS and Windows after publication.
-It gives pipx a private `PIPX_HOME`, because pipx refuses the shared `/opt/pipx` of the hosted Ubuntu runner.
+It tries up to 40 times, 15 seconds apart and without the pip cache, because PyPI can serve an old index after an upload and pip would reuse that index for ten minutes.
+Each attempt has a private `PIPX_HOME`, because pipx refuses the shared `/opt/pipx` of the hosted Ubuntu runner.
 Use `--spec` because the distribution is `agentfeedback-cli` but its executable is `agentfeedback`.
 
 Every wheel has Python/ABI tags `py3-none` and requires Python 3.8 or later:

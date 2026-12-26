@@ -107,12 +107,18 @@ jobs:
       - name: Run published CLI through pipx
         shell: bash
         env:
-          PIPX_HOME: ${{ runner.temp }}/pipx
+          PIP_NO_CACHE_DIR: 1
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           python -m pip install pipx
           version=${RELEASE_TAG#v}
           version=${version/-rc./rc}
-          output=$(python -m pipx run --spec "agentfeedback-cli==$version" agentfeedback version)
-          printf '%s\n' "$output"
-          [[ "$output" == "agentfeedback ${RELEASE_TAG#v} "* ]]
+          for attempt in {1..40}; do
+            if output=$(PIPX_HOME="$RUNNER_TEMP/pipx-$attempt" python -m pipx run --spec "agentfeedback-cli==$version" agentfeedback version); then
+              printf '%s\n' "$output"
+              [[ "$output" == "agentfeedback ${RELEASE_TAG#v} "* ]]
+              exit
+            fi
+            sleep 15
+          done
+          exit 1
