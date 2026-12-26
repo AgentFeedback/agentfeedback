@@ -6,7 +6,7 @@ compatibility: Any harness that can run bash, or one connected to the agentfeedb
 disable-model-invocation: true
 metadata:
   author: AgentFeedback
-  version: "5.0"
+  version: "5.1"
 ---
 
 # agentfeedback-triage

@@ -76,7 +76,7 @@ curl -sS -H "Authorization: Bearer $AGENT_FEEDBACK_API_KEY" -H 'Content-Type: ap
 curl -sS -H "Authorization: Bearer $AGENT_FEEDBACK_API_KEY" "$AGENT_FEEDBACK_URL/api/v1/submissions?limit=5"
 ```
 
-The service answers the v1 contract, [openapi.yaml](openapi.yaml); `bash scripts/e2e.sh "$AGENT_FEEDBACK_API_KEY" "$AGENT_FEEDBACK_URL"` from the repository root runs the whole contract suite against it (it creates rows).
+The service answers the v1 contract, [openapi.yaml](openapi.yaml); `E2E_API_KEY="$AGENT_FEEDBACK_API_KEY" bash scripts/e2e.sh "$AGENT_FEEDBACK_URL"` from the repository root runs the whole contract suite against it (it creates rows).
 
 Tear down with `docker compose down -v` (deletes the database volume; `.env` stays).
 
@@ -101,9 +101,9 @@ For `submit`, mode flags work before or after the kind, including custom kinds a
 Repeated options keep command-line order (the last value wins); effective `--local` and `--server` together remain an error.
 Kind-specific flags stay after the kind, and `--` ends option parsing.
 
-A local write that fails (the database busy past its 5 s timeout, a full disk) is spooled like a failed send to a server: outcome `spooled`, exit 0, and the next client command that runs the start-up pass (every local-mode command that opens the database but `doctor`, `sessions` and `ingest`) delivers it, before its own work, as does `agentfeedback flush`.
+A local write that fails (the database busy past its 5 s timeout, a full disk) is spooled like a failed send to a server: outcome `spooled`, exit 0, and the next command that runs the start-up pass ([File inbox](#file-inbox) lists them) delivers it, before its own work, as do `agentfeedback flush` and `submit review --sweep`.
 When the spool cannot be written either, the body is echoed on stderr and the command exits 1.
-`submit` spools the same way, with one stderr line naming the cause, when the local database does not open because it is busy or locked past the busy timeout (reason `local_database_busy`) or was written by a newer binary (reason `local_database_newer`: upgrade this binary and the next command delivers it).
+`submit` spools the same way, with one stderr line naming the cause, when the local database does not open because it is busy or locked past the busy timeout (reason `local_database_busy`) or was written by a newer binary (reason `local_database_newer`: upgrade this binary and the next command that runs the start-up pass delivers it).
 Any other open failure (a database without the AgentFeedback stamp, an unwritable data directory) is an `error` outcome with the body echoed on stderr, and the read commands report every open failure.
 Every spool entry records the destination it was written for, the server URL or `local`: `flush` sends an entry only to that destination and leaves the others in place, naming each with the command that sends it (`flush --server URL`, or `flush --local`), so a `url` that changes never carries pending reports to the new server and local reports never reach a server.
 
@@ -147,7 +147,10 @@ Owner-only modes are not set or checked on Windows.
 ### File inbox
 
 An agent that cannot run the binary writes one envelope, a JSON object as `POST /api/v1/submissions` takes it, into `inbox/<name>.json` under the data directory; the recipe is in the skill.
-Every local-mode command that opens the database (`submit`, the read and processing commands, `ui`, `mcp`, `init`'s check; not `doctor`, `sessions` or the hooks) delivers the inbox at start, after the due spool entries, and prints nothing about it.
+In local mode a command that reads or writes the queue delivers the inbox at its start, after the due spool entries, and prints nothing about it: `submit`, `list`, `get`, `stats`, `issues`, `done`, `undo`, `redact`, `rekind`, `export`, `digest`, `migrate`, `ui`, `mcp` and the check `init` runs.
+A `submit` that stops before it sends, such as `--dry-run`, delivers nothing.
+`flush` and `submit review --sweep` deliver both as their own work, and `ingest` the inbox alone.
+`doctor`, `sessions`, the hooks, `serve`, `backup` and `import` deliver neither.
 In remote mode only `agentfeedback ingest` delivers it, on demand and with the counts (`--json` for one JSON object); `ingest` works in local mode too.
 Nothing watches the directory.
 
@@ -190,7 +193,7 @@ agentfeedback ui --server https://feedback.example.com   # remote queue and stat
 
 `ui` serves read-only queue, record, stats and session-status pages until Ctrl-C.
 The queue, records and stats come from the local database or, with `--server` or a configured `url`, from that server; sessions always come from this machine's harness stores and data-directory database.
-In local mode it opens the database as every client command does, which migrates it and delivers the due spool and inbox entries at start; the pages themselves write nothing.
+In local mode it opens the database as `submit` and the read commands do, which migrates it and delivers the due spool and inbox entries at start; the pages themselves write nothing.
 The pages:
 
 - **Queue:** 50 rows a page, newest first, with filters for project, category, harness, model, origin (`context.origin`, matched exactly as typed), kind, state (open, processed, all) and since (1 h, 24 h, 7 d, 30 d, all).
@@ -456,7 +459,7 @@ See [Automatic sweep](sessions.md#automatic-sweep) for triggers and bounds.
   `get_submission` and `mark_processed` take ids and are not scoped by the preset; `get_schema` neither.
 - An MCP request body may be up to 10551296 bytes (the 10 MiB create limit plus 64 KiB for the JSON-RPC message); a larger one is 413 `request_too_large`.
   The tools apply the create and mark limits to their arguments.
-- `GET /skill?format=skill-md|agents-md|prompt` and `GET /.well-known/agentfeedback.json` need no key and carry no data.
+- `GET /skill?format=skill-md|agents-md|prompt` and `GET /.well-known/agentfeedback.json` need no key and carry nothing that was submitted; discovery names the service version, and the `prompt` format the server's base URL.
 - Behind a reverse proxy, set `PUBLIC_URL`, or forward the public `Host` and `X-Forwarded-Proto`, so `/skill` and the MCP instructions name the address clients use.
 
 ## Backups

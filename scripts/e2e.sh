@@ -2,12 +2,18 @@
 # shellcheck disable=SC2016
 # docs/implementation-rules/scripts.md#e2esh
 set -u
-if [ -z "${1:-}" ]; then
-  echo "usage: $0 <API_KEY> [BASE_URL]" >&2
+usage() {
+  echo "usage: E2E_API_KEY=<key> $0 [BASE_URL]" >&2
   exit 2
-fi
-KEY="$1"
-BASE="${2:-http://127.0.0.1:8090}"
+}
+[ -n "${E2E_API_KEY:-}" ] || usage
+[ $# -le 1 ] || usage
+KEY="$E2E_API_KEY"
+BASE="${1:-http://127.0.0.1:8090}"
+case "$BASE" in
+  http://* | https://*) ;;
+  *) usage ;;
+esac
 OPENAPI="$(dirname "${BASH_SOURCE[0]}")/../docs/openapi.yaml"
 RECIPE="$(dirname "${BASH_SOURCE[0]}")/../docs/recipes/http-curl.md"
 RUN="e2e-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"

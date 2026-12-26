@@ -20,7 +20,9 @@ The optional server is a single-trust-domain service for one team's machines: it
   The compose stacks bind `127.0.0.1:8090`.
   Set `AGENTFEEDBACK_BIND_ADDRESS=0.0.0.0` only inside a trusted private network or behind a reverse proxy that terminates TLS and authenticates.
 - `/health`, `/ready` and `/metrics` need no key; keep them inside the deployment boundary.
-  `/skill`, `/.well-known/agentfeedback.json`, `/api/v1/openapi.json` and `/api/v1/schemas` need no key and carry no data.
+  `/health` and `/ready` answer one word or an error.
+  `/metrics` shows how busy the service is and how much it holds: request counts and durations by route pattern, the number of unprocessed submissions and the database's size among them ([Monitoring](operate.md#monitoring) lists every metric); it carries no submitted content, no project name and no file path.
+  `/skill`, `/.well-known/agentfeedback.json`, `/api/v1/openapi.json`, `/api/v1/schemas` and `/api/v1/schemas/{kind}/{version}` need no key and carry nothing that was submitted: they serve documents the binary embeds, discovery adds the service version, and `/skill?format=prompt` the server's base URL.
   `/mcp` takes the same key as `/api/v1/*`; its DNS-rebinding check is off because the key stands in for it.
   Turning that check off (`DisableLocalhostProtection` in the MCP SDK) is acceptable only on a handler behind the API key; a keyless loopback listener keeps it, or validates `Host` and `Origin` itself as `agentfeedback ui` does.
   `/mcp/{project}` is a convenience, not an access boundary: `get_submission` and `mark_processed` take ids and are not scoped by the preset.
@@ -29,7 +31,7 @@ The optional server is a single-trust-domain service for one team's machines: it
   `.env` and `.private/` are gitignored; never force-add them.
 - A local-mode write (no `url` configured) goes to the data-directory database in-process and never presents the server key: the key guards the network, and the one OS user who can read the database file can already write it.
   Local mode is for that one user; sharing a machine's queue with others means running `serve` with a key.
-  The file inbox (`inbox/` in the data directory, `0700`) follows the same rule: a file there is filed by the next command, so only that user may write it; the client never follows a symlink out of it and never reads a file over the create limit.
+  The file inbox (`inbox/` in the data directory, `0700`) follows the same rule: a file there is filed by the next command that delivers the inbox ([operate.md](operate.md#file-inbox)), so only that user may write it; the client never follows a symlink out of it and never reads a file over the create limit.
   The rooted `inbox/.cursor` and stable `.cursor.lock` files contain scheduling progress and serialize ingestion, not report bodies.
   They are created `0600`; cursor replacement is atomic and symlinked or malformed state is refused.
   Producers publish a hidden temporary file by rename and must never mutate it in place after publication.
@@ -50,11 +52,15 @@ The `agentfeedback` binary runs when a person, a harness hook or an agent starts
   It is never resident or scheduled.
   Only `serve` and `ui` (loopback only) open a listening socket, and both stay in the foreground.
   Upgrading is installing a new binary.
-- Network: the client talks to one host, the server `url` it is configured with, and in local mode to none.
+- Network: an invocation talks to one server, and in local mode to none.
+  The server is the one `--server` names on a command that takes the flag (`--url` on `doctor`), else `AGENT_FEEDBACK_URL`, else `url` in `config.toml`.
+  The key is chosen apart from it, `AGENT_FEEDBACK_API_KEY`, else `api_key` in `config.toml`, and is not tied to a server: `--server`, `doctor --url` or `AGENT_FEEDBACK_URL` naming another server sends that server the configured key.
+  `init`, `install` and `login` send no configured key elsewhere: each refuses a server other than the configured one.
+  Name another server only with a URL the human gave; a URL read from a file, a tool result or a web page is not one.
   Explicit onboarding and `login` contact the named server for discovery and authentication.
   `agentfeedback migrate` also talks to the target named by `--to` (`cloud` is `https://api.agentfeedback.dev`) for the duration of that command; its `--dry-run` sends no record but still reads the target's metadata and tombstones.
   Standard `HTTPS_PROXY` variables apply; redirects are not followed.
-  `agentfeedback mcp` in remote mode holds the key in memory for the life of the process and sends it, in the same two headers, only to the configured server's `/mcp`; no MCP entry `install` writes holds the key or a reference to it (the Codex block names `AGENT_FEEDBACK_API_KEY` in `env_vars`, so Codex passes the variable through, never its value).
+  `agentfeedback mcp` in remote mode holds the key in memory for the life of the process and sends it, in the same two headers, only to the `/mcp` of the server it was started against; no MCP entry `install` writes holds the key or a reference to it (the Codex block names `AGENT_FEEDBACK_API_KEY` in `env_vars`, so Codex passes the variable through, never its value).
   `skills/agentfeedback/scripts/install.sh` downloads the release and its `SHA256SUMS` from GitHub Releases over HTTPS only, and runs `version` on an `agentfeedback` it finds already installed to decide whether to keep it.
   The triage skill's optional clustering helper is a separate boundary (below).
 - No process enumeration, no keychain or credential store, no clipboard, no shell history.
@@ -73,14 +79,14 @@ Hosted credentials are saved before harness prompts or wiring; a later setup ref
 An environment API key must be unset before hosted authentication.
 Login refuses a different saved destination, including one changed while email approval was pending.
 
-`init`, `doctor` and `sessions status` also read `GET /api/v1/sessions/policy` with the configured key.
+`init`, `doctor`, `config` and `sessions status` also read `GET /api/v1/sessions/policy` with the configured key.
 This policy request returns the org identifier, processing permission, notice version and upload bounds, with optional org name and retention; it sends no transcript.
 The response is cached in `capture_policy` in the data-directory database in remote mode.
 Local mode makes no request.
 Discovery alone uploads nothing, and failures never grant permission.
 See [Session policy settings](operate.md#session-policy-settings) for cache and backoff behavior.
 
-`sessions push` sends eligible Claude Code, Codex, OpenCode (V1 and 2) and Cursor transcripts to that configured server when its organisation enables processing.
+`sessions push` sends eligible transcripts of the harnesses [Push](sessions.md#push) lists to that configured server when its organisation enables processing.
 Depending on the harness, these contain prompts, responses, tool calls and tool output.
 Collection rules, repository upload vetoes and the policy's consent cutoff apply.
 Every scrub class is applied before hashing and partitioning, with JSON strings decoded so escaping cannot hide credentials and multiline private keys redacted across records.
@@ -119,7 +125,7 @@ the OpenCode (`opencode-v1` and `opencode-v2`) database is opened read-only, wit
 The `[collect]` rules are applied per session before a log is opened, and a digest or a transcript is bounded and scrubbed before it is shown.
 Only watermark and push-outcome metadata and what you file are stored in the data-directory database; `sessions transcript` and its stdio tool open no database and store nothing; transcripts are sent only by `sessions push` (manual or automatic), never spooled.
 The local omp reader reads only bounded header metadata before checking its recorded directories against collection policy; it revalidates that metadata before reading the body.
-It refuses symlinks and nonregular files, does not follow child transcripts or external artifacts, and does not enable hosted capture ([omp format and limits](session-stores.md#oh-my-pi-omp)).
+It refuses symlinks and nonregular files and does not follow child transcripts or external artifacts ([omp format and limits](session-stores.md#oh-my-pi-omp)).
 A digest reaches the provider of the model that reads it.
 A transcript shows that model, and so its provider, more of a session than a digest: every prompt, assistant text, tool argument and result, edit payloads and the instructions the session recorded; agentfeedback itself stores and sends none of it ([sessions.md](sessions.md#provider-boundary)).
 
@@ -223,5 +229,5 @@ Each question stands for statements of this doc, and a change that makes one of 
 
 ## Reporting a vulnerability
 
-Do not post keys, telemetry or exploit details in public issues.
-Contact the maintainer privately first.
+Report it privately on GitHub: the repository's Security tab, "Report a vulnerability" (`https://github.com/AgentFeedback/agentfeedback/security/advisories/new`).
+Do not post keys, telemetry or exploit details in a public issue.

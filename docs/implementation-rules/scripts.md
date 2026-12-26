@@ -152,6 +152,10 @@ Read the section you need before you change a script under `scripts/`; a comment
 - **Client step 2.1 runs `install.sh` only after its `SHA256SUMS` line is checked.**
 - **Client step 2.2 establishes the remote config that `init`, `doctor` and the wiring report use; the public endpoint probes do not depend on it.**
 - **In the stack playbook, the client joins the server at the URL step S5 set, as another machine would.**
+- **Every client step number `AGENT-INSTALL-STACK.md` cites, fenced blocks included, is a step of `AGENT-INSTALL.md`.**
+  The stack playbook runs the client's steps by number, so a renumbered or removed client step would send the agent to a wrong step or to none.
+  A citation stands on one line, in any letter case: `client step` with a number, which only `or` and `(or` continue, or `client steps` with a number, which `,`, `and` and `or` continue.
+  A comma or an `and` ends the singular form, so "client step 2.1, 30 seconds later" cites step 2.1 alone; a number written another way is not read.
 - **Step S4's Verify loop also waits out the server restart before expecting `401`.**
 
 ## pypi/launcher.py
@@ -179,6 +183,11 @@ Read the section you need before you change a script under `scripts/`; a comment
   A single line that starts with a pipe is prose and takes the line cap, and a link on it is no contents table.
 - **The size limits and the contents table read `docs/releases.md` up to its first version heading, the line where the pointer check stops.**
   One function finds that line on the code-stripped lines, so a version heading shown inside a fenced block ends nothing; the line caps still read the whole file.
+- **Every `raw.githubusercontent.com` URL of a `main` branch in `llms.txt` names a file of the tree.**
+  Agents outside the repository fetch these URLs, so a moved doc would leave them a dead one that no relative link check sees.
+  The pattern takes any owner and repository name, so a renamed repository does not turn the check off.
+- **The pointer check reads the delivery sidecar, `.agents/skills/deliver-ticket/deliver-ticket.yaml`, and no other file under `.agents/skills/` (`PROJECT_OWNED`).**
+  The sidecar is maintained in this repository and cites its docs, so a renamed heading must fail there too; the files around it are vendored and are changed at their source.
 
 ## check-comments.py and commentcheck
 

@@ -8,12 +8,12 @@ A step that does not apply to you still gets its outcome, with `"status": "skipp
 This file describes the client of release 4.0.0 and later.
 
 The client works locally by default: reports go to a database on this machine, with no server and no key.
-A server is used only when the human names one in step 1.
+A server is used only when the human names one, in step 1 or, for a chat app, in step 2.8.
 
 Installing the client does not enable every backend operation or authorize issue processing.
 For the optional `agentfeedback issues` workflow after installation, use [Canonical issues](docs/issues.md); it is not an installation step.
 
-Placeholders: `<URL>` is the server base URL the human gives you in step 1 (none in local mode), `<binary>` is the binary's absolute path from step 2.1, `<harness>` is a name from step 2.3's list.
+Placeholders: `<URL>` is the server base URL the human gives you in step 1 (none in local mode; a chat app asks for it in step 2.8), `<binary>` is the binary's absolute path from step 2.1, `<harness>` is a name from step 2.3's list.
 Replace them before you run a command.
 Without `curl`, fetch the same URL with your own fetch tool and read the status code from it.
 The repository's playbook gate (`just playbooks`) answers for the human from `AF_PLAYBOOK_*` environment variables named after the placeholders and decisions (`AF_PLAYBOOK_HARNESS` for `<harness>`), unset meaning no or a default; they are test inputs you never read, so always ask the human.
@@ -339,6 +339,8 @@ Say this plainly: a chat app reaches an AgentFeedback server only through a cust
 Claude.ai, Claude Desktop and Claude on mobile take such a header on every plan (on a Team or Enterprise plan an owner adds the connector, and everyone who uses it shares that one key).
 ChatGPT's connectors need OAuth, which no AgentFeedback server offers, so ChatGPT is not reachable.
 The server must be reachable from the internet over HTTPS: the Cloud is (a private preview); making a self-hosted server reachable that way changes its exposure, so that is the human's decision, not yours.
+On Claude, ask the human now which server the connector reaches, because a chat app skipped step 1: the Cloud or the public HTTPS base URL of a self-hosted server.
+That answer is `<URL>`, and you never pick one the human did not name.
 Give the human the connector settings to enter in the app:
 
 ```text

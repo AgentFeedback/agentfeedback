@@ -36,7 +36,7 @@ var commands = []command{
 	{"submit", submitSynopsis + "; --dry-run sends nothing, --scrub redacts known secret formats in the body's string values: file a submission, the outcome is the last line", runSubmit},
 	{"flush", "flush [--hook]: send the spooled submissions that are due and print the counts; --hook (what older installs wired) prints nothing, stops within 4.5 s, always exits 0 and in local mode does nothing", runFlush},
 	{"hook", hookSynopsis + ": run as a harness hook on the event's payload from stdin: count tool failures per session, print a short note when they pile up, send the spool at the end of a turn", runHook},
-	{"ingest", ingestSynopsis + ": submit the envelope files in the inbox (every local-mode command that opens the database but doctor and sessions does this first) and print the counts", runIngest},
+	{"ingest", ingestSynopsis + ": submit the envelope files in the inbox (in local mode the submit, read and processing commands, migrate, ui and mcp do this first) and print the counts", runIngest},
 	{"list", "list [filters] [--limit N] [--before-id N | --after-id N] [--include payload] [--all] [--json | --tsv]: list submissions, newest first", runList},
 	{"get", "get <id> [--json]: print one submission", runGet},
 	{"stats", "stats [filters] [--by a,b] [--top N] [--bucket day|week] [--json]: print aggregates", runStats},
@@ -71,7 +71,7 @@ First-time setup: agentfeedback init (local by default; agentfeedback init --ser
 Local mode: with no server URL configured, every client command works against the data directory
   ${XDG_DATA_HOME:-~/.local/share}/agentfeedback/agentfeedback.db with no server; --local forces it, --server URL targets a server once.
   Envelope files dropped into ${XDG_DATA_HOME:-~/.local/share}/agentfeedback/inbox/*.json are submitted at the start
-  of every local-mode command that opens the database, or by agentfeedback ingest, and moved to inbox/done/ or inbox/rejected/.
+  of a local-mode submit, read or processing command, migrate, ui and mcp, or by agentfeedback ingest, and moved to inbox/done/ or inbox/rejected/.
 client environment (flag > environment > config file):
   AGENT_FEEDBACK_URL       server base URL (doctor --url overrides it)
   AGENT_FEEDBACK_API_KEY   API key (environment or config file only, never a flag)

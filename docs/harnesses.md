@@ -181,7 +181,7 @@ Hooks are not wired on Windows; undo the steps by hand.
   Cancelled sends remain spooled for a later retry.
   Local mode needs no flush and opens no database.
   The hook prints nothing but the note, never writes to stderr, logs any failure to `client.jsonl` and otherwise exits 0.
-  `agentfeedback flush --hook`, which older installs wired, still works in remote mode; in local mode it does nothing, and the next command delivers the spool and the inbox.
+  `agentfeedback flush --hook`, which older installs wired, still works in remote mode; in local mode it does nothing, and the next command that runs the start-up pass delivers the spool and the inbox ([File inbox](operate.md#file-inbox)).
   Hook commands hold the binary's absolute path: the symlink it was started as, or an `agentfeedback` in any `PATH` directory, when that symlink points at the running binary (a package manager's stable link, such as Homebrew's `<prefix>/bin/agentfeedback`, which survives `brew upgrade` where the versioned target it points at does not), otherwise the resolved path.
   The path may contain only letters, digits and `/ . _ - + @ , =`, single-quoted when it holds anything outside ASCII letters, digits and `/ . _ - +`; rerun install after moving the binary.
 - **Nudge settings.**

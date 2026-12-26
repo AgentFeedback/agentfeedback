@@ -9,8 +9,9 @@ AGENT-INSTALL-STACK.md in a clean Linux container.
 `check` reads both playbooks and fails when a step the gate runs or excludes
 lacks its `sh` block (four source alternatives for client 2.2), its **Verify** line or its **Outcome** JSON (which
 must parse and name the step), when an `sh` block belongs to no route below
-and is not excluded with a reason, or when an `sh` block sits outside every
-step. `list` prints the commands in run order with the human's answers filled
+and is not excluded with a reason, when an `sh` block sits outside every
+step, or when AGENT-INSTALL-STACK.md cites a client step number that
+AGENT-INSTALL.md does not have. `list` prints the commands in run order with the human's answers filled
 in; values that earlier steps print stay placeholders. `run` does the same
 checks, then starts the container of tests/playbooks/Dockerfile (systemd as
 PID 1, so it runs privileged), runs the client playbook in local mode as the
@@ -90,6 +91,10 @@ class GateError(Exception):
 
 STEP_RE = re.compile(r"^(#{2,3}) Step ([0-9A-Z][0-9A-Z.]*): ")
 FENCE_RE = re.compile(r"^```(\S*)")
+STEP_NUMBER = r"\d+(?:\.\d+)?"
+CLIENT_STEPS_RE = re.compile(
+    rf"\bclient step\s+{STEP_NUMBER}(?:\s+\(?or\s+{STEP_NUMBER})*"
+    rf"|\bclient steps\s+{STEP_NUMBER}(?:(?:\s*,|\s+and\b|\s+or\b)+\s*{STEP_NUMBER})*", re.I)
 
 
 @dataclass
@@ -387,6 +392,11 @@ EXCLUDED = {
 }
 
 
+def cited_client_steps(text: str) -> list[tuple[int, str]]:
+    return [(n, number) for n, line in enumerate(text.splitlines(), 1)
+            for citation in CLIENT_STEPS_RE.findall(line) for number in re.findall(STEP_NUMBER, citation)]
+
+
 def check(docs: dict[str, str], routes: dict[str, list[Entry]] = ROUTES, excluded: dict = EXCLUDED) -> list[str]:
     problems: list[str] = []
     parsed: dict[str, dict[str, Step]] = {}
@@ -400,6 +410,9 @@ def check(docs: dict[str, str], routes: dict[str, list[Entry]] = ROUTES, exclude
     for doc, step in sorted(routed | set(excluded)):
         if step not in parsed.get(doc, {}):
             problems.append(f"{doc}: the gate names step {step}, which the playbook does not have")
+    for n, step in cited_client_steps(docs.get(STACK, "")):
+        if step not in parsed.get(CLIENT, {}):
+            problems.append(f"{STACK}: line {n} cites client step {step}, which {CLIENT} does not have")
     for name, steps in parsed.items():
         for sid, st in steps.items():
             where = f"{name} step {sid}"

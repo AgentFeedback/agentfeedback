@@ -8,9 +8,7 @@ A rule that binds one package is in that package's file under [implementation-ru
 |---|---|
 | [Content is write-once](#content-is-write-once) | You touch what a stored record holds, or add a route that changes one |
 | [The contract is files first](#the-contract-is-files-first) | You change a route, a schema, a fixture or what a server does with a body |
-| [One implementation of the contract's text and schema rules](#one-implementation-of-the-contracts-text-and-schema-rules) | You trim, normalise, truncate or validate a value anywhere |
 | [Hash forms are frozen](#hash-forms-are-frozen) | You touch identity, canonical JSON or `content_hash` |
-| [Migrations are forward-only and append-only](#migrations-are-forward-only-and-append-only) | You change the database schema |
 | [Payloads pass through as raw JSON](#payloads-pass-through-as-raw-json) | You read a stored payload on its way out |
 | [Metrics labels are bounded](#metrics-labels-are-bounded) | You add a metric or a label |
 | [API 1.0 keeps working](#api-10-keeps-working) | You add, change or remove a route, a parameter or a response member |
@@ -35,22 +33,10 @@ A rule that binds one package is in that package's file under [implementation-ru
 - *What rests on it:* producers build their calls from the contract without reading the code.
 - Who must follow a contract change is in [develop.md](../develop.md#a-change-reaches-every-consumer).
 
-## One implementation of the contract's text and schema rules
-
-- **`pkg/schema` owns trimming, token normalisation, byte truncation, date-time parsing, RFC 6901 escaping and the x- keywords, and it works on the JSON tree the decoder produces (`map[string]any`, `[]any`, `string`, `json.Number`, `bool`, `nil`; numbers keep their spelling).**
-  The decoder, the CLI and the HTTP layer call it and never re-implement a rule.
-  Its tests read `conformance/` directly; a fixture change is a test change.
-
 ## Hash forms are frozen
 
 - **`content_hash` is the SHA-256 of the canonical JSON of the identity members; `conformance/hash/` pins it and `pkg/envelope` and `internal/core` run every vector.**
   Changing it turns every stored row into a replay mismatch.
-
-## Migrations are forward-only and append-only
-
-- **A schema change is a new numbered file under `internal/store/migrations/`, applied in one transaction, with its version recorded in `schema_version`.**
-  A binary that meets a newer schema refuses to start, and so does one that meets a database without the `application_id` stamp `Open` writes before the first migration (a database of the previous major version, which is not migrated: start from a new `DATABASE_PATH`).
-- How `Open` tells the cases apart is in [internal-store.md](../implementation-rules/internal-store.md#opening-and-migrating).
 
 ## Payloads pass through as raw JSON
 

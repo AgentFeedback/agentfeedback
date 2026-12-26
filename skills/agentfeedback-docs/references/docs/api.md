@@ -37,7 +37,7 @@ export AGENT_FEEDBACK_API_KEY=<key>                # the server's API_KEY
 
 - **Auth.**
   Send the key in either header; either authorises and neither shadows the other: `Authorization: Bearer $AGENT_FEEDBACK_API_KEY` (scheme name case-insensitive) or `X-Api-Key: $AGENT_FEEDBACK_API_KEY`.
-  Every `/api/v1/*` route and `/mcp` need it, except these, which need no key and carry no data: `GET /api/v1/schemas`, `GET /api/v1/schemas/{kind}/{version}`, `GET /api/v1/openapi.json`, `GET /skill`, `GET /.well-known/agentfeedback.json`, `GET /health`, `GET /ready`, `GET /metrics`.
+  Every `/api/v1/*` route and `/mcp` need it, except these, which need no key and carry nothing that was submitted: `GET /api/v1/schemas`, `GET /api/v1/schemas/{kind}/{version}`, `GET /api/v1/openapi.json`, `GET /skill`, `GET /.well-known/agentfeedback.json`, `GET /health`, `GET /ready`, `GET /metrics` (counts and sizes, [below](#health-ready-metrics)).
   A missing or wrong key is 401 `unauthorized` with `WWW-Authenticate: Bearer`.
 - **Headers.**
   Every response carries `X-Request-Id`.
@@ -757,7 +757,7 @@ curl -sS -X POST "$AGENT_FEEDBACK_URL/mcp/example" \
 
 ### Skill
 
-`GET /skill` returns the submission guidance as Markdown with this server's base URL substituted.
+`GET /skill` returns the submission guidance as Markdown; the `prompt` format has this server's base URL substituted.
 No key.
 `format`: `skill-md` (default; the guidance runs the binary), `agents-md`, or `prompt` (HTTP instructions inline: the [curl recipe](recipes/http-curl.md) with the server's URL).
 
@@ -769,7 +769,7 @@ curl -sS "$AGENT_FEEDBACK_URL/skill?format=prompt"
 ### Discovery
 
 `GET /.well-known/agentfeedback.json` says where the OpenAPI document, schemas, MCP endpoint and skill live.
-No key, no data, no secrets.
+No key, no secrets, nothing that was submitted.
 
 <!-- example: getDiscovery -->
 ```bash
@@ -810,7 +810,8 @@ curl -sS "$AGENT_FEEDBACK_URL/ready"     # 200 READY; 503 unavailable while not 
 curl -sS "$AGENT_FEEDBACK_URL/metrics"   # Prometheus text exposition format
 ```
 
-Metric labels are the route pattern, an allow-listed method and the status code, never a raw path or client input.
+Metric labels are the route pattern, an allow-listed method, the status code and, on `submissions_created_total`, the outcome of the create; never a raw path or client input.
+`/metrics` carries the number of unprocessed submissions and the database's size, which is why it stays inside the deployment boundary.
 What to alert on is in [operate.md](operate.md#monitoring).
 
 ## Evolution policy

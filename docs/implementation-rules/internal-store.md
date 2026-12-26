@@ -5,8 +5,9 @@ Read the section you need before you change `internal/store`; a comment in that 
 
 ## Package boundary and conventions
 
-- **`internal/store` holds every SQL statement and no business rule.**
+- **`internal/store` holds every statement that writes the database and every statement `serve` runs, and no business rule.**
   Identity decisions, warnings and status codes live in `internal/core`, which composes the store's queries inside one `Read` or `Write`.
+  Outside it are two read-only probes of the data-directory database, the schema check in `internal/capture/sweep_cached.go` and the report count in `cmd/agentfeedback/localreports.go`, and the OpenCode readers in `internal/sessions`, which query OpenCode's database.
 - **An optional text column is a Go string where `""` means SQL `NULL`.**
   An envelope member that is empty after normalisation is absent, so the empty string and `NULL` are one state; `nullText` maps it onto `NULL`.
   Nullable timestamps are `*int64` unix microseconds UTC.

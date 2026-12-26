@@ -55,12 +55,17 @@ docs/recipes/.
 8. Doc pointers (rule 7): a docs/<path>.md or AGENT-INSTALL*.md path
    written anywhere in such a file, bare or after ./, ../ or $VAR/, names an
    existing file, and a #fragment after it names one of its headings. Not
-   read: generated and vendored files, fixtures under testdata/, the
-   conformance data (its README is read), and docs/releases.md from its
+   read: generated and vendored files (the delivery sidecar, the project's
+   own file among the vendored skills, is read), fixtures under testdata/,
+   the conformance data (its README is read), and docs/releases.md from its
    first version heading on (a version's notes describe the tree at its
    tag). In a test (tests/, *_test.go) only a pointer comment is read, a
    line that is nothing but a comment mark and citations: a test's strings
    may name a doc that does not exist.
+9. Listed files (rule 7): every
+   https://raw.githubusercontent.com/<owner>/<repo>/main/<path> URL in
+   llms.txt names a file git tracks or would track. URLs of another host or
+   ref are not checked.
 
 Problems go to stderr, one per line, and the exit status is 1.
 """
@@ -90,11 +95,14 @@ RULES = "docs/contributing/writing.md"
 
 GENERATED = ("skills/agentfeedback-docs/", "plugins/", "docs/recipes/", "skills/agentfeedback/SKILL.md")
 VENDORED = (".agents/skills/",)
+PROJECT_OWNED = (".agents/skills/deliver-ticket/deliver-ticket.yaml",)
 TICKET = re.compile(r"(?<![A-Za-z0-9_])(?:AFOSS|AFDEV|AF)-[0-9]+(?![A-Za-z0-9_])")
 TICKET_EXEMPT = (".agents/skills/deliver-ticket/",)
 POINTER = re.compile(r"(?<![\w.*-])((?:docs/[\w./-]+|AGENT-INSTALL[\w-]*)\.md)(?!\w)(?:#([^\s`\"'()\[\]<>,;]*))?")
 POINTER_PREFIX = re.compile(r"(?:\./|(?:\.\./)+|\$\{?[A-Za-z_]\w*\}?/)?")
 POINTER_COMMENT = re.compile(r"^\s*(?://|#)\s+(?:docs/|AGENT-INSTALL)[^\s,]*\.md#[^\s,]+(?:\s*,\s*[^\s,]+)*\s*$")
+AGENT_INDEX = "llms.txt"
+RAW_URL = re.compile(r"https://raw\.githubusercontent\.com/[^/\s]+/[^/\s]+/main/([^\s()<>\[\]\"'`?#]+)")
 RELEASE_NOTES = ("docs/releases.md", re.compile(r"## v[0-9]"))
 
 _FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
@@ -578,7 +586,20 @@ def check_tickets(root: Path, all_files: list[str]) -> list[str]:
     return problems
 
 
+def check_listed_files(root: Path, all_files: list[str]) -> list[str]:
+    tracked = set(all_files)
+    problems = []
+    for n, line in enumerate((_read(root, AGENT_INDEX) or "").split("\n"), 1):
+        for path in (found.rstrip(".,;:!*_") for found in RAW_URL.findall(line)):
+            if path not in tracked:
+                problems.append(f"{AGENT_INDEX}:{n}: lists {path}, which does not exist; name the file's path in the tree "
+                                f"or remove the entry ({RULES}, rule 7)")
+    return problems
+
+
 def _pointer_exempt(rel: str) -> bool:
+    if rel in PROJECT_OWNED:
+        return False
     if rel.startswith(GENERATED + VENDORED) or "/testdata/" in "/" + rel:
         return True
     return rel.startswith("conformance/") and rel != "conformance/README.md"
@@ -640,6 +661,7 @@ def check_rules(root: Path, md_files: list[str], all_files: list[str]) -> tuple[
         problems += check_opening(rel, text)
     problems += check_reachability(root, texts)
     problems += check_tickets(root, all_files)
+    problems += check_listed_files(root, all_files)
     pointer_problems, pointers = check_pointers(root, all_files)
     return problems + pointer_problems, len(texts), pointers
 

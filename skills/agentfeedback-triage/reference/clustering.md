@@ -35,9 +35,9 @@ phase 0 of the [fix-it session](../playbooks/fix-it-session.md); `<remote>` is
 one approved remote. Preview locally, then run with the same flags:
 
 ```bash
-python3 <skill-dir>/scripts/cluster.py "$DIGEST/index.json" \
+python3 "<skill-dir>/scripts/cluster.py" "$DIGEST/index.json" \
   --allow-repo '<remote>' --dry-run
-python3 <skill-dir>/scripts/cluster.py "$DIGEST/index.json" \
+python3 "<skill-dir>/scripts/cluster.py" "$DIGEST/index.json" \
   --allow-repo '<remote>' > "$DIGEST/clusters.json"
 ```
 

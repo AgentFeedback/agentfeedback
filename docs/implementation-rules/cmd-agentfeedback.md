@@ -344,7 +344,7 @@ Read the section you need before you change `cmd/agentfeedback`; a comment in th
 - **`sessions list` still lists local sessions when the pushed-revision lookup fails, leaving that column empty, but always prints the failure on stderr.**
   Local discovery does not depend on a usable upload destination, and the lookup failure must never be hidden.
 - **`sessions push` builds its own `client.New` and never uses `apiClient`.**
-  The start-up inbox and spool pass that `apiClient` runs is unrelated to capture.
+  In remote mode `apiClient` triggers the automatic sweep, which would start a second push from inside this one; its local-mode start-up pass never applies, because push refuses local mode first.
 - **`openSessionsDB` opens the data-directory database in both modes and runs no start-up pass.**
   Session state is local and never sent to a server.
 
@@ -365,14 +365,14 @@ Read the section you need before you change `cmd/agentfeedback`; a comment in th
 - **The CLI edits a stdin body as an ordered list of raw members (`rawObject`), never as a decoded map.**
   Numbers, unknown members and their spellings pass through byte for byte.
   `get` returns the last value of a duplicated name, as the server reads it; `set` replaces the first member of that name and drops the later ones.
-- **`flush` does not run the start-up pass that every other command runs.**
-  The flush is itself that pass.
+- **`flush` does not run the start-up pass.**
+  The flush is itself that pass; [operate.md](../operate.md#file-inbox) lists the commands that run it.
 - **A local-mode `flush` with an empty spool and no inbox file returns without opening the local database.**
   Opening it, and on a fresh machine creating it, would be a side effect of a no-op.
   Any spool entry, due or not, bound here or elsewhere, is still reported by the flush itself.
 - **`flush --hook` in local mode opens no database and does nothing.**
   It can then neither race the command's exit nor wait out a busy database past the harness's hook budget.
-  The next local-mode command delivers the spool and the inbox.
+  The next local-mode command that runs the start-up pass delivers the spool and the inbox.
 
 ## Schema skew
 

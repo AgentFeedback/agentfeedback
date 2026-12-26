@@ -752,8 +752,9 @@ paths:
       operationId: getSkill
       summary: Submission guidance
       description: >-
-        The rendered submission guidance with this server's base URL
-        substituted. Unauthenticated; carries no data.
+        The rendered submission guidance; the `prompt` format has this
+        server's base URL substituted. Unauthenticated; carries nothing that
+        was submitted.
       security: []
       parameters:
         - name: format
@@ -779,7 +780,7 @@ paths:
       tags: [discovery]
       operationId: getDiscovery
       summary: Discovery document
-      description: Where the OpenAPI document, schemas, MCP endpoint and skill live. Unauthenticated; no data, no secrets.
+      description: Where the OpenAPI document, schemas, MCP endpoint and skill live. Unauthenticated; no secrets, nothing that was submitted.
       security: []
       responses:
         '200':

@@ -113,7 +113,7 @@ A changed credential, authorization failure, disabled or unsupported policy cann
 The upload child always refreshes policy before uploading.
 
 Commands that open a validated remote API client can trigger the sweep, including `mcp` and `ui` startup.
-Commands with no such client, and the diagnostic `doctor`, explicit `sessions push`, `flush` and `ingest` paths, do not.
+Commands with no such client, the `config` and `sessions` commands, which build a client of their own, and the diagnostic `doctor`, explicit `sessions push`, `flush`, `ingest` and `submit review --sweep` paths, do not.
 Existing turn-end `hook` handling triggers after its bounded flush.
 No new hook registrations, resident daemon or scheduler are installed.
 

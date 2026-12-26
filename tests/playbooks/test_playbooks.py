@@ -150,6 +150,32 @@ class Check(unittest.TestCase):
         routes = {"stub": ROUTES["stub"] + [pb.Entry("stub.md", "3", "u")]}
         self.assertTrue(any("step 3, which the playbook does not have" in p for p in problems(STUB, routes)))
 
+    def cited(self, prose):
+        routes = {"stub": [pb.Entry(pb.CLIENT, "0", "u"), pb.Entry(pb.CLIENT, "1.1", "u")]}
+        return pb.check({pb.CLIENT: STUB, pb.STACK: "# Stack\n\n" + prose + "\n"}, routes, {})
+
+    def test_known_client_step_number_passes(self):
+        self.assertEqual(self.cited("Run client step 1.1, then client steps 0 and 1.2."), [])
+
+    def test_unknown_client_step_number_fails(self):
+        self.assertEqual(self.cited("Run client step 0.\nClient step 9.9's row proves it."),
+                         [f"{pb.STACK}: line 4 cites client step 9.9, which {pb.CLIENT} does not have"])
+
+    def test_continued_client_step_numbers_are_read(self):
+        for prose, numbers in (
+            ("client steps 0 and 2.1 report", ["0", "2.1"]),
+            ("client step 2.3 (or 2.4 or 2.5, as that step routes), client step 3.1 and client step 3.2, each",
+             ["2.3", "2.4", "2.5", "3.1", "3.2"]),
+            ("after client step 2.4 or 2.5 when", ["2.4", "2.5"]),
+            ("Client Steps 1, 2.1, and 3.", ["1", "2.1", "3"]),
+            ("client steps 1, 2.1 and 3", ["1", "2.1", "3"]),
+            ("client step 2.1, 30 seconds later", ["2.1"]),
+            ("client step 2.1 and 10 minutes", ["2.1"]),
+            ("client step N is step 7 of that file", []),
+        ):
+            with self.subTest(prose=prose):
+                self.assertEqual([number for _, number in pb.cited_client_steps(prose)], numbers)
+
     def test_real_playbooks_are_clean(self):
         self.assertEqual(pb.check(pb.read_docs()), [])
 

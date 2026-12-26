@@ -21,7 +21,7 @@ hint_for() {
         renders) echo "edit internal/skillgen/source or the embedded doc, run just skills, and commit the source and the renders together" ;;
         test) echo "fix the failing test, then rerun it alone: go test -race -count=1 -run '<Test>' ./<package>" ;;
         skills) echo "rerun the command on the failed in line alone; it needs the binary that just build wrote" ;;
-        playbooks) echo "a playbook step and scripts/playbooks.py disagree: update the routes or the exclusions with the step" ;;
+        playbooks) echo "a playbook step and scripts/playbooks.py disagree, or the stack playbook cites a client step that is gone: update the routes, the exclusions or the cited number with the step" ;;
         scripts) echo "fix the shellcheck finding or the packaging test at the line it names" ;;
         docs) echo "each problem names its file, line and rule in docs/contributing/writing.md; fix the doc, or the gate and its test when it misreads a correct doc" ;;
         comments) echo "move the reason into docs/implementation-rules/ and cite it with a bare path and anchor (docs/contributing/writing.md, rule 15)" ;;

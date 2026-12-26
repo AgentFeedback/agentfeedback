@@ -43,7 +43,7 @@ done
 kill -0 "$server_pid" 2>/dev/null || { echo "gate-e2e: the server exited before it was ready" >&2; exit 1; }
 curl --fail --silent --show-error "http://$ADDR/ready" >/dev/null
 
-bash "$ROOT/scripts/e2e.sh" "$KEY" "http://$ADDR"
+E2E_API_KEY="$KEY" bash "$ROOT/scripts/e2e.sh" "http://$ADDR"
 
 fail() { echo "gate-e2e: $*" >&2; exit 1; }
 DATABASE_PATH="$workdir/agentfeedback.db" "$BIN" backup "$workdir/backup.db" >/dev/null ||

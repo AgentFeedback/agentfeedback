@@ -68,7 +68,7 @@ An entry states the choice in force; when a choice is replaced its entry is rewr
   A second naming scheme would need its own checks for uniqueness and retirement to give the same guarantee.
 - **Rejected:** numbered identifiers for invariants, interface statements and design decisions.
 - **Accepted:** a heading that code cites cannot be reworded without touching that code.
-  The gate does not read the vendored contributor skills under `.agents/skills/`, so a citation in the delivery sidecar is repointed by hand.
+  The pointer check reads the delivery sidecar, `.agents/skills/deliver-ticket/deliver-ticket.yaml`, and no other file under the vendored `.agents/skills/`.
 
 ## A doc is at most 60,000 bytes, and release notes do not count
 

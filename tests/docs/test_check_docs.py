@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for scripts/check-docs.py: slugs, code skipping, link and anchor
 resolution, the route tables, and the writing rules (shape, opening,
-reachability, ticket keys, doc pointers). Fixture repositories are temporary
+reachability, ticket keys, doc pointers, the files llms.txt lists). Fixture repositories are temporary
 directories; only the last test runs git, on this repository.
 
 Usage: python3 tests/docs/test_check_docs.py
@@ -546,6 +546,15 @@ class PointerTest(unittest.TestCase):
                  "plugins/p.md": gone, ".agents/skills/s/SKILL.md": gone, "skills/agentfeedback-docs/r.md": gone}
         self.assertEqual(self.pointers(files), ([], 0))
 
+    def test_delivery_sidecar_is_read(self):
+        files = {".agents/skills/deliver-ticket/deliver-ticket.yaml": "source: \"docs/api.md#gone lists the steps\"\n",
+                 ".agents/skills/deliver-ticket/SKILL.md": "docs/gone.md\n"}
+        problems, count = self.pointers(files)
+        self.assertEqual(count, 1)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(".agents/skills/deliver-ticket/deliver-ticket.yaml:1: cites docs/api.md#gone, which is not a heading",
+                      problems[0])
+
     def test_pointer_comment_in_a_test_is_read(self):
         files = {"a_test.go": "// docs/gone.md#x\n\t// docs/api.md#gone\n// docs/api.md#create-a-row\n// see docs/gone.md#x\n",
                  "tests/t.py": "# docs/gone.md#x\nx = 'docs/gone.md#x'  # docs/gone.md#x\n"}
@@ -558,6 +567,37 @@ class PointerTest(unittest.TestCase):
         problems, _ = self.pointers({"docs/releases.md": text})
         self.assertEqual(len(problems), 1)
         self.assertIn("docs/releases.md:3:", problems[0])
+
+
+class ListedFilesTest(unittest.TestCase):
+    RAW = "https://raw.githubusercontent.com/owner/repo/"
+
+    def listed(self, text: str) -> list[str]:
+        files = {"docs/README.md": DOC + "[api](api.md) `README.md` `AGENTS.md`\n", "docs/api.md": DOC,
+                 "README.md": DOC, "AGENTS.md": DOC, "llms.txt": text}
+        repo = Repo(files)
+        self.addCleanup(repo.close)
+        return cd.check_rules(repo.root, [f for f in sorted(files) if f.endswith(".md")], sorted(files))[0]
+
+    def test_existing_file(self):
+        self.assertEqual(self.listed(f"# X\n\n- [api]({self.RAW}main/docs/api.md): the API\n"), [])
+
+    def test_missing_file(self):
+        problems = self.listed(f"# X\n\n- [a]({self.RAW}main/docs/gone.md): a\n- [b]({self.RAW}main/../docs/api.md): b\n")
+        self.assertEqual(len(problems), 2)
+        self.assertIn("llms.txt:3: lists docs/gone.md, which does not exist", problems[0])
+        self.assertIn("llms.txt:4: lists ../docs/api.md, which does not exist", problems[1])
+
+    def test_trailing_punctuation_is_not_part_of_the_path(self):
+        for mark in (".", ",", ";", ":", "**"):
+            with self.subTest(mark=mark):
+                self.assertEqual(self.listed(f"See {self.RAW}main/docs/api.md{mark} More text.\n"), [])
+        problems = self.listed(f"See {self.RAW}main/docs/gone.md.\n")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("llms.txt:1: lists docs/gone.md, which does not exist", problems[0])
+
+    def test_other_urls_are_ignored(self):
+        self.assertEqual(self.listed(f"{self.RAW}v4.0.0/docs/gone.md\nhttps://example.com/owner/repo/main/docs/gone.md\n"), [])
 
 
 class RulesTest(unittest.TestCase):

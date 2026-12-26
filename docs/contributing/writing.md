@@ -50,7 +50,7 @@ Their numbers are stable: a gate message and a review cite "rule 6".
    - *Why:* a search returns the sentence that matched, a diff shows the sentence that changed, and no file needs loading whole.
      Why these limits and not a list of oversized docs: [decisions.md](decisions.md#a-doc-is-at-most-60000-bytes-and-release-notes-do-not-count).
    - *Note:* the gate cannot tell one sentence from two; "one sentence per line" is the author's part, the cap is the gate's.
-7. **Sections stand alone, and are cited by path and anchor** (*checked*: every `docs/<path>.md#<anchor>` and install-playbook citation in a file resolves, from code, scripts and error messages too).
+7. **Sections stand alone, and are cited by path and anchor** (*checked*: every `docs/<path>.md#<anchor>` and install-playbook citation in a file resolves, from code, scripts and error messages too, and every raw URL of the `main` branch in `llms.txt` names a file of the tree).
    A heading says what its section holds, and there is no "as above".
    Renaming a cited heading, or moving a doc, repoints every citation in the same commit.
    A citation that has left the repository cannot be repointed: when a section that a released binary or an installed skill cites moves, its heading or an explicit anchor stays where it was, with one sentence that names the new home.
