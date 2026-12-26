@@ -268,6 +268,18 @@ Rewrite relative document links as absolute URLs under `https://github.com/Agent
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.
 
+## v4.9.1 — Cursor session times in UTC
+
+`agentfeedback sessions list` shows when a Cursor session started and ended in UTC, in the table and in `--json`, as it does for every other harness.
+On a machine outside UTC those two times carried the machine's own offset; they named the right moment, and uploaded sessions already used UTC.
+
+For maintainers, the npm check that runs after publication now waits up to ten minutes for the registry to serve the new version, and the PyPI check gives pipx a folder of its own.
+
+No API, configuration or database changes.
+Upgrade by replacing the binary or image.
+
+Built with GoReleaser 2.20.7.
+
 ## v4.9.0 — Friction reports can name what has to change
 
 Friction reports can carry `friction_target`, an object that names what has to change (its kind, component, repository, operation and exact error line), so a server that groups reports can put the same failure from two machines together.
