@@ -167,7 +167,7 @@ func (e Env) withRecorded(m *Manifest) (Env, map[string]string) {
 		e.geminiAt = gemini
 		notes["gemini-cli"] = "gemini-cli was installed into " + gemini + "; using that location"
 	}
-	// docs/operate.md#wire-the-harnesses
+	// docs/harnesses.md#harness-specific-locations-and-notes
 	copilot := m.CopilotHome
 	if copilot == "" {
 		copilot = filepath.Join(e.Home, ".copilot")
@@ -224,7 +224,7 @@ func (e Env) Detect(name string) string {
 		}
 	}
 	if name == "opencode-v2" {
-		// docs/operate.md#wire-the-harnesses
+		// docs/harnesses.md#opencode-v1-and-opencode-2
 		if _, err := e.LookPath("opencode"); err == nil && e.OpenCodeMajor() == 2 {
 			return "binary"
 		}
@@ -741,7 +741,7 @@ func pluginHelper(bin, spawnErr, harness string, typed bool) string {
 	}
 	timeout := "5000"
 	if harness == "cline" {
-		// docs/operate.md#wire-the-harnesses
+		// docs/harnesses.md#the-harness-table
 		timeout = "2000"
 	}
 

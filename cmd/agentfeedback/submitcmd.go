@@ -817,7 +817,7 @@ func localMode(mf modeFlags) (bool, error) {
 	return m.Mode == modeLocal, err
 }
 
-// docs/operate.md#wire-the-harnesses
+// docs/harnesses.md#the-hook-and-its-nudge
 var (
 	flushHookSend     = 3500 * time.Millisecond
 	flushHookDeadline = 4500 * time.Millisecond

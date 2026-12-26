@@ -633,8 +633,8 @@ var registry = []Adapter{
 		},
 		MCP: MCP{File: func(e Env) string { return filepath.Join(e.geminiDir(), "config", "mcp_config.json") }, Path: []string{"mcpServers"}, EnvRef: "${AGENT_FEEDBACK_API_KEY}"},
 		Sessions: Sessions{
-			Locations: []string{"~/.gemini/antigravity*/brain/<id>/.system_generated/logs/transcript.jsonl"}, Reader: "none", NoReader: "the session stores were examined and are not read; see docs/sessions.md",
-			Verified: Verified{Level: LevelUnsupported, Date: verifiedDate, Note: "docs/sessions.md#antigravity"},
+			Locations: []string{"~/.gemini/antigravity*/brain/<id>/.system_generated/logs/transcript.jsonl"}, Reader: "none", NoReader: "the session stores were examined and are not read; see docs/session-stores.md",
+			Verified: Verified{Level: LevelUnsupported, Date: verifiedDate, Note: "docs/session-stores.md#antigravity"},
 		},
 		Caveats:  []string{"the legacy Cascade configuration is not wired", "~/.gemini/GEMINI.md is shared with gemini-cli unless GEMINI_CLI_HOME is set"},
 		Verified: documented(),

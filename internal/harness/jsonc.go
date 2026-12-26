@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// docs/operate.md#wire-the-harnesses
+// docs/harnesses.md#how-install-edits-records-and-refuses
 
 var ErrExists = errors.New("member already exists")
 

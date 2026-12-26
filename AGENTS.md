@@ -29,12 +29,12 @@ To **use** AgentFeedback, read the [README](README.md): the binary, `agentfeedba
 | Change service or client code | [`docs/develop.md`](docs/develop.md): layout, commands, invisible rules, verification; then the package's file in [`docs/implementation-rules/`](docs/implementation-rules/README.md): its rules and their reasons, which the code cites and does not repeat |
 | Change the API | [`docs/openapi.yaml`](docs/openapi.yaml), `schemas/` and `conformance/` are the contract, [`docs/api.md`](docs/api.md) its narrative; six artifacts move in one commit (see develop.md) |
 | Change a skill or its scripts | `internal/skillgen/source/` or `skills/<name>/scripts/`, then the skill gates in [`docs/develop.md`](docs/develop.md#verification-before-you-are-done); [`docs/recipes/http-curl.md`](docs/recipes/http-curl.md) and [`docs/recipes/http-powershell.md`](docs/recipes/http-powershell.md) are generated from the same source |
-| Change the session readers | [`docs/sessions.md`](docs/sessions.md) |
+| Change the session readers | [`docs/session-stores.md`](docs/session-stores.md): each harness's store and reader; [`docs/sessions.md`](docs/sessions.md): the commands, states and formats |
 | Change the install playbooks or the agent index | [`AGENT-INSTALL.md`](AGENT-INSTALL.md), [`AGENT-INSTALL-STACK.md`](AGENT-INSTALL-STACK.md), [`llms.txt`](llms.txt); the artifact rule in develop.md |
 | Change what the client collects, reads or writes | [`docs/security.md`](docs/security.md) states it; keep it true |
 | Change the integrations list or a hub artifact | `integrations.json`, `schemas/integrations.v1.json`, `integrations/`, [`docs/integrations/clawhub.md`](docs/integrations/clawhub.md), [`docs/integrations/hermes.md`](docs/integrations/hermes.md), [`docs/integrations/nanoclaw.md`](docs/integrations/nanoclaw.md); regenerate the README table with `just box go test . -run TestIntegrationsTable -update` |
 | Change docs | [`docs/README.md`](docs/README.md): the index, the numbered writing rules and where a new doc goes; `just docs-check` enforces them and keeps the [README](README.md) route table and this one true |
-| Run, deploy, back up, migrate | [`docs/operate.md`](docs/operate.md) |
+| Run, deploy, back up, migrate, wire a harness, process canonical issues | [`docs/operate.md`](docs/operate.md); wiring in [`docs/harnesses.md`](docs/harnesses.md), issues in [`docs/issues.md`](docs/issues.md) |
 | Release | [`docs/releases.md`](docs/releases.md) |
 
 ## Before you change anything

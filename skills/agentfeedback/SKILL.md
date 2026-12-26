@@ -142,7 +142,7 @@ an upstream release is not verified resolution. These commands do not
 execute a prompt, perform an installation, write upstream or automatically
 resolve anything.
 
-The operating reference `docs/operate.md`, section "Canonical issues", owns
+The operating reference `docs/issues.md` owns
 the exact filters, stable cursor/echoed UTC-window traversal, mutation JSON
 examples and verification rules. The HTTP reference `docs/api.md`, section
 "Hosted issue operations", owns routes and capability discovery. Use those

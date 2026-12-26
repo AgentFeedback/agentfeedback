@@ -16,7 +16,7 @@ import (
 
 const HarnessCursor = "cursor"
 
-// docs/sessions.md#cursor
+// docs/session-stores.md#cursor
 type cursorReader struct{}
 
 type cursorIndex struct {

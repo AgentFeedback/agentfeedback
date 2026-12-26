@@ -105,12 +105,12 @@ Owner-only modes are not set or checked on Windows.
 `agentfeedback doctor` reports a data-directory path other users can reach, with the `chmod` to run.
 
 **Session stores.**
-The harness session stores ([sessions.md](sessions.md#harnesses) lists them) are read only by `agentfeedback sessions`, the UI sessions page, `submit --context-from`, the stdio `sessions_*` tools and the stdio `submit_feedback`'s `context_from` (in remote mode too: the session is read here, and only the body built from it is sent), on demand and never written;
+The harness session stores ([session-stores.md](session-stores.md#stores-and-readers) lists them) are read only by `agentfeedback sessions`, the UI sessions page, `submit --context-from`, the stdio `sessions_*` tools and the stdio `submit_feedback`'s `context_from` (in remote mode too: the session is read here, and only the body built from it is sent), on demand and never written;
 the OpenCode (`opencode-v1` and `opencode-v2`) database is opened read-only, without creating any file beside it.
 The `[collect]` rules are applied per session before a log is opened, and a digest or a transcript is bounded and scrubbed before it is shown.
 Only watermark and push-outcome metadata and what you file are stored in the data-directory database; `sessions transcript` and its stdio tool open no database and store nothing; transcripts are sent only by `sessions push` (manual or automatic), never spooled.
 The local omp reader reads only bounded header metadata before checking its recorded directories against collection policy; it revalidates that metadata before reading the body.
-It refuses symlinks and nonregular files, does not follow child transcripts or external artifacts, and does not enable hosted capture ([omp format and limits](sessions.md#oh-my-pi-omp)).
+It refuses symlinks and nonregular files, does not follow child transcripts or external artifacts, and does not enable hosted capture ([omp format and limits](session-stores.md#oh-my-pi-omp)).
 A digest reaches the provider of the model that reads it.
 A transcript shows that model, and so its provider, more of a session than a digest: every prompt, assistant text, tool argument and result, edit payloads and the instructions the session recorded; agentfeedback itself stores and sends none of it ([sessions.md](sessions.md#provider-boundary)).
 
@@ -123,7 +123,7 @@ An existing file is replaced only when named by `--out`, never the input report;
 The page's styles and script are inline and its Content-Security-Policy is `default-src 'none'` with only those two admitted by hash, so it makes no network request; the share card's PNG is drawn and saved in the browser ([sessions.md](sessions.md#checkup-report)).
 
 **What `install` writes.**
-The files of the harness table in [operate.md](operate.md#wire-the-harnesses), and in CLI mode one section in each harness's global instruction file (its Rule column), between `<!-- agentfeedback:begin ... -->` and `<!-- agentfeedback:end -->`;
+The files of the harness table in [harnesses.md](harnesses.md#the-harness-table), and in CLI mode one section in each harness's global instruction file (its Rule column), between `<!-- agentfeedback:begin ... -->` and `<!-- agentfeedback:end -->`;
 unless `--with-triage=false` (`init --no-triage`), also the binary's copy of the `agentfeedback-triage` skill in each skills directory, never over a skill or triage directory or link it did not write (it takes over only one that holds exactly the files it would write).
 It reads, never writes, Claude Code's `plugins/installed_plugins.json` and Codex's `config.toml` to find an `agentfeedback` plugin, which then provides the skill instead.
 Each file is backed up before its first change (`<file>.agentfeedback-backup`) and recorded in the install manifest like the other files; the text between the markers belongs to install, which replaces it in place and removes it by its markers even when edited, and `--check` only reads.

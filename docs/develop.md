@@ -120,7 +120,9 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
 - `tests/plugins/`
   opencode-v2.test.mjs: the OpenCode 2 plugin against a fake ctx under node --test, run by internal/harness TestOpenCodeV2PluginNode (skipped without node)
 - `docs/`
-  api.md (narrative of the v1 contract, one example per operation, JSON bodies checked), openapi.yaml (the v1 contract; embed.go makes it a Go package for internal/api), operate.md, develop.md, security.md, sessions.md (the session logs: harness stores, states, digest format), releases.md;
+  api.md (narrative of the v1 contract, one example per operation, JSON bodies checked), openapi.yaml (the v1 contract; embed.go makes it a Go package for internal/api), operate.md,
+  harnesses.md (the wiring; its harness table is generated from the registry of internal/harness), issues.md (canonical issues of a hosted server), develop.md, security.md,
+  sessions.md (the session logs: commands, states, digest format), session-stores.md (each harness's store and reader), releases.md;
   recipes/ holds http-curl.md and http-powershell.md, the prompt forms rendered by `just skills`;
   integrations/ holds the hub submission guides (clawhub.md, hermes.md, nanoclaw.md)
 - `schemas/`

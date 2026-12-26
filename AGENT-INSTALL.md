@@ -11,7 +11,7 @@ The client works locally by default: reports go to a database on this machine, w
 A server is used only when the human names one in step 1.
 
 Installing the client does not enable every backend operation or authorize issue processing.
-For the optional `agentfeedback issues` workflow after installation, use [Canonical issues](docs/operate.md#canonical-issues); it is not an installation step.
+For the optional `agentfeedback issues` workflow after installation, use [Canonical issues](docs/issues.md); it is not an installation step.
 
 Placeholders: `<URL>` is the server base URL the human gives you in step 1 (none in local mode), `<binary>` is the binary's absolute path from step 2.1, `<harness>` is a name from step 2.3's list.
 Replace them before you run a command.
@@ -201,7 +201,7 @@ This is the org's setting, not another consent question; `--yes` does not change
 Policy discovery itself sends no transcript.
 When enabled, existing turn-end hooks and eligible CLI commands can launch a bounded, detached [`sessions push --due` sweep](docs/sessions.md#automatic-sweep); no resident daemon or scheduler is installed.
 Cursor installation also wires its fire-and-forget `sessionEnd` hook: together with `stop` and `postToolUseFailure`, it indexes transcript metadata for policy-gated, storage-only capture.
-See [Cursor sessions](docs/sessions.md#cursor) and [Session policy settings](docs/operate.md#session-policy-settings).
+See [Cursor sessions](docs/session-stores.md#cursor) and [Session policy settings](docs/operate.md#session-policy-settings).
 
 OpenCode's `opencode` input alias selects the variant `opencode --version` reports: `opencode-v1` for 1.x, `opencode-v2` for 2.x.
 Installing one variant replaces the other's wiring.

@@ -33,7 +33,7 @@
   "examples": [
     {
       "integrations": [
-        {"id": "claude-code", "name": "Claude Code", "kind": "adapter", "install": "`agentfeedback install claude-code`", "status": "live-checked", "date": "2026-10-07", "docs": "docs/operate.md"}
+        {"id": "claude-code", "name": "Claude Code", "kind": "adapter", "install": "`agentfeedback install claude-code`", "status": "live-checked", "date": "2026-10-07", "docs": "docs/harnesses.md"}
       ]
     }
   ]

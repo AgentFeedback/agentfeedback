@@ -2367,7 +2367,7 @@ func TestInstall_SymlinkedManifestStillWritten(t *testing.T) {
 	}
 }
 
-// docs/operate.md#wire-the-harnesses
+// docs/harnesses.md#the-hook-and-its-nudge
 func TestInstall_WiresPackageManagerSymlink(t *testing.T) {
 	e := newInstallEnv(t)
 	cask := filepath.Join(filepath.Dir(e.bin), "Caskroom", "agentfeedback", "4.6.2", "agentfeedback")

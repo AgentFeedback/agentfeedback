@@ -109,7 +109,7 @@ func runHook(args []string, stdin io.Reader, stdout, _ io.Writer) error {
 		} else if m.Mode == modeRemote {
 			sendWait, flushWait, sweepWait := flushHookSend, flushHookDeadline, flushHookDeadline
 			if name == "cline" {
-				// docs/operate.md#wire-the-harnesses
+				// docs/harnesses.md#the-hook-and-its-nudge
 				sendWait = min(sendWait, time.Second)
 				flushWait = min(flushWait, 1500*time.Millisecond)
 				sweepWait = min(sweepWait, 1800*time.Millisecond)
@@ -216,7 +216,7 @@ func hookDetect(cache, name, event string, ev detect.Event, deadline time.Time, 
 	return detect.Render(name, event, detect.Text(name, ev.SessionID, dec.Facts))
 }
 
-// docs/sessions.md#cursor
+// docs/session-stores.md#cursor
 func hookCursorSession(home string, session detect.CursorSession) *detect.CursorSession {
 	if session.ConversationID == "" || strings.ContainsAny(session.ConversationID, `/\#`) ||
 		session.ConversationID == "." || session.ConversationID == ".." || !filepath.IsAbs(home) ||

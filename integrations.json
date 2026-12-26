@@ -8,7 +8,7 @@
       "install": "`agentfeedback install claude-code`",
       "status": "live-checked",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "codex",
@@ -17,7 +17,7 @@
       "install": "`agentfeedback install codex`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "cursor",
@@ -26,7 +26,7 @@
       "install": "`agentfeedback install cursor`",
       "status": "fixture-tested",
       "date": "2026-11-10",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "opencode-v1",
@@ -35,7 +35,7 @@
       "install": "`agentfeedback install opencode-v1`",
       "status": "live-checked",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "opencode-v2",
@@ -44,7 +44,7 @@
       "install": "`agentfeedback install opencode-v2`",
       "status": "live-checked",
       "date": "2026-11-09",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "omp",
@@ -53,7 +53,7 @@
       "install": "`agentfeedback install omp`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "pi",
@@ -62,7 +62,7 @@
       "install": "`agentfeedback install pi`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "copilot",
@@ -71,7 +71,7 @@
       "install": "`agentfeedback install copilot`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "antigravity",
@@ -80,7 +80,7 @@
       "install": "`agentfeedback install antigravity`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "devin",
@@ -89,7 +89,7 @@
       "install": "`agentfeedback install devin`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "kiro",
@@ -98,7 +98,7 @@
       "install": "`agentfeedback install kiro`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "cline",
@@ -107,7 +107,7 @@
       "install": "`agentfeedback install cline`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "amp",
@@ -116,7 +116,7 @@
       "install": "`agentfeedback install amp`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "vscode",
@@ -125,7 +125,7 @@
       "install": "`agentfeedback install vscode --mcp`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "gemini-cli",
@@ -134,7 +134,7 @@
       "install": "`agentfeedback install gemini-cli`",
       "status": "documented",
       "date": "2026-10-07",
-      "docs": "docs/operate.md"
+      "docs": "docs/harnesses.md"
     },
     {
       "id": "openclaw",

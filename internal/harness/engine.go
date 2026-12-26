@@ -321,7 +321,7 @@ func isLink(path string) bool {
 }
 
 func (p *plan) symlinkRefusal(path string) error {
-	next := "wire this harness by hand from the table in docs/operate.md, or replace the link with the file it points to"
+	next := "wire this harness by hand from the table in docs/harnesses.md, or replace the link with the file it points to"
 	switch filepath.Base(path) {
 	case "SKILL.md", "agentfeedback", "agentfeedback-docs", TriageDir, "agentfeedback.js", "agentfeedback.ts", "agentfeedback.json":
 		next = "remove it, then run agentfeedback install again"
@@ -907,7 +907,7 @@ func (p *plan) install(name string, o Options) error {
 					return err
 				}
 			}
-			// docs/operate.md#wire-the-harnesses
+			// docs/harnesses.md#how-install-edits-records-and-refuses
 			if ok && (it.Kind == KindSkillFile || it.Kind == KindPluginFile) {
 				if f, _ := p.load(it.File); sha(f.cur) != it.SHA256 {
 					return p.remove(s, it, false)

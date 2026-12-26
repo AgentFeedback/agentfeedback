@@ -12,7 +12,7 @@ import (
 
 var flock = syscall.Flock
 
-// docs/operate.md#wire-the-harnesses
+// docs/harnesses.md#how-install-edits-records-and-refuses
 func Lock(e Env, warn io.Writer, command string) (func(), error) {
 	f, err := os.Open(e.Home)
 	if err != nil {

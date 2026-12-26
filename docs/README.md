@@ -10,8 +10,11 @@ Read it when you look for a doc, and before you write or change one.
 |---|---|
 | [`AGENT-INSTALL.md`](../AGENT-INSTALL.md) | You are an agent asked to install the client and wire it into a harness |
 | [`AGENT-INSTALL-STACK.md`](../AGENT-INSTALL-STACK.md) | You are an agent asked to install the server and the client on one machine |
-| [operate.md](operate.md) | You run AgentFeedback: local mode, a server, harness wiring, configuration, backup, restore, upgrade, uninstall |
-| [sessions.md](sessions.md) | You turn past coding-agent sessions into feedback, or change a session reader |
+| [operate.md](operate.md) | You run AgentFeedback: local mode, a server, configuration, backup, restore, upgrade, uninstall |
+| [harnesses.md](harnesses.md) | You wire a coding-agent harness, check or remove its wiring, or need what install writes and why it refused |
+| [issues.md](issues.md) | You rank or remediate the canonical issues of a hosted server with `agentfeedback issues` |
+| [sessions.md](sessions.md) | You turn past coding-agent sessions into feedback: the commands, states and formats |
+| [session-stores.md](session-stores.md) | A harness's sessions are missing or misread, or you change a session reader |
 | [api.md](api.md) | You call the HTTP API of a server, or change its narrative |
 | [openapi.yaml](openapi.yaml) | You need the contract itself: every route, parameter and body |
 | [recipes/http-curl.md](recipes/http-curl.md), [recipes/http-powershell.md](recipes/http-powershell.md) | You file a report over HTTP from a shell, without the binary; generated, never edited by hand |
@@ -137,7 +140,9 @@ When a gate reads a doc or a program wrongly, the gate is wrong: fix it (`script
 
 | You are writing | It goes |
 |---|---|
-| How to run, wire, configure, back up or migrate | A section of [operate.md](operate.md) |
+| How to run, configure, back up or migrate | A section of [operate.md](operate.md) |
+| How to wire a harness | A section of [harnesses.md](harnesses.md) |
+| How a harness stores its sessions, or what its reader reads | The harness's section of [session-stores.md](session-stores.md) |
 | What a route does, with an example | [openapi.yaml](openapi.yaml) first, then [api.md](api.md); the six-artifact rule of [develop.md](develop.md#rules-that-are-not-visible-in-the-code) |
 | A rule the code must keep that the code does not show | The package's file under `docs/implementation-rules/`; a rule that spans packages, in [develop.md](develop.md#rules-that-are-not-visible-in-the-code) |
 | What the client collects, reads or writes | [security.md](security.md) |

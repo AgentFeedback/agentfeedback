@@ -159,7 +159,7 @@ func ocHasTable(ctx context.Context, db *sql.DB, table string) (bool, error) {
 	return n > 0, err
 }
 
-// docs/sessions.md#harnesses
+// docs/session-stores.md#stores-and-readers
 var errOtherVariant = errors.New("database of the other OpenCode variant")
 
 // docs/implementation-rules/internal-sessions.md#opencode

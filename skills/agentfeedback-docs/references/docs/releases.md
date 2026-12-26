@@ -209,6 +209,7 @@ Yanking preserves explicitly pinned historical installs without allowing an unpi
    Deploy the SHA or the version tag, never `latest`.
 5. After a stable release, move AgentFeedback Cloud to it: point the OSS pin in the Cloud repository at the new tag and deploy.
    Until then the hosted service reports the previous version as the latest and shows its documents.
+   The site's generator lists the docs it publishes by path and reads the generated harness table from `docs/harnesses.md`, so a release that moves, splits or renames one of those docs needs the generator changed before the pin moves.
 
 ### Verifying a release
 

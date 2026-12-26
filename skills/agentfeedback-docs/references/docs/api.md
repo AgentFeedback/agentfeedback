@@ -73,7 +73,7 @@ Example error, a key missing:
 
 `agentfeedback issues` is a client of the hosted canonical issue service, not a new local grouping engine or an extension to the base six MCP tools.
 The base API 1.0 submission envelope, immutable source content, processing marks and import/export remain unchanged.
-For command syntax, bounded read filters, paging, mutation bodies and evidence rules, use [Canonical issues](operate.md#canonical-issues).
+For command syntax, bounded read filters, paging, mutation bodies and evidence rules, use [Canonical issues](issues.md).
 
 | CLI operation | Required advertised HTTP operation |
 |---|---|

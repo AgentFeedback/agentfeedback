@@ -29,7 +29,7 @@ func (c Config) Normalized() Config {
 	return c
 }
 
-// docs/sessions.md#cursor
+// docs/session-stores.md#cursor
 type CursorSession struct {
 	ConversationID string   `json:"conversation_id"`
 	TranscriptPath string   `json:"transcript_path"`

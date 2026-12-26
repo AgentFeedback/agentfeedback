@@ -20,15 +20,18 @@ The reference docs, JSON Schemas, OpenAPI document and install playbooks of Agen
 - [references/docs/README.md](references/docs/README.md): AgentFeedback docs: index and writing rules
 - [references/docs/api.md](references/docs/api.md): AgentFeedback HTTP API
 - [references/docs/develop.md](references/docs/develop.md): Develop AgentFeedback
+- [references/docs/harnesses.md](references/docs/harnesses.md): Wire the harnesses
 - [references/docs/integrations/clawhub.md](references/docs/integrations/clawhub.md): Submit to ClawHub (OpenClaw)
 - [references/docs/integrations/hermes.md](references/docs/integrations/hermes.md): Submit to Hermes Agent
 - [references/docs/integrations/nanoclaw.md](references/docs/integrations/nanoclaw.md): Submit to NanoClaw
+- [references/docs/issues.md](references/docs/issues.md): Canonical issues
 - [references/docs/openapi.yaml](references/docs/openapi.yaml): AgentFeedback API (OpenAPI document)
 - [references/docs/operate.md](references/docs/operate.md): Operate AgentFeedback
 - [references/docs/recipes/http-curl.md](references/docs/recipes/http-curl.md): AgentFeedback
 - [references/docs/recipes/http-powershell.md](references/docs/recipes/http-powershell.md): AgentFeedback
 - [references/docs/releases.md](references/docs/releases.md): Releases
 - [references/docs/security.md](references/docs/security.md): Security
+- [references/docs/session-stores.md](references/docs/session-stores.md): Session stores
 - [references/docs/sessions.md](references/docs/sessions.md): Session logs
 - [references/schemas/checkup-report.v1.json](references/schemas/checkup-report.v1.json): JSON Schema: AgentFeedback checkup report
 - [references/schemas/envelope.v1.json](references/schemas/envelope.v1.json): JSON Schema: AgentFeedback submission envelope
