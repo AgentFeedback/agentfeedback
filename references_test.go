@@ -22,7 +22,7 @@ func TestReferencesCoverEveryFile(t *testing.T) {
 	want = append(want, install...)
 	for _, dir := range []string{"docs", "schemas"} {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err == nil && d.IsDir() && p == filepath.Join("docs", "implementation-rules") {
+			if err == nil && d.IsDir() && (p == filepath.Join("docs", "implementation-rules") || p == filepath.Join("docs", "contributing")) {
 				return filepath.SkipDir
 			}
 			if err != nil || d.IsDir() {

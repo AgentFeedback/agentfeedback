@@ -33,14 +33,14 @@ To **use** AgentFeedback, read the [README](README.md): the binary, `agentfeedba
 | Change the install playbooks or the agent index | [`AGENT-INSTALL.md`](AGENT-INSTALL.md), [`AGENT-INSTALL-STACK.md`](AGENT-INSTALL-STACK.md), [`llms.txt`](llms.txt); the artifact rule in develop.md |
 | Change what the client collects, reads or writes | [`docs/security.md`](docs/security.md) states it; keep it true |
 | Change the integrations list or a hub artifact | `integrations.json`, `schemas/integrations.v1.json`, `integrations/`, [`docs/integrations/clawhub.md`](docs/integrations/clawhub.md), [`docs/integrations/hermes.md`](docs/integrations/hermes.md), [`docs/integrations/nanoclaw.md`](docs/integrations/nanoclaw.md); regenerate the README table with `just box go test . -run TestIntegrationsTable -update` |
-| Change docs | [`docs/README.md`](docs/README.md): the index, the numbered writing rules and where a new doc goes; `just docs-check` enforces them and keeps the [README](README.md) route table and this one true |
+| Change docs | [`docs/README.md`](docs/README.md): the index; [`docs/contributing/writing.md`](docs/contributing/writing.md): the numbered writing rules and where a new doc goes; `just docs-check` enforces them and keeps the [README](README.md) route table and this one true |
 | Run, deploy, back up, migrate, wire a harness, process canonical issues | [`docs/operate.md`](docs/operate.md); wiring in [`docs/harnesses.md`](docs/harnesses.md), issues in [`docs/issues.md`](docs/issues.md) |
 | Release | [`docs/releases.md`](docs/releases.md) |
 
 ## Before you change anything
 
 Read [`docs/develop.md`](docs/develop.md): the commands, the rules that are not visible in the code, and the verification gates live there and only there.
-The code carries no prose comments: a comment that is only a doc path and an anchor cites the section that holds the reason, and `just comment-check` fails any other comment ([rule 15](docs/README.md#writing-docs)).
+The code carries no prose comments: a comment that is only a doc path and an anchor cites the section that holds the reason, and `just comment-check` fails any other comment ([rule 15](docs/contributing/writing.md#the-rules)).
 Every delivered change lands in a `vMAJOR.MINOR.PATCH` release, which a maintainer cuts when they decide ([`docs/releases.md`](docs/releases.md)).
 
 ## Reading the docs and their history

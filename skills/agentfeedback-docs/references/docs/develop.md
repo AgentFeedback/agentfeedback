@@ -3,6 +3,14 @@
 How to change the service and the skills, verify, and release.
 Read [api.md](api.md) first if the change touches the HTTP surface.
 
+| Section | Read when |
+|---|---|
+| [Layout](#layout) | You look for the package, script or directory that holds something, or the tools the gates need |
+| [Commands](#commands) | You need the `just` recipe or script for a task, or the Nix package check |
+| [Rules that are not visible in the code](#rules-that-are-not-visible-in-the-code) | You are about to change anything: the rules that span packages, and what must move in the same commit |
+| [Verification before you are done](#verification-before-you-are-done) | You run a gate, read its result, or add a check |
+| [Release](#release) | A pointer to [releases.md](releases.md), for cutting a release |
+
 ## Layout
 
 - `cmd/agentfeedback/`
@@ -126,7 +134,8 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
   harnesses.md (the wiring; its harness table is generated from the registry of internal/harness), issues.md (canonical issues of a hosted server), develop.md, security.md,
   sessions.md (the session logs: commands, states, digest format), session-stores.md (each harness's store and reader), releases.md;
   recipes/ holds http-curl.md and http-powershell.md, the prompt forms rendered by `just skills`;
-  integrations/ holds the hub submission guides (clawhub.md, hermes.md, nanoclaw.md)
+  integrations/ holds the hub submission guides (clawhub.md, hermes.md, nanoclaw.md);
+  contributing/ holds the docs for whoever changes this repository (writing.md: the writing rules)
 - `schemas/`
   JSON Schema 2020-12: the submission envelope and the kind schemas (friction, review);
   embed.go makes them a Go package for pkg/schema;
@@ -182,8 +191,8 @@ uv run --locked --script tests/docs/test_api_examples.py  # the api.md example c
 uv run --locked --script scripts/contract-check.py   # schemas valid 2020-12, every example validates, fixtures agree with conformance/reference
 npx --yes @redocly/cli@2.65.1 lint docs/openapi.yaml # OpenAPI lint (recommended ruleset, redocly.yaml)
 python3 conformance/reference/fixtures.py     # the fixtures alone, no dependencies
-just docs-check                               # links, anchors, the route tables and the checked writing rules of docs/README.md (scripts/check-docs.py)
-just comment-check                            # no prose comment in a program: rule 15 of docs/README.md (scripts/commentcheck for Go, scripts/check-comments.py for Python, shell and JavaScript)
+just docs-check                               # links, anchors, the route tables and the checked writing rules of docs/contributing/writing.md (scripts/check-docs.py)
+just comment-check                            # no prose comment in a program: rule 15 of docs/contributing/writing.md (scripts/commentcheck for Go, scripts/check-comments.py for Python, shell and JavaScript)
 shellcheck -x -P SCRIPTDIR skills/*/scripts/*.sh tests/skill/*.sh
 shellcheck -x scripts/*.sh tests/live/*.sh tests/gate/*.sh     # the repository scripts, release.sh included
 python3 scripts/eval-cluster.py <export.ndjson> <labels.json> --allow-repo <remote>... [--live]   # cluster.py calibration
@@ -247,7 +256,7 @@ On macOS with Nix installed, run `nix build` and `nix run . -- version` natively
   Route pattern, allow-listed method, status code.
   Never a raw path, never client input.
 - **Docs are written for agents first.**
-  The numbered writing rules, the index of every doc and where a new doc goes are in [README.md](README.md); `just docs-check` enforces the rules marked checked there.
+  The index of every doc is [README.md](README.md); the numbered writing rules and where a new doc goes are in `docs/contributing/writing.md`, and `just docs-check` enforces the rules marked checked there.
 - **Skill renders are generated.**
   `skills/agentfeedback/SKILL.md` is the `skill-md` render of `internal/skillgen/source/`; edit the fragments, run `just skills`, and commit both.
   `skills/agentfeedback-docs/` is the `docs` render of `docs/*.md`, `docs/recipes/*.md`, `docs/openapi.yaml`, `schemas/` and `AGENT-INSTALL*.md`, so a change to any of those files needs `just skills` and the render committed in the same commit.
@@ -261,7 +270,7 @@ On macOS with Nix installed, run `nix build` and `nix run . -- version` natively
   `schemas/integrations.v1.json` describes repository data, not the API, and is exempt from the `docs/openapi.yaml` reference check.
 - **Skill directories are copied as-is into harnesses.**
   No tests or tooling inside `skills/*/`; tests live in `tests/skill/`.
-  Their scripts carry no prose comments, like every program here ([README.md](README.md#writing-docs), rule 15).
+  Their scripts carry no prose comments, like every program here (`docs/contributing/writing.md#the-rules`, rule 15).
 - **The code carries no prose comments.**
   A reason lives in the package's file under `docs/implementation-rules/`, and the code site that must keep the rule cites the section with a comment that is only the path and the anchor.
   When you add a rule, write it there first, then cite it; when you rename a section, repoint its citations in the same commit, or `just docs-check` fails.
@@ -336,8 +345,9 @@ The steps of `just ci`:
 9. `scripts`: `shellcheck -x scripts/*.sh tests/live/*.sh tests/gate/*.sh`.
    Packaging behavior: `python3 -m unittest discover -s tests/packaging`, including Homebrew release URL/checksum and platform-selector validation (the launcher tests are skipped when `node` is not on `PATH`, the packed recovery test when `npm` is not).
 10. `docs`: `just docs-check`: every relative link and `#anchor` in every Markdown file resolves, rendered copies included, and the `README.md` and `AGENTS.md` route tables name every document (every `.md` file under `docs/`, `docs/openapi.yaml`, both install playbooks, `llms.txt`).
-    The checked writing rules of [README.md](README.md#writing-docs) hold too: the line and table-row caps, the opening, a contents table that links every section of a long doc, every doc reachable from the index, no ticket key in a file, and every doc path and anchor cited from a file resolving (`scripts/check-docs.py` and its tests).
-    The files are those git tracks or would track; [README.md](README.md#writing-docs) names what each check leaves out.
+    The checked writing rules of `docs/contributing/writing.md#the-rules` hold too: the line and table-row caps, the opening, a contents table that links every section of a doc of 20,000 bytes or more, the 60,000-byte cap of a doc and the 8,000-byte cap of `AGENTS.md`,
+    every doc reachable from the index, no ticket key in a file, and every doc path and anchor cited from a file resolving (`scripts/check-docs.py` and its tests).
+    The files are those git tracks or would track; `docs/contributing/writing.md#the-rules` names what each check leaves out.
 11. `comments`: `just comment-check`, no Go, Python, shell or JavaScript file holds a prose comment (rule 15; `scripts/commentcheck`, `scripts/check-comments.py` and their tests).
 12. `tree`: no step changed the tree.
 

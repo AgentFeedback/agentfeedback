@@ -87,12 +87,12 @@ contract:
     uv run --locked --script scripts/contract-check.py
     npx --yes @redocly/cli@2.65.1 lint docs/openapi.yaml
 
-# Links, anchors and route tables of the Markdown files, and the checked writing rules of docs/README.md
+# Links, anchors and route tables of the Markdown files, and the checked writing rules of docs/contributing/writing.md
 docs-check:
     python3 tests/docs/test_check_docs.py
     python3 scripts/check-docs.py
 
-# No prose comment in a Go, Python, shell or JavaScript program: rule 15 of docs/README.md
+# No prose comment in a Go, Python, shell or JavaScript program: rule 15 of docs/contributing/writing.md
 comment-check:
     python3 tests/comments/test_check_comments.py
     python3 scripts/check-comments.py

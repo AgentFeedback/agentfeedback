@@ -2,7 +2,7 @@
 
 One file per package or script directory: the rules its code keeps that the code does not show, each with its reason.
 Read the file of the package you are about to change, and only the section you need.
-The code carries no prose comments ([rule 15](../README.md#writing-docs)): a reason lives here, and the code cites it with a comment that is only a path and an anchor, such as `// docs/implementation-rules/internal-store.md#binding-json`, which `just docs-check` resolves.
+The code carries no prose comments ([rule 15](../contributing/writing.md#the-rules)): a reason lives here, and the code cites it with a comment that is only a path and an anchor, such as `// docs/implementation-rules/internal-store.md#binding-json`, which `just docs-check` resolves.
 A rule that spans packages, or that a contributor must know before opening any package, is in [develop.md](../develop.md#rules-that-are-not-visible-in-the-code), not here.
 
 | File | Read when |
@@ -39,4 +39,4 @@ A rule that spans packages, or that a contributor must know before opening any p
 - **State the rule in bold, then its reason on the next lines**, under the section of the thing it governs; open a section when none fits.
 - **Cite it from the code site that must keep it** with a pointer comment, so the next reader of that code learns the rule exists.
 - **Rename a section and repoint its citations in the same commit**; the gate fails a citation whose anchor is gone.
-- **A file that passes 60,000 bytes opens with a contents table**, as [rule 6](../README.md#writing-docs) says.
+- **A file of 20,000 bytes or more opens with a contents table, and none passes 60,000 bytes**, as [rule 6](../contributing/writing.md#the-rules) says.

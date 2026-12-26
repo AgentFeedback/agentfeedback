@@ -8,14 +8,16 @@ Hosted issue extensions are described [separately below](#hosted-issue-operation
 API version: **1.0**.
 Changes since 1.0 are listed under [Changes](#changes).
 
-Contents:
-
-1. [Who needs HTTP](#who-needs-http)
-2. [Base URL, auth, common rules](#base-url-auth-common-rules)
-3. [Submissions](#submissions): envelope, identity, warnings; [hosted issue operations](#hosted-issue-operations)
-4. Routes: [create](#create), [list](#list), [get](#get), [mark one](#mark-one), [mark a batch](#mark-a-batch), [redact](#redact), [stats](#stats), [export](#export), [import](#import), [schemas](#schemas), [meta](#meta), [OpenAPI document](#openapi-document), [MCP](#mcp), [skill](#skill), [discovery](#discovery), [health, ready, metrics](#health-ready-metrics)
-5. [Evolution policy](#evolution-policy) and [version axes](#version-axes)
-6. [Changes](#changes)
+| Section | Read when |
+|---|---|
+| [Who needs HTTP](#who-needs-http) | You decide between the CLI, the MCP tools and raw HTTP |
+| [Base URL, auth, common rules](#base-url-auth-common-rules) | You make any call: the key, the headers, the body limits, the error shape, the timestamps |
+| [Hosted issue operations](#hosted-issue-operations) | You need the routes behind `agentfeedback issues` and how the client finds out that a server offers them |
+| [Submissions](#submissions) | You build a submission: envelope, inference, identity and duplicates, warnings |
+| [Routes](#routes) | You call one route: [create](#create), [list](#list), [get](#get), [mark one](#mark-one), [mark a batch](#mark-a-batch), [redact](#redact), [stats](#stats), [export](#export), [import](#import), [schemas](#schemas), [meta](#meta), [OpenAPI document](#openapi-document), [MCP](#mcp), [skill](#skill), [discovery](#discovery), [health, ready, metrics](#health-ready-metrics) |
+| [Evolution policy](#evolution-policy) | You depend on the contract and need what can change without a new version |
+| [Version axes](#version-axes) | You need which version number covers what, and where to read it |
+| [Changes](#changes) | You need what changed since API 1.0 |
 
 ## Who needs HTTP
 

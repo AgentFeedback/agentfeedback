@@ -94,6 +94,10 @@ class CodeSkipTest(unittest.TestCase):
     def test_heading_in_fence_is_not_an_anchor(self):
         self.assertEqual(cd.anchors("```\n# not a heading\n```\n# Real\n"), {"real"})
 
+    def test_list_item_of_one_code_span_makes_no_setext_anchor(self):
+        self.assertEqual(cd.anchors("# Real\n\nA line of prose\n- `a/`\n"), {"real"})
+        self.assertEqual(cd.anchors("# Real\n\nTitle\n---\n"), {"real", "title"})
+
     def test_comment_opener_in_code_span(self):
         text = "Use `<!--` to open.\n\n[bad](missing.md)\n\n-->\n"
         self.assertEqual(cd.links(cd.strip_code(text)), [(3, "missing.md")])
@@ -194,6 +198,11 @@ class RouteTableTest(unittest.TestCase):
 
 DOC = "# Doc\n\nWhat it covers.\n"
 KEY = "AF" + "OSS-12"
+CONTENTS = "\n| Section | Read when |\n|---|---|\n| [One](#one) | Always |\n"
+
+
+def filled(head: str, size: int) -> str:
+    return head + ("A sentence.\n" * size)[:size - len(head)]
 
 
 class ScopeTest(unittest.TestCase):
@@ -251,7 +260,7 @@ class ShapeTest(unittest.TestCase):
         self.assertEqual(len(cd.check_shape("d.md", DOC + "`" + "x" * 400 + "`\n")), 1)
 
     def test_long_doc_needs_contents_table(self):
-        body = "\n## One\n\n" + ("A sentence.\n" * 6000)
+        body = "\n## One\n\n" + ("A sentence.\n" * 2000)
         problems = cd.check_shape("d.md", DOC + body)
         self.assertEqual(len(problems), 1)
         self.assertIn("no contents table before the first level-2 heading", problems[0])
@@ -260,7 +269,7 @@ class ShapeTest(unittest.TestCase):
 
     def test_contents_table_names_every_section(self):
         table = "\n| Section | Read when |\n|---|---|\n| [One](#one) | Always |\n"
-        body = "\n## One\n\n" + ("A sentence.\n" * 6000) + "\n## Two `x`\n\nText.\n\n### Deeper\n"
+        body = "\n## One\n\n" + ("A sentence.\n" * 2000) + "\n## Two `x`\n\nText.\n\n### Deeper\n"
         problems = cd.check_shape("d.md", DOC + table + body)
         self.assertEqual(len(problems), 1)
         self.assertIn("the contents table has no row that links to #two-x", problems[0])
@@ -268,31 +277,87 @@ class ShapeTest(unittest.TestCase):
         self.assertEqual(cd.check_shape("d.md", DOC + table + body), [])
 
     def test_contents_pipe_line_without_a_delimiter_row_is_no_table(self):
-        body = "\n| [One](#one) | x |\n\n## One\n\n" + ("A sentence.\n" * 6000)
+        body = "\n| [One](#one) | x |\n\n## One\n\n" + ("A sentence.\n" * 2000)
         self.assertEqual(len(cd.check_shape("d.md", DOC + body)), 1)
 
     def test_setext_section_ends_the_contents_area(self):
         table = "\n| Section | Read when |\n|---|---|\n| [One](#one) | Always |\n"
-        body = "\nOne\n---\n" + table + "\n" + ("A sentence.\n" * 6000)
+        body = "\nOne\n---\n" + table + "\n" + ("A sentence.\n" * 2000)
         problems = cd.check_shape("d.md", DOC + body)
         self.assertEqual(len(problems), 1)
         self.assertIn("no contents table", problems[0])
 
+    def test_list_item_of_one_code_span_is_no_setext_underline(self):
+        text = filled(DOC + CONTENTS + "\n## One\n\n- `a/`\n  what it holds\n- `b/`\n  the same\n\n", 20000)
+        self.assertEqual(cd.check_shape("d.md", text), [])
+
     def test_contents_table_after_the_first_section_does_not_count(self):
-        body = "\n## One\n\n| [One](#one) | x |\n\n" + ("A sentence.\n" * 6000)
+        body = "\n## One\n\n| [One](#one) | x |\n\n" + ("A sentence.\n" * 2000)
         self.assertEqual(len(cd.check_shape("d.md", DOC + body)), 1)
 
     def test_contents_table_in_a_fence_does_not_count(self):
-        body = "\n```\n| [One](#one) | x |\n```\n\n## One\n\n" + ("A sentence.\n" * 6000)
+        body = "\n```\n| [One](#one) | x |\n```\n\n## One\n\n" + ("A sentence.\n" * 2000)
         self.assertEqual(len(cd.check_shape("d.md", DOC + body)), 1)
 
     def test_short_doc_needs_none(self):
         self.assertEqual(cd.check_shape("d.md", DOC + "\n## One\n\nText.\n"), [])
 
     def test_long_doc_without_sections(self):
-        problems = cd.check_shape("d.md", DOC + "A sentence.\n" * 6000)
+        problems = cd.check_shape("d.md", DOC + "A sentence.\n" * 2000)
         self.assertEqual(len(problems), 1)
         self.assertIn("no level-2 section", problems[0])
+
+    def test_contents_table_from_20000_bytes(self):
+        self.assertEqual(cd.check_shape("d.md", filled(DOC + "\n## One\n\n", 19999)), [])
+        problems = cd.check_shape("d.md", filled(DOC + "\n## One\n\n", 20000))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("20000 bytes and no contents table", problems[0])
+
+    def test_doc_cap(self):
+        head = DOC + CONTENTS + "\n## One\n\n"
+        self.assertEqual(cd.check_shape("d.md", filled(head, 60000)), [])
+        problems = cd.check_shape("d.md", filled(head, 60001))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("d.md: 60001 bytes; the cap is 60000", problems[0])
+
+    def test_agents_file_has_its_own_cap(self):
+        self.assertEqual(cd.check_shape("AGENTS.md", filled(DOC, 8000)), [])
+        problems = cd.check_shape("AGENTS.md", filled(DOC, 8001))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("AGENTS.md: 8001 bytes; the cap is 8000", problems[0])
+        self.assertIn("rule 2", problems[0])
+        self.assertEqual(cd.check_shape("d.md", filled(DOC, 8001)), [])
+
+    def test_release_notes_are_not_counted(self):
+        text = filled(DOC + "\n## One\n\nText.\n\n## v1.0.0\n\n", 70000)
+        self.assertEqual(cd.check_shape("docs/releases.md", text), [])
+        self.assertEqual(len(cd.check_shape("d.md", text)), 2)
+
+    def test_release_notes_counted_part_includes_its_last_line_end(self):
+        notes = "## v1.0.0\n\nText.\n"
+        below = filled(DOC + "\n## One\n\n", 19998) + "\n"
+        self.assertEqual(cd.check_shape("docs/releases.md", below + notes), [])
+        at = filled(DOC + "\n## One\n\n", 19999) + "\n"
+        problems = cd.check_shape("docs/releases.md", at + notes)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("docs/releases.md: 20000 bytes and no contents table", problems[0])
+
+    def test_releases_without_a_version_heading_is_counted_whole(self):
+        self.assertEqual(cd.check_shape("docs/releases.md", filled(DOC + "\n## One\n\n", 19999)), [])
+        self.assertEqual(len(cd.check_shape("docs/releases.md", filled(DOC + "\n## One\n\n", 20000))), 1)
+
+    def test_release_contents_table_links_the_sections_before_the_notes(self):
+        body = filled("\n## One\n\n", 20000) + "\n## v1.0.0\n\nText.\n"
+        problems = cd.check_shape("docs/releases.md", DOC + body)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no contents table before the first level-2 heading", problems[0])
+        self.assertEqual(cd.check_shape("docs/releases.md", DOC + CONTENTS + body), [])
+
+    def test_version_heading_in_a_fence_does_not_end_the_counted_part(self):
+        head = DOC + "\n## One\n\n```\n## v1.2.3\n```\n\n"
+        problems = cd.check_shape("docs/releases.md", filled(head, 20000) + "\n## v1.0.0\n\nText.\n")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no contents table before the first level-2 heading", problems[0])
 
 
 class OpeningTest(unittest.TestCase):
@@ -304,7 +369,7 @@ class OpeningTest(unittest.TestCase):
 
     def test_no_title(self):
         self.assertEqual(cd.check_opening("d.md", "Text first.\n\n# Doc\n"),
-                         ["d.md: the first line is not a level-1 title (docs/README.md, Writing docs, rule 3)"])
+                         ["d.md: the first line is not a level-1 title (docs/contributing/writing.md, rule 3)"])
 
     def test_level_two_first(self):
         self.assertEqual(len(cd.check_opening("d.md", "## Doc\n\nText.\n")), 1)
@@ -316,7 +381,7 @@ class OpeningTest(unittest.TestCase):
         for text in ("\n# Doc\n\nText.\n", "<!-- note -->\n# Doc\n\nText.\n", "---\ntitle: x\n---\n# Doc\n\nText.\n",
                      "#Doc\n\nText.\n", "#\n\nText.\n"):
             self.assertEqual(cd.check_opening("d.md", text),
-                             ["d.md: the first line is not a level-1 title (docs/README.md, Writing docs, rule 3)"], text)
+                             ["d.md: the first line is not a level-1 title (docs/contributing/writing.md, rule 3)"], text)
 
     def test_setext_section_ends_the_opening(self):
         self.assertEqual(len(cd.check_opening("d.md", "# Doc\n\nOne\n---\n\nText.\n")), 1)

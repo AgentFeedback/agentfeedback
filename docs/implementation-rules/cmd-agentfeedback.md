@@ -3,6 +3,42 @@
 The rules the code of `cmd/agentfeedback` keeps that the code does not show, each with its reason.
 Read the section you need before you change `cmd/agentfeedback`; a comment in that code that holds only this file's path and an anchor cites a section here.
 
+| Section | Read when |
+|---|---|
+| [Secrets in output](#secrets-in-output) | You change a message that can show a URL, a key or a key file |
+| [Errors and exit codes](#errors-and-exit-codes) | You add or change a user-facing error |
+| [Doctor](#doctor) | You change what `doctor` checks or reports |
+| [doctor --init](#doctor---init) | You change how `doctor --init` checks its URL or places the config |
+| [Config file](#config-file) | You change how the config is read, edited or locked |
+| [Config menu](#config-menu) | You change the interactive settings menu |
+| [Server configuration](#server-configuration) | You change what `serve` checks at start |
+| [Session capture policy](#session-capture-policy) | You change the capture policy lookup, its cache or its notice |
+| [digest](#digest) | You change `digest`: its output directory or its paging |
+| [export](#export) | You change how an export stream is read |
+| [Hook](#hook) | You change `hook`: its deadline, its state files or the Cursor mapping |
+| [Tests](#tests) | You write or change a test of this package |
+| [File inbox](#file-inbox) | You change inbox ingestion, its file moves, its lock or its cursor |
+| [Start-up pass and local mode](#start-up-pass-and-local-mode) | You change the delivery pass before a command, or local mode |
+| [init and server onboarding](#init-and-server-onboarding) | You change `init`, its prompts or an authentication source |
+| [install](#install) | You change `install`: detection, step order, the manifest or the server choice |
+| [issues](#issues) | You change the options or errors of `issues` |
+| [MCP stdio server](#mcp-stdio-server) | You change `mcp` or its relay |
+| [migrate](#migrate) | You change `migrate`: its target, chunks or paging |
+| [Read commands](#read-commands) | You change `list` or another read command: filters, paging or output |
+| [Processing commands](#processing-commands) | You change a mark body or `rekind` |
+| [submit review](#submit-review) | You change `submit review`, its sweep or its marker |
+| [serve and the router](#serve-and-the-router) | You change command dispatch or flag parsing |
+| [report](#report) | You change `report render --open` |
+| [Server setup files](#server-setup-files) | You change `serve --init` or `server install` |
+| [Sessions commands](#sessions-commands) | You change `sessions list`, `sessions push` or the `sessions_list` tool |
+| [Submit and flush](#submit-and-flush) | You change how a submission body is built or sent, or `flush` |
+| [Schema skew](#schema-skew) | You change what happens on a database from a newer binary |
+| [Skill renders](#skill-renders) | You change `skill render` |
+| [UI](#ui) | You change the start, the shutdown or the shown server of `ui` |
+| [Install manifest compatibility](#install-manifest-compatibility) | You change which manifests of other versions are accepted |
+| [Test fixtures](#test-fixtures) | You change a fixture or golden of this package |
+| [backup](#backup) | You change `backup` |
+
 ## Secrets in output
 
 - **No error message, doctor line or outcome shows a credential: the API key, the content of an API key file, a `PUBLIC_URL` value or a URL's userinfo, query or fragment.**

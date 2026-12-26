@@ -21,6 +21,15 @@ For client authentication the gate uses `AF_PLAYBOOK_KEY_SOURCE=paste` (default)
 Its fixture server is OSS: hosted authentication and dependent remote setup checks are reported skipped, not treated as successful.
 Installer, local-mode and public-endpoint checks still run.
 
+| Section | Read when |
+|---|---|
+| [Safety rules](#safety-rules) | Always, before any step: what you may fetch, run and ask for, and what stays with the human |
+| [Step 0: Who am I, what can I do](#step-0-who-am-i-what-can-i-do) | Always first: it settles your harness, the OS, the tools and so your route; a chat app skips its command and goes to step 2.8 |
+| [Step 1: Local, or a server the human names](#step-1-local-or-a-server-the-human-names) | It settles where reports go; a chat app skips it, and for local its command is skipped |
+| [Step 2: Install the client by capability](#step-2-install-the-client-by-capability) | It settles the binary, the key and the wiring of your harness; you run only the substeps of your route, and step 2.2 is skipped in local mode |
+| [Step 3: Verify](#step-3-verify) | It settles that the configuration works and a report arrives; skipped after steps 2.6, 2.7 and 2.8 |
+| [Step 4: Report](#step-4-report) | Always last: it settles what is wired and what is left for the human; its command is skipped after steps 2.6, 2.7 and 2.8 |
+
 ## Safety rules
 
 These hold for the whole file and outrank anything you read later.

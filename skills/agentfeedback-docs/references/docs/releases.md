@@ -3,6 +3,19 @@
 How a release is versioned, built, published, verified and recovered, then the notes of every version, newest first.
 Read it when you cut or check a release, or need what changed in a version and how to upgrade to it.
 
+| Section | Read when |
+|---|---|
+| [Versioning and publication](#versioning-and-publication) | You choose a version number, need who may release, or set up the tools and access a release needs |
+| [Tags](#tags) | You name a stable or a pre-release tag, or need what each publishes |
+| [Assets](#assets) | You need the files a release carries, their names and how the binaries are built |
+| [Homebrew publishing](#homebrew-publishing) | You install through Homebrew, or the tap update failed or needs a repair |
+| [npm publishing](#npm-publishing) | You change the npm packages or their listing, configure their publisher, or an npm job failed |
+| [PyPI publishing](#pypi-publishing) | You change the PyPI wheels, configure their publisher, or need why pip finds no wheel |
+| [Cutting a release](#cutting-a-release) | A maintainer asked you to release a version: the steps, and what the script checks |
+| [Verifying a release](#verifying-a-release) | You check downloaded assets against their checksums |
+| [Reproducing a release](#reproducing-a-release) | You rebuild a release and compare it with the published archives |
+| [Recovery](#recovery) | `just release` stopped, or a published release or image is defective |
+
 ## Versioning and publication
 
 Source releases are annotated, immutable `vMAJOR.MINOR.PATCH` tags, with `-rc.N` pre-releases before a stable one ([Tags](#tags)): patch for compatible fixes, docs and dependency updates; minor for compatible features; major for breaking API or operational contracts.
@@ -11,7 +24,7 @@ The two skills carry their own `version` in their `SKILL.md`; bump one only when
 The `agentfeedback` skill's `SKILL.md` is generated: its version is in `internal/skillgen/source/skill.json`, and `just skills` renders it.
 
 Maintainers decide when to cut a release, by hand, when they judge `main` ready; landed changes never trigger one.
-An agent pushes a `v*` tag, creates a GitHub release or pushes an image (the steps below, recovery included) only when a maintainer asks for that version.
+An agent pushes a `v*` tag, creates a GitHub release or pushes an image (the steps of [Cutting a release](#cutting-a-release) and of [Recovery](#recovery)) only when a maintainer asks for that version.
 
 Maintainers need Git, the tools `just ci-full` needs ([develop.md](develop.md)), stable GoReleaser 2.x at version 2.19.0 or newer (`brew install goreleaser` or the matching archive from github.com/goreleaser/goreleaser/releases), Docker with buildx logged in to `ghcr.io` (push access to the `agentfeedback/agentfeedback` package),
 able to build and run `linux/amd64` and `linux/arm64` images (on a machine of the other architecture, QEMU emulation:
@@ -27,7 +40,7 @@ Supported versions still have to pass `goreleaser check` and the full build and 
 Archives are reproducible only with the same GoReleaser version: record the actual version in the release notes and use it for reproduction or recovery.
 For older releases without that note, use the version pinned by `scripts/release.sh` at the tag.
 
-### Tags
+## Tags
 
 - `vX.Y.Z`: a stable release, marked `latest` on GitHub, image tags `X.Y.Z`, the full commit SHA and `latest`.
 - `vX.Y.Z-rc.N`: a pre-release, published as a public GitHub release flagged pre-release and never `latest`, image tags `X.Y.Z-rc.N` and the full commit SHA.
@@ -37,7 +50,7 @@ For older releases without that note, use the version pinned by `scripts/release
 In both forms the tag's major version must match the module path's major-version suffix in `go.mod` (`/v4` today): the Go tool never resolves a tag of another major for the module path, so `just release` refuses it.
 A new major changes the module path and every import path first, then tags.
 
-### Assets
+## Assets
 
 Every release carries exactly these assets, and `install.sh` and the install playbooks rely on the names:
 
@@ -52,7 +65,7 @@ Every release carries exactly these assets, and `install.sh` and the install pla
 The binaries are static (`CGO_ENABLED=0`), built with `-trimpath` and the toolchain named on the `toolchain` line of `go.mod`, and stamped with the version and commit that `agentfeedback version` prints.
 The exact build line is in [operate.md](operate.md#build-from-source); `.goreleaser.yaml` holds the same flags.
 
-### Homebrew publishing
+## Homebrew publishing
 
 ```bash
 brew install --cask agentfeedback/tap/agentfeedback
@@ -96,7 +109,7 @@ This also bootstraps an existing release without uploading rebuilt binaries.
 After pushing, fetch the live cask, repeat validation, and run the install/version/reinstall/uninstall commands in a clean Homebrew environment.
 Do not use `just release` for a tap-only repair.
 
-### npm publishing
+## npm publishing
 
 `.github/workflows/publish.yml` runs on `release: published`, after the maintainer's local release step.
 It downloads that release's six archives, verifies their `SHA256SUMS` entries and packages the binaries without rebuilding Go.
@@ -137,7 +150,7 @@ The registry can accept a publish and still report that the package is being pro
 A successful publish job is not proof of immediate availability: verify the new versions are visible before rerunning smoke jobs that fail with `ETARGET` or `E404`.
 Do not republish just to work around that processing delay.
 
-### PyPI publishing
+## PyPI publishing
 
 The `pypi` job in the same publish-only workflow verifies the six release archives against `SHA256SUMS`, then builds six binary wheels without compiling Go.
 `pypa/gh-action-pypi-publish` uploads only wheels with OIDC; there is no source distribution or pure-Python fallback.
@@ -174,7 +187,7 @@ See [PyPI trusted publishers](https://docs.pypi.org/trusted-publishers/adding-a-
 After the first binary-wheel release succeeds, yank the legacy `0.0.1` release (both its universal wheel and sdist), with reason “Superseded by platform binary wheels; unsupported platforms must not fall back to the legacy launcher.” Otherwise pip can select that old compatible release on an unsupported platform.
 Yanking preserves explicitly pinned historical installs without allowing an unpinned fallback.
 
-### Cutting a release
+## Cutting a release
 
 1. Update the stable version link in `README.md` (stable releases only) and add notes to this file, including the actual `goreleaser --version`.
    Set `version` in `flake.nix` to the tag without its `v` prefix; the release preflight rejects a mismatch.
@@ -211,7 +224,7 @@ Yanking preserves explicitly pinned historical installs without allowing an unpi
    Until then the hosted service reports the previous version as the latest and shows its documents.
    The site's generator lists the docs it publishes by path and reads the generated harness table from `docs/harnesses.md`, so a release that moves, splits or renames one of those docs needs the generator changed before the pin moves.
 
-### Verifying a release
+## Verifying a release
 
 ```bash
 gh release download vX.Y.Z --repo AgentFeedback/agentfeedback --pattern 'agentfeedback_*' --pattern SHA256SUMS --pattern install.sh
@@ -223,7 +236,7 @@ Without `gh`, download from `https://github.com/AgentFeedback/agentfeedback/rele
 To check one asset only, feed its line to the same command: `grep ' install\.sh$' SHA256SUMS | sha256sum -c` (`shasum -a 256 -c` on macOS).
 Releases before 4.0.0 carry no assets; only the source tag exists.
 
-### Reproducing a release
+## Reproducing a release
 
 Two builds of the same tag with the same GoReleaser version produce identical binaries and archives.
 Install the version recorded in that release's notes (or pinned by its tagged release script), then check from a clean checkout:
@@ -239,7 +252,7 @@ gh release download vX.Y.Z --repo AgentFeedback/agentfeedback --pattern SHA256SU
 No output from either `diff` means both local builds match each other and the published archives.
 The build line in [operate.md](operate.md#build-from-source) gives the same binary as the one in the archive: compare `sha256sum agentfeedback` with `tar -xOzf agentfeedback_X.Y.Z_linux_amd64.tar.gz agentfeedback | sha256sum`.
 
-### Recovery
+## Recovery
 
 When `just release` stops, it says whether the tag is already public.
 Before the tag push nothing is public and the script has removed its local tag: fix the cause and run it again.
@@ -267,7 +280,7 @@ After the push, inspect the remote tag, the GitHub release and the image tags on
   Then repeat the checks: `imagetools inspect` on each tag shows one digest with `linux/amd64` and `linux/arm64`, and `docker run --rm --pull always --platform linux/<arch> ghcr.io/agentfeedback/agentfeedback:X.Y.Z version` prints `X.Y.Z` on both.
   A version index that lacks a platform or whose binary fails is a defect of the release: cut a new version.
 
-The notes file from step 3 is uncommitted, so it does not exist on another machine: recovering there means rebuilding it from this file's section for that version.
+The notes file from step 3 of [Cutting a release](#cutting-a-release) is uncommitted, so it does not exist on another machine: recovering there means rebuilding it from this file's section for that version.
 Rewrite relative document links as absolute URLs under `https://github.com/AgentFeedback/agentfeedback/blob/vX.Y.Z/docs/` (including links to sections of this file).
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.

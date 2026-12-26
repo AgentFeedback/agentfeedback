@@ -172,10 +172,13 @@ Read the section you need before you change a script under `scripts/`; a comment
   The link check reports such a Markdown file as a problem once; the rule checks skip it, so one bad file gives one message.
 - **Structure comes from the code-stripped lines, heading text from the raw line.**
   A `#` inside a fence opens no heading, while a code span in a heading keeps its content in the anchor, as GitHub renders it.
+  The section check and the anchor collector ask the raw line for a setext underline too, because a list item that holds only a code span strips to a lone dash.
 - **A reference definition is not a reachability edge.**
   Nothing shows whether a definition is used, so a doc that only a definition names is not reached from the index.
 - **A table is a run of lines that start with `|` and holds a delimiter row.**
   A single line that starts with a pipe is prose and takes the line cap, and a link on it is no contents table.
+- **The size limits and the contents table read `docs/releases.md` up to its first version heading, the line where the pointer check stops.**
+  One function finds that line on the code-stripped lines, so a version heading shown inside a fenced block ends nothing; the line caps still read the whole file.
 
 ## check-comments.py and commentcheck
 

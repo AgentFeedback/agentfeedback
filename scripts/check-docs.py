@@ -26,16 +26,20 @@ comments (outside fences and code spans) are not read.
 
 A Markdown file that is a symbolic link, or is not UTF-8 text, is a problem.
 
-The writing rules are those of docs/README.md. "The docs" below are README.md,
-AGENTS.md, AGENT-INSTALL*.md, conformance/README.md, scripts/npm/README.md and
-every .md file under docs/ except the generated docs/recipes/.
+The writing rules are those of docs/contributing/writing.md. "The docs" below
+are README.md, AGENTS.md, AGENT-INSTALL*.md, conformance/README.md,
+scripts/npm/README.md and every .md file under docs/ except the generated
+docs/recipes/.
 
 4. Shape (rule 6): outside fenced blocks and front matter no line of a doc
    is longer than 400 characters and no table row longer than 1200. A table
    is a run of lines that start with | and holds a delimiter row. The whole
    line counts, code spans, link targets and HTML comments included, without
-   its line end. A doc over 60000 bytes has level-2 sections and, before the
-   first, a table with a row that links to each of them.
+   its line end. A doc of 20000 bytes or more has level-2 sections and,
+   before the first, a table with a row that links to each of them. No doc is
+   over 60000 bytes, and AGENTS.md is not over 8000 (rule 2). For
+   docs/releases.md the contents table and the 60000 bytes read only the part
+   before its first version heading; the line caps read the whole file.
 5. Opening (rule 3): a doc's first line is a level-1 title, and a line of
    prose (not a heading, table row, list item, quote, HTML or reference
    definition) precedes its first level-2 heading.
@@ -78,9 +82,11 @@ REQUIRED_FIXED = ("docs/openapi.yaml", "AGENT-INSTALL.md", "AGENT-INSTALL-STACK.
 
 LINE_CAP = 400
 ROW_CAP = 1200
-CONTENTS_FROM = 60000
+CONTENTS_FROM = 20000
+DOC_CAP = 60000
+AGENTS_CAP = 8000
 INDEX = "docs/README.md"
-RULES = "docs/README.md, Writing docs"
+RULES = "docs/contributing/writing.md"
 
 GENERATED = ("skills/agentfeedback-docs/", "plugins/", "docs/recipes/", "skills/agentfeedback/SKILL.md")
 VENDORED = (".agents/skills/",)
@@ -260,7 +266,7 @@ def headings(raw_lines: list[str], lines: list[str]) -> list[str]:
         if m:
             found.append((m.group(2) or "", i))
             continue
-        if i > 0 and _SETEXT.match(line) and lines[i - 1].strip() and not _ATX.match(lines[i - 1]) \
+        if i > 0 and _SETEXT.match(line) and _SETEXT.match(raw_lines[i]) and lines[i - 1].strip() and not _ATX.match(lines[i - 1]) \
                 and not lines[i - 1].lstrip().startswith(("|", "- ", "* ", "+ ", ">")):
             found.append((lines[i - 1].strip(), i - 1))
     out = []
@@ -418,7 +424,7 @@ def _sections(raw: list[str], stripped: list[str], code: list[bool]) -> list[tup
         m = _ATX.match(line)
         if m and len(m.group(1)) == 2:
             out.append((i, (_ATX.match(raw[i]) or m).group(2) or ""))
-        elif i > 0 and re.match(r"^ {0,3}-+[ \t]*$", line) and not code[i - 1] and stripped[i - 1].strip() \
+        elif i > 0 and _SETEXT.match(raw[i]) and re.match(r"^ {0,3}-+[ \t]*$", line) and not code[i - 1] and stripped[i - 1].strip() \
                 and not _ATX.match(stripped[i - 1]) and not stripped[i - 1].lstrip().startswith(("|", "- ", "* ", "+ ", ">")):
             out.append((i - 1, raw[i - 1].strip()))
     return out
@@ -441,6 +447,14 @@ def _table_rows(raw: list[str], code: list[bool]) -> set[int]:
     return rows
 
 
+# docs/implementation-rules/scripts.md#check-docspy
+def _notes_start(rel: str, text: str) -> int:
+    lines = text.split("\n")
+    if rel != RELEASE_NOTES[0]:
+        return len(lines)
+    return next((i for i, line in enumerate(strip_code(text)) if RELEASE_NOTES[1].match(line)), len(lines))
+
+
 def check_shape(rel: str, text: str) -> list[str]:
     problems = []
     raw = [line.rstrip("\r") for line in text.split("\n")]
@@ -456,14 +470,22 @@ def check_shape(rel: str, text: str) -> list[str]:
         elif len(line) > LINE_CAP:
             problems.append(f"{rel}:{i + 1}: a line of {len(line)} characters; the cap is {LINE_CAP}: one sentence per line, "
                             f"a longer sentence broken after a clause ({RULES}, rule 6)")
-    size = len(text.encode("utf-8"))
-    if size <= CONTENTS_FROM:
+    end = _notes_start(rel, text)
+    counted = text.split("\n")
+    size = len("\n".join(counted[:end]).encode("utf-8")) + (1 if end < len(counted) else 0)
+    if rel == "AGENTS.md" and size > AGENTS_CAP:
+        problems.append(f"{rel}: {size} bytes; the cap is {AGENTS_CAP}: it is loaded into every session, "
+                        f"so move what one task needs into the doc it routes to ({RULES}, rule 2)")
+    if size > DOC_CAP:
+        problems.append(f"{rel}: {size} bytes; the cap is {DOC_CAP}: split it by reader or by task into docs of their own "
+                        f"({RULES}, rule 6)")
+    if size < CONTENTS_FROM:
         return problems
-    found = _sections(raw, stripped, code)
+    found = [(i, title) for i, title in _sections(raw, stripped, code) if i < end]
     sections = [slug(title) for _, title in found]
     first = found[0][0] if found else len(raw)
     if not sections:
-        problems.append(f"{rel}: {size} bytes and no level-2 section; over {CONTENTS_FROM} bytes a doc is cut into sections "
+        problems.append(f"{rel}: {size} bytes and no level-2 section; from {CONTENTS_FROM} bytes a doc is cut into sections "
                         f"and opens with a contents table ({RULES}, rule 6)")
         return problems
     linked = set()
@@ -471,7 +493,7 @@ def check_shape(rel: str, text: str) -> list[str]:
         if i < first:
             linked.update(unquote(t[1:]).lower() for t in _inline_targets(stripped[i]) if t.startswith("#"))
     if not linked:
-        problems.append(f"{rel}: {size} bytes and no contents table before the first level-2 heading; over {CONTENTS_FROM} "
+        problems.append(f"{rel}: {size} bytes and no contents table before the first level-2 heading; from {CONTENTS_FROM} bytes "
                         f"a doc opens with a table of one linked row per section and when to read it ({RULES}, rule 6)")
         return problems
     for name in sections:
@@ -576,12 +598,8 @@ def check_pointers(root: Path, all_files: list[str]) -> tuple[list[str], int]:
         text = _read(root, rel)
         if text is None:
             continue
-        lines = text.split("\n")
-        probe = strip_code(text) if rel == RELEASE_NOTES[0] else lines
         comments_only = _is_test(rel)
-        for n, line in enumerate(lines, 1):
-            if rel == RELEASE_NOTES[0] and RELEASE_NOTES[1].match(probe[n - 1]):
-                break
+        for n, line in enumerate(text.split("\n")[:_notes_start(rel, text)], 1):
             if comments_only and not POINTER_COMMENT.match(line):
                 continue
             for m in POINTER.finditer(line):

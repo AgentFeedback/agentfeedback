@@ -10,9 +10,9 @@ Read the section you need before you change the Go files at the repository root 
   Embedding them makes a binary render the docs skill from exactly the docs, schemas, OpenAPI document and playbooks it was built with.
 - **A reference file in a new subdirectory of `docs/` or `schemas/` needs its own pattern in the `go:embed` lines of `references.go`.**
   `TestReferencesCoverEveryFile` fails on a reference file the patterns miss.
-- **`docs/implementation-rules/` is not embedded.**
-  Its files are for whoever changes this repository, and the docs skill is for integrators and operators: embedding them would add a line per package to that skill's reference list and their bytes to every binary.
-  The test skips the directory, and an embedded doc names it by a code-span path, never by a link, because a link out of the copied set does not resolve in the skill.
+- **`docs/implementation-rules/` and `docs/contributing/` are not embedded.**
+  Their files are for whoever changes this repository, and the docs skill is for integrators and operators: embedding them would add their rows to that skill's reference list and their bytes to every binary.
+  The test skips both directories, and an embedded doc names a file in them by a code-span path, never by a link, because a link out of the copied set does not resolve in the skill.
 
 ## Integration checks
 

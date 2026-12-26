@@ -14,7 +14,7 @@ import (
 
 const pointerAtom = `(?:docs/[A-Za-z0-9_./-]+|AGENT-INSTALL[A-Za-z0-9_-]*)\.md#[A-Za-z0-9_%-]+`
 
-const rule = "docs/README.md, Writing docs, rule 15"
+const rule = "docs/contributing/writing.md, rule 15"
 
 var (
 	reDirective = regexp.MustCompile(`^//(go:[a-z]|nolint(:[A-Za-z0-9_,-]+)?$|lint:(ignore|file-ignore)\s|line\s|export\s|extern\s| \+build\s)|^/\*line\s`)

@@ -3,6 +3,14 @@
 By default AgentFeedback is one binary and one database owned by one OS user on one machine, with nothing listening ([The client on a machine](#the-client-on-a-machine)).
 The optional server is a single-trust-domain service for one team's machines: it is not multi-tenant and is not safe to expose directly to the internet.
 
+| Section | Read when |
+|---|---|
+| [Access and network](#access-and-network) | You expose a server, or need what the API key guards, which routes need no key, and what the local web UI and the file inbox admit |
+| [The client on a machine](#the-client-on-a-machine) | You need what the client runs, contacts, reads and writes on a machine: network, authentication, session uploads, file locations, what `install`, `config` and `report` write |
+| [What gets stored](#what-gets-stored) | You need what a report collects and never collects, what scrubbing replaces, what the hooks keep, or what the triage helper sends out |
+| [Data at rest](#data-at-rest) | You protect the database, its backups or the spool of unsent reports |
+| [Reporting a vulnerability](#reporting-a-vulnerability) | You found a vulnerability |
+
 ## Access and network
 
 - One shared API key authorizes every write, every read and every processed mark.

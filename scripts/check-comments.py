@@ -3,7 +3,7 @@
 
     python3 scripts/check-comments.py [FILE...]
 
-The rule is docs/README.md, Writing docs, rule 15; scripts/commentcheck does
+The rule is docs/contributing/writing.md, rule 15; scripts/commentcheck does
 the same for Go. With no FILE, the files are every *.py, *.sh, *.js, *.mjs
 and *.cjs file git tracks or would track (untracked but not ignored). Not
 read: generated copies (plugins/, skills/agentfeedback-docs/), vendored
@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
-RULE = "docs/README.md, Writing docs, rule 15"
+RULE = "docs/contributing/writing.md, rule 15"
 EXEMPT = ("plugins/", "skills/agentfeedback-docs/", ".agents/", "conformance/")
 LANGS = {".py": "python", ".sh": "shell", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript"}
 

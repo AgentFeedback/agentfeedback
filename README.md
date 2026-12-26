@@ -64,7 +64,7 @@ A hosted version, in private preview, speaks the same API.
 | Rank and remediate retained issues on a capable hosted server | [`docs/issues.md`](docs/issues.md) |
 | Uninstall the skills or the service | [`docs/operate.md#uninstall`](docs/operate.md#uninstall) |
 | Change the code | [`AGENTS.md`](AGENTS.md) then [`docs/develop.md`](docs/develop.md); the rules of one package and their reasons are in [`docs/implementation-rules/`](docs/implementation-rules/README.md) |
-| Find a doc, or write one | [`docs/README.md`](docs/README.md): every doc with when to read it, and the writing rules |
+| Find a doc, or write one | [`docs/README.md`](docs/README.md): every doc with when to read it; [`docs/contributing/writing.md`](docs/contributing/writing.md): the writing rules |
 | Trust boundary and credentials | [`docs/security.md`](docs/security.md) |
 | Versions and upgrade notes | [`docs/releases.md`](docs/releases.md) |
 | Submit AgentFeedback to an agent platform's catalog (maintainers) | [`docs/integrations/clawhub.md`](docs/integrations/clawhub.md), [`docs/integrations/hermes.md`](docs/integrations/hermes.md), [`docs/integrations/nanoclaw.md`](docs/integrations/nanoclaw.md) |
