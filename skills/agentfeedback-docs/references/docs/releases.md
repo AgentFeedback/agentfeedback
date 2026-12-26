@@ -207,6 +207,8 @@ Yanking preserves explicitly pinned historical installs without allowing an unpi
    then the image as a puller sees it: every tag names the same index, which holds `linux/amd64` and `linux/arm64`, and each platform's binary prints the version.
    Last, it prints the release URL.
    Deploy the SHA or the version tag, never `latest`.
+5. After a stable release, move AgentFeedback Cloud to it: point the OSS pin in the Cloud repository at the new tag and deploy.
+   Until then the hosted service reports the previous version as the latest and shows its documents.
 
 ### Verifying a release
 
