@@ -47,10 +47,7 @@ test:
 fuzz:
     go test -run='^$' -fuzz='^FuzzDecode$' -fuzztime=30s ./pkg/envelope
 
-# The checked-in skill renders: `just skills` writes them, `just ci` checks them.
-skill_renders := "skills/agentfeedback/SKILL.md skills/agentfeedback-docs plugins/agentfeedback .claude-plugin .agents/plugins docs/recipes"
-
-# Regenerate every checked-in skill render from internal/skillgen/source and the embedded reference files, including the plugin bundle, both marketplace manifests and the HTTP recipes under docs/recipes. Never edit a render by hand.
+# Regenerate every checked-in skill render from internal/skillgen/source and the embedded reference files, including the plugin bundle, both marketplace manifests and the HTTP recipes under docs/recipes. Never edit a render by hand; `just ci` checks them.
 skills: build
     #!/usr/bin/env bash
     set -euo pipefail
@@ -114,67 +111,11 @@ e2e-local: build
 playbooks tag source="github" *flags:
     python3 scripts/playbooks.py run "$@"
 
-# The merge gate: the fast checks (build, lint, unit tests, renders, docs) on the machine it runs on. Agents run it per change; it needs go, shellcheck, python3 and jq on PATH. The heavy gates are in ci-full.
-ci:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    want=$(sed -n 's/^toolchain //p' go.mod)
-    export GOTOOLCHAIN=${GOTOOLCHAIN:-$want}
-    if [ "$(go env GOVERSION)" != "$want" ]; then
-        echo "just ci: go is $(go env GOVERSION), go.mod pins $want; update tests/ci/Dockerfile or go.mod so they agree" >&2
-        exit 1
-    fi
-    if [ "${AF_CI_CONTAINER:-}" = 1 ]; then
-        echo "just ci: toolchain $(go env GOVERSION), node $(node --version), $(uv --version), shellcheck $(shellcheck --version | sed -n 's/^version: //p'), $(just --version), claude $(claude --version)" >&2
-    fi
-    # Untracked files and their content; a nested repository (a linked
-    # worktree under the checkout) is listed as a directory and skipped.
-    snapshot() { { git diff HEAD --; git ls-files --others --exclude-standard -z | { grep -zv '/$' || true; } | xargs -0 -r sha256sum; } | sha256sum; }
-    before=$(snapshot)
-    just check
-    after=$(snapshot)
-    if [ "$before" != "$after" ]; then
-        echo "just ci: just check rewrote files; review them and commit them" >&2
-        git status --short >&2
-        exit 1
-    fi
-    just staticcheck
-    if [ -n "$(git status --porcelain -- {{skill_renders}})" ]; then
-        echo "just ci: a generated skill render has uncommitted edits; renders are never edited by hand: move the change into internal/skillgen/source" >&2
-        git status --short -- {{skill_renders}} >&2
-        exit 1
-    fi
-    just skills
-    if [ -n "$(git status --porcelain -- {{skill_renders}})" ]; then
-        git status --short -- {{skill_renders}} >&2
-        echo "just ci: a checked-in skill render differs from its source; edit internal/skillgen/source, run just skills and commit both" >&2
-        exit 1
-    fi
-    if command -v claude >/dev/null 2>&1; then
-        claude plugin validate --strict plugins/agentfeedback
-        claude plugin validate --strict .
-    elif [ "${AF_CI_CONTAINER:-}" = 1 ]; then
-        echo "just ci: claude is missing from the toolchain image; rebuild it (AF_CI_IMAGE_REBUILD=1)" >&2
-        exit 1
-    else
-        echo "just ci: claude is not on PATH; claude plugin validate skipped (validate plugins/agentfeedback and the repository root by hand)" >&2
-    fi
-    go test -race -count=1 ./...
-    shellcheck -x -P SCRIPTDIR skills/*/scripts/*.sh tests/skill/*.sh
-    bash tests/skill/run-tests.sh
-    python3 tests/skill/test_cluster.py
-    python3 tests/skill/triage-playbooks.py
-    python3 tests/playbooks/test_playbooks.py
-    python3 scripts/playbooks.py check
-    shellcheck -x scripts/*.sh tests/live/*.sh
-    python3 -m unittest discover -s tests/packaging
-    just docs-check
-    just comment-check
-    if [ "$(snapshot)" != "$before" ]; then
-        echo "just ci: a gate changed the tree" >&2
-        git status --short >&2
-        exit 1
-    fi
+# The merge gate: the fast checks (build, lint, unit tests, renders, docs) on the machine it runs on, every step of scripts/gate.sh or only the named ones (`just ci docs comments`). Agents run it per change; it needs go, shellcheck, python3 and jq on PATH. Each step's output is in bin/gate/<step>.log. The heavy gates are in ci-full.
+[no-exit-message]
+[positional-arguments]
+ci *steps:
+    @bash scripts/gate.sh "$@"
 
 # The release gate: ci-host inside the toolchain container, the live Claude Code check, and the Nix package check. `just release` runs it; run it before a deploy. Touches nothing on the machine but the repository and Docker.
 ci-full:

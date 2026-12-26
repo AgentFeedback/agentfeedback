@@ -76,7 +76,7 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
 - `infra/agentfeedback/`
   compose stacks (local build, image-based deploy) and .env.example
 - `scripts/`
-  in-container.sh (runs a command in the gate toolchain image), live-harness.sh (the live Claude Code check), e2e.sh (live v1 contract suite: every openapi.yaml operation, fails on an uncovered one), gate-e2e.sh, deploy.sh, release.sh (the release step behind `just release`), eval-cluster.py (live cluster.py calibration;
+  gate.sh (the step runner behind `just ci`), in-container.sh (runs a command in the gate toolchain image), live-harness.sh (the live Claude Code check), e2e.sh (live v1 contract suite: every openapi.yaml operation, fails on an uncovered one), gate-e2e.sh, deploy.sh, release.sh (the release step behind `just release`), eval-cluster.py (live cluster.py calibration;
   discloses report text), playbooks.py (the playbook gate: routes through both install playbooks, the Verify condition of each step, `check`, `list`, `run`), check-docs.py (the docs gate: links, anchors, route tables, the checked writing rules),
   check-comments.py and commentcheck/ (the comment gate: no prose comment in a Python, shell or JavaScript program, and in a Go file), contract-check.py (the contract gate's checks, api.md examples included)
 - `references.go`
@@ -115,6 +115,8 @@ Read [api.md](api.md) first if the change touches the HTTP surface.
 - `tests/ci/`
   Dockerfile of the gate toolchain image: the Go toolchain go.mod pins, Node, uv, just, shellcheck and the Claude Code CLI;
   base images pinned by digest, CLIs by version
+- `tests/gate/`
+  test\_gate.sh: the self-test of scripts/gate.sh with a fake step table
 - `tests/live/`
   claude-code.sh, the live harness check's assertions (run by scripts/live-harness.sh)
 - `tests/plugins/`
@@ -147,7 +149,8 @@ GoReleaser at the version [releases.md](releases.md) pins, for the release step 
 ## Commands
 
 ```bash
-just ci             # local merge gate: build, lint, unit tests, renders, docs; hosted Actions only publishes packages and smoke-checks them
+just ci             # local merge gate: build, lint, unit tests, renders, docs, one PASS or FAIL line per step and a summary as the last line; hosted Actions only publishes packages and smoke-checks them
+just ci <step>...   # the named steps only, such as just ci docs comments, between the toolchain, gate and tree steps; not the whole merge gate
 just ci-full        # the release gate: ci-host inside the toolchain container, live-harness, then nix-check; just release runs it
 just box <recipe|command> [args]  # run a recipe or a command inside the toolchain container: just box test, just box go test ./pkg/client; just box -- <command> for a command named like a recipe
 just live-harness   # the real Claude Code CLI against this tree's binary in a network-less container (tests/live/claude-code.sh)
@@ -182,7 +185,7 @@ python3 conformance/reference/fixtures.py     # the fixtures alone, no dependenc
 just docs-check                               # links, anchors, the route tables and the checked writing rules of docs/README.md (scripts/check-docs.py)
 just comment-check                            # no prose comment in a program: rule 15 of docs/README.md (scripts/commentcheck for Go, scripts/check-comments.py for Python, shell and JavaScript)
 shellcheck -x -P SCRIPTDIR skills/*/scripts/*.sh tests/skill/*.sh
-shellcheck -x scripts/*.sh tests/live/*.sh     # the repository scripts, release.sh included
+shellcheck -x scripts/*.sh tests/live/*.sh tests/gate/*.sh     # the repository scripts, release.sh included
 python3 scripts/eval-cluster.py <export.ndjson> <labels.json> --allow-repo <remote>... [--live]   # cluster.py calibration
 ```
 
@@ -306,40 +309,49 @@ On macOS with Nix installed, run `nix build` and `nix run . -- version` natively
 
 ## Verification before you are done
 
-`just ci` is the merge gate: items 1 to 11 below, in this order, on the host, stopping at the first failure.
-`just ci-full` is the release gate: all of `just ci`, then items 12 to 16 (the `ci-host` recipe, items 1 to 15, inside the toolchain container, then item 16 in a network-less container).
-Run a single step with `just box <recipe|command>`.
+`just ci` is the merge gate: the twelve steps below, in this order, on the host, stopping at the first failure.
+`just ci-full` is the release gate: the `ci-host` recipe (all of `just ci`, then items 13 to 16) inside the toolchain container, then the live harness check (item 17) in a network-less container, then the Nix package check (item 18) in a Nix container.
+Run a single recipe or command in the toolchain container with `just box <recipe|command>`.
 The hosted package-publishing workflow and its registry smoke checks are the only exception to local CI: `just ci` green on the tree that is merged is the merge gate, `just ci-full` green on the tagged commit is the release gate, and the image is built and published by the release step ([releases.md](releases.md)).
 
-`just ci`:
+`just ci` prints one `PASS` or `FAIL` line per step with its seconds, and writes the step's whole output to `bin/gate/<step>.log`.
+On a failure it prints the command that failed, where the step runs several, the lines Go marks as failures, the last 40 lines of that log, and a `hint:` line.
+The last line is the summary, `just ci: all 12 steps passed` or `just ci: FAILED at <step> (...)`, and it names what was left out because `claude`, `node` or `npm` is not on `PATH`.
+A test that skips itself for another reason shows only in the step's log.
+`just ci <step>...` runs the named steps between `toolchain`, `gate` and `tree`, which always run, and its summary says that it is not the whole gate.
 
-1. The Go toolchain is the `toolchain` line of `go.mod`: unless `GOTOOLCHAIN` is set, the recipe sets it to that line, so a newer `go` on the host downloads and runs the pinned one.
-2. `just check` (gofmt, go vet, go mod tidy, build) clean, and it rewrote no file: commit what it changed.
-3. `just staticcheck` clean.
-4. No generated render has uncommitted edits, `just skills` leaves every checked-in render unchanged (the skills, the plugin bundle, both marketplace manifests, `docs/recipes/`), and `claude plugin validate --strict` passes on `plugins/agentfeedback` and the repository root (skipped with a note when `claude` is not on the host's PATH).
-5. `go test -race -count=1 ./...` green, which includes the CLI and MCP coverage checks (`cmd/agentfeedback/coverage.toml`, `internal/mcp/coverage.toml`): an API change that leaves either stale fails here; and the root integration tests (`integrations.json`, the README table, the hub artifacts);
+The steps of `just ci`:
+
+1. `toolchain`: `go`, `just`, `python3`, `shellcheck` and `jq` are on `PATH`, and the Go toolchain is the `toolchain` line of `go.mod`.
+   Unless `GOTOOLCHAIN` is set, the runner sets it to that line, so a newer `go` on the host downloads and runs the pinned one.
+2. `gate`: `bash tests/gate/test_gate.sh`, the runner's self-test with a fake step table.
+3. `check`: `just check` (gofmt, go vet, go mod tidy, build) clean, and it rewrote no file: commit what it changed.
+4. `staticcheck`: `just staticcheck` clean.
+5. `renders`: no generated render has uncommitted edits, `just skills` leaves every checked-in render unchanged (the skills, the plugin bundle, both marketplace manifests, `docs/recipes/`), and `claude plugin validate --strict` passes on `plugins/agentfeedback` and the repository root (skipped with a note when `claude` is not on the host's PATH).
+6. `test`: `go test -race -count=1 ./...` green, which includes the CLI and MCP coverage checks (`cmd/agentfeedback/coverage.toml`, `internal/mcp/coverage.toml`): an API change that leaves either stale fails here; and the root integration tests (`integrations.json`, the README table, the hub artifacts);
    and the generated OpenCode 2 plugin under `node --test` (`tests/plugins/`, skipped when `node` is not on `PATH`).
-6. `shellcheck -x -P SCRIPTDIR skills/*/scripts/*.sh tests/skill/*.sh`.
-7. The skill tests: `bash tests/skill/run-tests.sh`, `python3 tests/skill/test_cluster.py`, `python3 tests/skill/triage-playbooks.py`.
-8. The playbook extractor and structure: `python3 tests/playbooks/test_playbooks.py` and `python3 scripts/playbooks.py check`.
-9. `shellcheck -x scripts/*.sh tests/live/*.sh`.
-   Packaging behavior: `python3 -m unittest discover -s tests/packaging`, including Homebrew release URL/checksum and platform-selector validation.
-10. `just docs-check`: every relative link and `#anchor` in every Markdown file resolves, rendered copies included, and the `README.md` and `AGENTS.md` route tables name every document (every `.md` file under `docs/`, `docs/openapi.yaml`, both install playbooks, `llms.txt`).
+7. `skills`: `just build`, then `shellcheck -x -P SCRIPTDIR skills/*/scripts/*.sh tests/skill/*.sh`.
+   Then the skill tests: `bash tests/skill/run-tests.sh`, `python3 tests/skill/test_cluster.py`, `python3 tests/skill/triage-playbooks.py`.
+8. `playbooks`: the playbook extractor and structure, `python3 tests/playbooks/test_playbooks.py` and `python3 scripts/playbooks.py check`.
+9. `scripts`: `shellcheck -x scripts/*.sh tests/live/*.sh tests/gate/*.sh`.
+   Packaging behavior: `python3 -m unittest discover -s tests/packaging`, including Homebrew release URL/checksum and platform-selector validation (the launcher tests are skipped when `node` is not on `PATH`, the packed recovery test when `npm` is not).
+10. `docs`: `just docs-check`: every relative link and `#anchor` in every Markdown file resolves, rendered copies included, and the `README.md` and `AGENTS.md` route tables name every document (every `.md` file under `docs/`, `docs/openapi.yaml`, both install playbooks, `llms.txt`).
     The checked writing rules of [README.md](README.md#writing-docs) hold too: the line and table-row caps, the opening, a contents table that links every section of a long doc, every doc reachable from the index, no ticket key in a file, and every doc path and anchor cited from a file resolving (`scripts/check-docs.py` and its tests).
     The files are those git tracks or would track; [README.md](README.md#writing-docs) names what each check leaves out.
-    `just comment-check` runs beside it: no Go, Python, shell or JavaScript file holds a prose comment (rule 15; `scripts/commentcheck`, `scripts/check-comments.py` and their tests).
-11. No gate changed the tree.
+11. `comments`: `just comment-check`, no Go, Python, shell or JavaScript file holds a prose comment (rule 15; `scripts/commentcheck`, `scripts/check-comments.py` and their tests).
+12. `tree`: no step changed the tree.
 
 `just ci-full` adds:
 
-12. `just build-all` builds every platform.
-13. `just fuzz`: the decoder on its seed corpus for 30 s.
+13. `just build-all` builds every platform.
+14. `just fuzz`: the decoder on its seed corpus for 30 s.
     A crash it finds is committed under `pkg/envelope/testdata/fuzz/FuzzDecode/` as a regression seed beside the fix.
-14. `just e2e`: builds, serves on a temporary database, runs `scripts/e2e.sh`, which fails on an `openapi.yaml` operation it does not exercise and runs the curl recipe's bash blocks; then `just e2e-local`: the client commands in local mode against a temporary data directory, no server process.
-15. `just contract`: the schemas are valid 2020-12, every example in them, in `docs/openapi.yaml` and in [api.md](api.md) validates (an api.md example is the fenced block after an `<!-- example: <operationId> ... -->` marker, and every operation has one;
+15. `just e2e`: builds, serves on a temporary database, runs `scripts/e2e.sh`, which fails on an `openapi.yaml` operation it does not exercise and runs the curl recipe's bash blocks; then `just e2e-local`: the client commands in local mode against a temporary data directory, no server process.
+16. `just contract`: the schemas are valid 2020-12, every example in them, in `docs/openapi.yaml` and in [api.md](api.md) validates (an api.md example is the fenced block after an `<!-- example: <operationId> ... -->` marker, and every operation has one;
     `tests/docs/test_api_examples.py` tests that check), the fixtures agree with `conformance/reference/`, the plugin manifest and the rendered mcp.json validate against the vendored Agent Plugins 1.0.0 schemas (`internal/skillgen/testdata/agent-plugins/`), and the OpenAPI lint.
     Then no gate changed the tree.
-16. `just live-harness`: the real Claude Code CLI installs, lists and uninstalls the MCP entry, skill and hooks, and runs the installed hooks on fixture payloads, with `CLAUDE_CONFIG_DIR` unset and set to `~/.claude`.
+17. `just live-harness`: the real Claude Code CLI installs, lists and uninstalls the MCP entry, skill and hooks, and runs the installed hooks on fixture payloads, with `CLAUDE_CONFIG_DIR` unset and set to `~/.claude`.
+18. `just nix-check`: the Nix package builds and runs `version` in a pinned Nix image ([Nix package checks](#nix-package-checks)).
 
 Outside `just ci`, run before landing when the change calls for it:
 
@@ -351,7 +363,7 @@ Outside `just ci`, run before landing when the change calls for it:
   `just release` runs it against the local build before the tag is pushed; `just playbooks <tag>` checks a published release.
 - A `go:embed` added or moved, or `Dockerfile` or `.dockerignore` changed: `just docker-build`.
 
-A change that adds a gate adds it to the `ci` recipe (fast checks) or the `ci-host` recipe (anything that starts a server, a client or a harness, or takes more than a few seconds) in the `justfile`, and to the list above, in the same commit.
+A change that adds a gate adds it, and its entry in the list above, in the same commit: a fast check is a step in `scripts/gate.sh` with its hint, and anything that starts a server, a client or a harness, or takes more than a few seconds, goes to the `ci-host` recipe in the `justfile`.
 
 ## Release
 

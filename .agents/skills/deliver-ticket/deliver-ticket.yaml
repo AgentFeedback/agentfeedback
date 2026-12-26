@@ -87,7 +87,7 @@ plan:
 
 gates:
   state: adopted
-  source: "justfile recipes `ci` (merge gate, host) and `ci-host`/`ci-full` (release gate, container); there is no hosted CI. docs/develop.md#verification-before-you-are-done lists the same steps"
+  source: "justfile recipes `ci` (merge gate, host; it runs the named steps of scripts/gate.sh, and `just ci <step>...` runs some of them) and `ci-host`/`ci-full` (release gate, container); there is no hosted CI. docs/develop.md#verification-before-you-are-done lists the same steps"
   commands:                    # the fast merge gate only; the heavy gates run in `just release` (ci-full), see notes
     - "just ci"
   autofix:
@@ -98,7 +98,7 @@ gates:
     - "Before `just ci`, when a change affects generated skill renders, edit the sources, run `just skills`, review and commit the source and render changes together using explicit paths. The render staleness gate rejects uncommitted renders. Apply this preparation to initial work, gate fixes and review fixes alike; it permits a local commit, never a push or merge before gates pass"
     - "`just ci` is the fast merge gate and runs on the host by the owner's choice (build, staticcheck, renders, unit tests, shellcheck, skill and playbook static tests, docs-check). The heavy gates (build-all, fuzz, e2e, e2e-local, contract, live-harness) run only in `just ci-full`, which `just release` runs: do not run them per ticket unless a conditional note below asks for one. Tests for a ticket follow the repo's pattern: unit tests with fakes and httptest servers; no new live end-to-end harness for a ticket"
     - "Docs touched: every relative link resolves (the develop.md docs gate; no command, check by reading)"
-    - "A ticket that adds a gate adds it to the justfile `ci` recipe (fast) or `ci-host` (heavy) and to docs/develop.md in the same change; this list stays `just ci`. Staticcheck and CLI/MCP coverage checks are already in `just ci`"
+    - "A ticket that adds a gate adds it as a step of scripts/gate.sh with its hint (fast) or to the justfile `ci-host` recipe (heavy), and to docs/develop.md in the same change; this list stays `just ci`. Staticcheck and CLI/MCP coverage checks are already in `just ci`"
     - "A change to schemas/, docs/openapi.yaml, conformance/, an api.md example or the plugin manifest also runs `just box contract` before landing (needs uv and npx; the container has them)"
     - "staticcheck runs inside `just ci` as `go run` at the version pinned in the justfile. Never use a locally installed staticcheck binary: one built with an older Go fails on the current toolchain's standard library"
     - "`just ci` runs only the static half of the playbook gate (extractor tests and `playbooks.py check`). A change to a playbook command, the CLI or install.sh also runs `just playbooks <tag> tree` before landing (Docker, privileged systemd container). With `tree` the tag only stamps the version into the build, and it must be at or above core.ClientMinVersion (4.0.0-rc.0 since v4): use `just playbooks v4.0.0-rc.0 tree`; `v3.0.0 tree` fails client step 3.1 with `too_old`"

@@ -22,6 +22,40 @@ Read the section you need before you change a script under `scripts/`; a comment
   These calls bypass `req`; their operations must be covered elsewhere in the suite.
 - **`curl --head` writes the headers to `-o` as well, so the export body size comes from `-w`, not from the output file.**
 
+## gate.sh
+
+- **Every step runs as its own `bash scripts/gate.sh` process, never as a function called from a condition.**
+  Bash ignores `set -e` inside a function called from an `if`, so such a step would pass whenever its last command passes.
+- **The runner names the step for that process in `AF_GATE_STEP`, never in an argument.**
+  An argument would let `just ci` reach one step without the toolchain check, the tree comparison and the summary.
+  The step process unsets the variable before it runs the step, so the self-test's nested runner starts as a runner.
+- **The `skills` step runs `just build` first.**
+  `tests/skill/triage-playbooks.py` needs `bin/agentfeedback`, and a step run by name must not test a stale binary.
+- **A step that leaves out a check reports it through `skip`, and so does a step whose tests skip themselves without `node` or `npm`.**
+  The check then shows on the step's `PASS` line and in the summary of a passing or a failing run, not only in a log nobody opens after a pass.
+  The runner cannot see a test skip itself, so a test that starts to depend on another optional tool gets its `skip` line in the step that runs it.
+- **A step that runs several commands runs each through `run`.**
+  The log then holds each command line, and a failure prints the last one as `failed in:`, because the tail of a log does not always show which command ended it.
+- **`toolchain` and `gate` always run first and `tree` always last, whatever steps are named.**
+  A result from the wrong toolchain or a broken runner proves nothing, and any step can change the tree.
+- **The runner stops at the first failing step.**
+  Format, build, renders and tests depend on each other, so later steps only add noise; a step is rerun alone by name.
+- **The summary is the last line, and the `ci` recipe carries `[no-exit-message]`.**
+  `just` then prints nothing after it, so the last line alone states the result.
+  A run that fails before its first step, on a tree `git` cannot snapshot, ends on a summary line too.
+- **The runner refuses a step table in which a step has no function or no hint, before anything runs.**
+  The self-test compares the real table's step names with its own list, so a step dropped from the table or a renamed function fails the gate's own test and not a later reader.
+- **The logs live under `bin/`.**
+  Git ignores that directory, so the logs are not part of the tree snapshot.
+- **The tree snapshot covers untracked files with their content and skips a nested repository.**
+  Git lists a nested repository, such as a linked worktree under the checkout, as a directory, which has no content to hash.
+- **On a failure the runner prints the lines that match Go's failure markers before the tail of the log.**
+  `go test ./...` prints a failing test long before its last 40 lines.
+- **`AF_GATE_LOGS` and `AF_GATE_TABLE` exist for the self-test, `tests/gate/test_gate.sh`, which also runs the runner through `just ci`.**
+  They give it a log directory and a step table of its own.
+- **When `AF_GATE_TABLE` is set, every summary line starts with `just ci (test table):`.**
+  A stray variable can then never produce the real gate's summary.
+
 ## gate-e2e.sh
 
 - **`scripts/gate-e2e.sh` fails with one line when another listener holds `E2E_ADDR`.**
