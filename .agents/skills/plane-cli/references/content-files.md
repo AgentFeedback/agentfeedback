@@ -1,6 +1,6 @@
 # Pages, collections and storage
 
-Applies to CLI 2.0.1, source-backed v1/v2 leaves only. Wiki reads need
+Applies to CLI 2.1.1, source-backed v1/v2 leaves only. Wiki reads need
 `wiki.pages:read`; work-item v2 attachment reads need
 `projects.work_items.attachments:read` plus workspace/project/item scope.
 This is a bounded P06 implementation, not complete packet/API coverage.
@@ -30,10 +30,11 @@ contract and have no guessed endpoint workaround.
 
 ## Documented transfer lifecycle
 
-`attachment`, `workspace-page-attachment`, `workspace-asset` and `user-asset`
-provide the native phase/transfer operations declared by their exact leaf schemas.
-Before any transfer, inspect that family's `upload`/`download` schema and leaf
-help; not every generation has the same phase sequence.
+`attachment`, `workspace-page-attachment`, `project-page-attachment`,
+`workspace-asset` and `user-asset` provide the native phase/transfer operations
+declared by their exact leaf schemas. Before any transfer, inspect that
+family's `upload`/`download` schema and leaf help; not every generation has the
+same phase sequence.
 
 For a documented `upload --file PATH`, local regular-file checks precede metadata
 creation; the CLI then sends credential-free signed multipart bytes to storage,

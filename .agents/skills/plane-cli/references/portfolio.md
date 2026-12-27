@@ -1,6 +1,6 @@
 # Portfolio, customers, Plane releases, templates and views
 
-Applies to CLI 2.0.1, implemented v1/v2 leaves. These v2 reads use
+Applies to CLI 2.1.1, implemented v1/v2 leaves. These v2 reads use
 workspace authorization and respectively `initiatives:read`, `customers:read`,
 `releases:read`, and `projects.views:read`/`workspaces.views:read` as applicable.
 A **Plane release** is workspace/project content, not a CLI binary distribution.
@@ -36,10 +36,14 @@ labels/work-items/comments/links are distinct resources. Inspect
 **The first release changelog GET creates an empty changelog upstream**: a GET
 method does not universally mean no side effect. Never run it as passive probing.
 
-Templates and views preserve native filters/content. Discover
+Templates, views and dashboards preserve native filters/content. Discover
 `commands work-item-template`, `commands page-template`,
-`commands project-template`, `commands template-category`
-or `commands view`, then the exact leaf schema.
+`commands project-template`, `commands template-category`,
+`commands view` or `commands dashboard`, then the exact leaf schema.
+V2 `dashboard` (`list`, `get`, `create`, `update`, `delete`, `copy`,
+`widget-types`) and `dashboard widget` (`list`, `get`, `create`, `update`,
+`delete`, `chart`, `charts`) are workspace-scoped; `widget-types`, `chart` and
+`charts` are not standard `--all` lists.
 Work-item/page templates and views require explicit project/workspace scope;
 project templates are workspace-owned, categories global. The v2 write
 contract declares `filters`, `display_filters`, and `pql_filters` as strings.

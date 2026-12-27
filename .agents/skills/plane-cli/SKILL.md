@@ -2,17 +2,17 @@
 name: plane-cli
 description: Use the Plane CLI for explicit, schema-discovered Plane workspace tasks, safe authentication, work items, project work, content, portfolio and administration. Not an MCP client.
 metadata:
-  version: "2.0.1"
-  cli_version: "2.0.1"
-  supported_cli_range: "=2.0.1"
-  source_commit: "8b25a2407b2464c03b60ce759797c5358f5b35a5"
+  version: "2.1.1"
+  cli_version: "2.1.1"
+  supported_cli_range: "=2.1.1"
+  source_commit: "097e962cf35134561640e822e7d6da67986376c8"
 ---
 
 # Plane CLI
 
 ## Start here
 
-Run `plane-cli version` first. This skill supports **exactly 2.0.1**;
+Run `plane-cli version` first. This skill supports **exactly 2.1.1**;
 compare `.data.version` (an optional leading `v` is equivalent).
 The packaged `skill-metadata.json` records the same version and source commit.
 On mismatch, stop using these recipes: obtain the matching skill, or use the
@@ -97,7 +97,7 @@ skill or user intent. Preserve IDs/case; never infer an endpoint from an ID.
 
 ## Load one reference for the task
 
-All references apply to exact CLI 2.0.1. They describe implemented slices,
+All references apply to exact CLI 2.1.1. They describe implemented slices,
 not live edition/entitlement verification or a claim of complete public API coverage.
 Use `plane-cli commands GROUP --api-version v1|v2`, leaf `--help`, then
 `plane-cli schema FULL COMMAND PATH --api-version v1|v2` for exact offline input.
@@ -105,13 +105,13 @@ Use `plane-cli commands GROUP --api-version v1|v2`, leaf `--help`, then
 | Task | Read only | Status and scope |
 | --- | --- | --- |
 | Connect, credentials, OAuth | [setup-auth](references/setup-auth.md) | P00–P02 implemented; native keyring/live app registration unverified |
-| Projects, state/labels, work-item lifecycle | [work-items](references/work-items.md) | P03 implemented core; supplemental v1 lite/count/search gaps unavailable |
-| Cycles/modules, estimates, intake, collaboration | [project-work](references/project-work.md) | P04 implemented slice; v1 cycles-lite/modules-lite unavailable |
+| Projects, workspaces, state/labels, work-item lifecycle | [work-items](references/work-items.md) | P03 implemented core; supplemental v1 lite/count/search gaps unavailable |
+| Cycles/modules, relations, estimates, intake, collaboration | [project-work](references/project-work.md) | P04 implemented slice; v1 cycles-lite/modules-lite unavailable |
 | Types/custom properties/governance | [types-properties](references/types-properties.md) | P05 implemented slice; explicit scope/mode only |
 | Pages/collections/storage | [content-files](references/content-files.md) | P06 bounded; conflicting v2 collection and supplemental v1 server-upload contracts unavailable |
-| Initiatives/customers/Plane releases/templates/views | [portfolio](references/portfolio.md) | P07 implemented documented generations; no edition inference |
-| Membership/permissions/webhooks/admin | [administration](references/administration.md) | P08 implemented slice; v1 workspace-member removal unavailable |
-| Workflows/automations/legacy limits | [automation-legacy](references/automation-legacy.md) | P09 v2 workflows/automations implemented; supplemental v1 families unavailable |
+| Initiatives/customers/releases/templates/views/dashboards | [portfolio](references/portfolio.md) | P07 implemented documented generations; no edition inference |
+| Membership/audiences/permissions/webhooks/admin | [administration](references/administration.md) | P08 implemented slice; v1 workspace-member removal unavailable |
+| Workflows/automations/agent runs/legacy limits | [automation-legacy](references/automation-legacy.md) | P09 v2 workflows, automations and agent runs implemented; supplemental v1 families unavailable |
 | Install matching binary/skill; check updates | [installation-updates](references/installation-updates.md) | P10 explicit distribution operations, never Plane release resources |
 
 Unlisted/blocked operations have no workaround recipe. A 404 is not local

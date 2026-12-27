@@ -1,6 +1,6 @@
 # Install and explicitly check updates
 
-Applies to skill 2.0.1, exact CLI 2.0.1, independent of Plane API
+Applies to skill 2.1.1, exact CLI 2.1.1, independent of Plane API
 generation. Installation is explicit operator work; no automatic upgrades or
 global skill path are assumed. Release metadata is generated, not a second
 hand-maintained version counter. Snapshot CLI identity is `dev`, never the

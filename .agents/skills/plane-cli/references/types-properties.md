@@ -1,6 +1,6 @@
 # Types, properties and governance
 
-Applies to CLI 2.0.1, supported v1/v2 leaves. Workspace/project scope is
+Applies to CLI 2.1.1, supported v1/v2 leaves. Workspace/project scope is
 explicit, never auto-selected. Feature reads use `workspaces.features:read`;
 type schema reads use `projects.work_item_types:read`. Write permissions and
 workspace governance must already permit the operation.
@@ -19,6 +19,11 @@ the CLI does not fetch it implicitly or invent handler-specific validation.
 Project definition groups are `work-item-type`, `work-item-property`,
 `work-item-property-option`, `work-item-type-property`. Workspace equivalents
 start with `workspace-`; `work-item-property-context` is workspace-scoped.
+In v2, `work-item-type remove-imported --yes` detaches imported workspace types
+from a project (DELETE with `work_item_types` body, HTTP 200 empty response),
+and `work-item-type audiences get|update` and
+`workspace-work-item-type audiences get|update` manage type audiences
+(disjoint `add`/`remove`; removals require `--yes`).
 Definition creation, attachment, context overrides and values are distinct
 resources. Discover each exact path, e.g.
 `plane-cli schema work-item-property create` and

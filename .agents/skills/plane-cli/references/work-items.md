@@ -1,6 +1,6 @@
 # Projects, state/labels and work items
 
-Applies to CLI 2.0.1, v1/v2 with workspace/project authorization and the
+Applies to CLI 2.1.1, v1/v2 with workspace/project authorization and the
 leaf's declared scopes (`projects:read`, `projects.states:read`,
 `projects.labels:read`, `projects.work_items:read`/`:write` as applicable).
 Start with the entry's create/read/update recipe. `$PROJECT` is a returned
@@ -149,13 +149,19 @@ replacement semantics. Verify with `work-item get` on the same project and ID
 (use `--fields id,label_ids` for v2). If labels remain unexpectedly, report the
 observed result rather than replaying the update or deleting label definitions.
 
-## Work-item IDs on relation commands
+## Work-item IDs on relation, reorder and audience commands
 
-`work-item update --id "$ITEM"` targets the work item itself. The v1
-`work-item-relation` commands take `--work-item "$ITEM"` to scope the relation
-collection under that item. For relation creation, the other work item IDs go
-in `issues` in the JSON body, not in the scope flag. Inspect
-`plane-cli schema work-item-relation create --api-version v1` for the exact body.
+`workspace get --workspace "$WORKSPACE"` reads v2 workspace details.
+`work-item update --id "$ITEM"` and `work-item reorder --id "$ITEM"` (v1/v2,
+with optional `prev_id`/`next_id` in the body) target the work item itself.
+`work-item audiences get|update` (v2) inspect and modify attached audiences;
+`add`/`remove` sets must be disjoint and non-empty removals require `--yes`.
+The `work-item-relation` (v1/v2) and `work-item-dependency` (v2) commands take
+`--work-item "$ITEM"` to scope the collection under that item. V1 relation
+creation sends target IDs in `issues`; v2 relation creation uses
+`relation_definition_id`, `direction` and `work_item_ids`, and v2 removal uses
+`delete --related-work-item "$TARGET" --yes`. Inspect
+`plane-cli schema work-item-relation create` for the exact version body.
 
 ## Destructive refusal and explicit execution
 
