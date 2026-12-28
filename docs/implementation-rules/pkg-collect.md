@@ -34,7 +34,12 @@ Read the section you need before you change `pkg/collect`; a comment in that cod
 - **`harnesses` is an ordered allow-list: the first harness with a non-empty marker wins, and inner harnesses are listed before `claude-code`.**
   Nested launches carry the outer harness's markers too.
   The omp shell exports both `OMPCODE` and `CLAUDECODE`, so its exact `OMPCODE` marker takes precedence over Claude Code's marker and the collector skips Claude Code's session variables.
-  A Codex worker can inherit both shell markers, so its own marker takes precedence over them.
+  A Codex worker can inherit both shell markers, so either of its markers takes precedence over them.
+  Codex sets `CODEX_SANDBOX` only in its macOS sandbox, but sets `CODEX_THREAD_ID` for commands even without a sandbox.
+  The thread id matches the id in `sessions list` for a rollout named by thread alone, including a subagent's own thread.
+  For [compound rollout names](internal-sessions.md#codex-rollouts), the listing includes the rollout suffix and `CODEX_THREAD_ID` does not.
+  On any platform, Claude Code or omp started inside Codex can look like Codex started inside either one, so Codex wins over `CLAUDECODE` and `OMPCODE` in both directions.
+  Use `--harness` on `submit` to name the actual harness.
   OpenCode 2 sets `OPENCODE_SESSION_ID` beside the `OPENCODE` both versions set, so `opencode-v2` comes before `opencode-v1`.
   `PI_MODEL` and `OPENCODE_MODEL` are legacy wrapper variables and are checked last.
 - **A harness's own variables are read only when that harness is the detected one, and no variable prefix is ever sniffed.**

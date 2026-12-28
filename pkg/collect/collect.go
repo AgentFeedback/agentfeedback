@@ -52,7 +52,7 @@ var harnesses = []harness{
 	{name: "pi", markers: []string{"PI_CODING_AGENT"}, vars: []envVar{{"PI_PROFILE", "profile"}}, model: "PI_MODEL"},
 	{name: "opencode-v2", markers: []string{"OPENCODE_SESSION_ID"}, vars: []envVar{{"OPENCODE_SESSION_ID", "session_id"}}, model: "OPENCODE_MODEL"},
 	{name: "opencode-v1", markers: []string{"OPENCODE"}, model: "OPENCODE_MODEL"},
-	{name: "codex", markers: []string{"CODEX_SANDBOX"}},
+	{name: "codex", markers: []string{"CODEX_SANDBOX", "CODEX_THREAD_ID"}, vars: []envVar{{"CODEX_THREAD_ID", "session_id"}}},
 	{name: "omp", markers: []string{"OMPCODE"}, vars: []envVar{{"OMP_PROFILE", "profile"}}},
 	{name: "claude-code", markers: []string{"CLAUDECODE"}, vars: []envVar{{"CLAUDE_CODE_SESSION_ID", "session_id"}, {"CLAUDE_EFFORT", "effort"}}},
 	{name: "pi", markers: []string{"PI_MODEL"}, vars: []envVar{{"PI_PROFILE", "profile"}}, model: "PI_MODEL"},

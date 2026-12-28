@@ -28,8 +28,8 @@ func isolateSubmit(t *testing.T) (cfgPath, cache string) {
 	t.Helper()
 	cfgPath, cache = isolate(t)
 	for _, name := range []string{envReviewLogDir, envReviewDirs, "AGENT_FEEDBACK_SESSION_ID", "AI_AGENT",
-		"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT", "OPENCODE", "OPENCODE_MODEL", "PI_CODING_AGENT",
-		"OMPCODE", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_MODEL", "PI_PROFILE", "CODEX_SANDBOX"} {
+		"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT", "OPENCODE", "OPENCODE_SESSION_ID", "OPENCODE_MODEL", "PI_CODING_AGENT",
+		"OMPCODE", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_MODEL", "PI_PROFILE", "CODEX_SANDBOX", "CODEX_THREAD_ID"} {
 		t.Setenv(name, "")
 	}
 	t.Chdir(t.TempDir())

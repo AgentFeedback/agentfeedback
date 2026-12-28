@@ -11,9 +11,9 @@ import (
 var allowedEnv = map[string]bool{
 	"OMPCODE": true, "PI_CODING_AGENT_DIR": true, "OMP_PROFILE": true,
 	"PI_CODING_AGENT": true, "PI_PROFILE": true, "PI_MODEL": true,
-	"OPENCODE": true, "OPENCODE_MODEL": true,
-	"CODEX_SANDBOX": true,
-	"CLAUDECODE":    true, "CLAUDE_CODE_SESSION_ID": true, "CLAUDE_EFFORT": true,
+	"OPENCODE": true, "OPENCODE_SESSION_ID": true, "OPENCODE_MODEL": true,
+	"CODEX_SANDBOX": true, "CODEX_THREAD_ID": true,
+	"CLAUDECODE": true, "CLAUDE_CODE_SESSION_ID": true, "CLAUDE_EFFORT": true,
 	"AI_AGENT": true, "AGENT_FEEDBACK_SESSION_ID": true,
 }
 
@@ -28,7 +28,7 @@ func TestHarnessAllowList(t *testing.T) {
 		{"pi", []string{"PI_CODING_AGENT"}, map[string]string{"PI_PROFILE": "profile"}, "PI_MODEL"},
 		{"opencode-v2", []string{"OPENCODE_SESSION_ID"}, map[string]string{"OPENCODE_SESSION_ID": "session_id"}, "OPENCODE_MODEL"},
 		{"opencode-v1", []string{"OPENCODE"}, nil, "OPENCODE_MODEL"},
-		{"codex", []string{"CODEX_SANDBOX"}, nil, ""},
+		{"codex", []string{"CODEX_SANDBOX", "CODEX_THREAD_ID"}, map[string]string{"CODEX_THREAD_ID": "session_id"}, ""},
 		{"claude-code", []string{"CLAUDECODE"}, map[string]string{"CLAUDE_CODE_SESSION_ID": "session_id", "CLAUDE_EFFORT": "effort"}, ""},
 		{"pi", []string{"PI_MODEL"}, map[string]string{"PI_PROFILE": "profile"}, "PI_MODEL"},
 		{"opencode-v1", []string{"OPENCODE_MODEL"}, nil, "OPENCODE_MODEL"},
@@ -85,9 +85,11 @@ func TestHarnessNestedOrder(t *testing.T) {
 		{[]string{"CLAUDECODE", "PI_CODING_AGENT", "OMP_PROFILE"}, "omp"},
 		{[]string{"PI_CODING_AGENT", "PI_CODING_AGENT_DIR"}, "omp"},
 		{[]string{"OPENCODE", "CODEX_SANDBOX", "CLAUDECODE"}, "opencode-v1"},
+		{[]string{"OPENCODE", "CODEX_THREAD_ID", "CLAUDECODE"}, "opencode-v1"},
 		{[]string{"OPENCODE", "OPENCODE_SESSION_ID", "CLAUDECODE"}, "opencode-v2"},
 		{[]string{"PI_CODING_AGENT", "OPENCODE"}, "pi"},
 		{[]string{"OMPCODE", "CODEX_SANDBOX", "CLAUDECODE"}, "codex"},
+		{[]string{"OMPCODE", "CODEX_THREAD_ID", "CLAUDECODE"}, "codex"},
 		{[]string{"CODEX_SANDBOX", "CLAUDECODE"}, "codex"},
 		{[]string{"CLAUDECODE", "PI_MODEL", "OPENCODE_MODEL"}, "claude-code"},
 		{[]string{"PI_MODEL", "OPENCODE_MODEL"}, "pi"},
@@ -111,6 +113,7 @@ func TestNestedHarnessContext(t *testing.T) {
 		name, marker, agent, harness, wantAgent, session string
 	}{
 		{"omp shell", "OMPCODE", claudeAgent, "omp", "", ""},
+		{"codex thread", "CODEX_THREAD_ID", claudeAgent, "codex", "", "1"},
 		{"codex worker", "CODEX_SANDBOX", claudeAgent, "codex", "", ""},
 		{"matching agent", "CLAUDECODE", claudeAgent, "claude-code", claudeAgent, "s"},
 		{"custom agent", "OMPCODE", "pipeline-bot", "omp", "pipeline-bot", ""},
@@ -128,6 +131,22 @@ func TestNestedHarnessContext(t *testing.T) {
 				t.Fatalf("%+v", r)
 			}
 		})
+	}
+}
+
+func TestCodexSession(t *testing.T) {
+	for _, tt := range []struct {
+		env     map[string]string
+		session string
+	}{
+		{map[string]string{"CODEX_THREAD_ID": "t"}, "t"},
+		{map[string]string{"CODEX_THREAD_ID": "t", "AGENT_FEEDBACK_SESSION_ID": "af"}, "af"},
+		{map[string]string{"CODEX_SANDBOX": "seatbelt"}, ""},
+	} {
+		r := Collect(Options{Dir: t.TempDir(), Getenv: envMap(tt.env), LookPath: noGit, Hostname: fixedHost})
+		if r.Harness != "codex" || r.Context["session_id"] != tt.session {
+			t.Fatalf("%v: %+v", tt.env, r)
+		}
 	}
 }
 

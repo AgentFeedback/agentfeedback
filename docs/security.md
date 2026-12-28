@@ -161,6 +161,8 @@ What the client collects into `context` for a friction, all best-effort (`--dry-
 - Project: the working directory's folder name (`~` for the home directory), and inside a Git repository `repo_root` (`~`-relative under the home directory), the remote URL with credentials, query string and fragment stripped, branch, commit, dirty flag, upstream, tag and default branch, read from `.git` metadata (with `git` when it is on `PATH`).
 - Machine: OS, architecture, client version, and the short hostname as `machine`.
 - Harness and session: the harness, model, session id, agent, effort and profile, from a fixed allow-list of environment variables looked up by name (for OpenCode 2, `OPENCODE_SESSION_ID`, which also tells it from OpenCode V1).
+  Either `CODEX_THREAD_ID` or `CODEX_SANDBOX` identifies Codex.
+  For Codex, `CODEX_THREAD_ID` supplies `context.session_id` unless `AGENT_FEEDBACK_SESSION_ID` overrides it.
 - The event time, and any non-code keys you pass (`app`, `workspace`, `url`, `channel`, `task_id`, `workflow`).
 
 Opt-in only: the full working directory, which holds the home path and so the username (`cwd = true` under `[context]` in `config.toml`), and for `submit review` the reviewer outputs and prompt (`--include-outputs`).
