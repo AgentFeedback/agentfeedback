@@ -315,6 +315,23 @@ Rewrite relative document links as absolute URLs under `https://github.com/Agent
 Corrections to source need a new version; corrections to release prose need no new tag.
 For prose-only repairs, use `gh release edit <tag> --repo AgentFeedback/agentfeedback --title '<tag> — <title>' --notes-file /path/to/notes.md`; leave tags, assets, pre-release status and the latest release unchanged.
 
+## v4.9.3 — Codex reports name their harness and session
+
+A report that Codex sends now names Codex and its session on every platform.
+The client recognised Codex only by `CODEX_SANDBOX`, which Codex sets in its macOS sandbox alone, so a report from Codex anywhere else had no harness and no session.
+It now also reads `CODEX_THREAD_ID`, which Codex sets for the commands it runs, and records it as `context.session_id`; `AGENT_FEEDBACK_SESSION_ID` still overrides it.
+Reports that are already stored do not change.
+
+Claude Code or omp started from inside a Codex shell is now reported as Codex on every platform, because its environment looks the same as that of Codex started from inside either one.
+Pass `--harness` to `agentfeedback submit` to name the actual harness.
+
+For maintainers, [Registry login](#registry-login) says how to check and create the `ghcr.io` login that a release needs.
+
+No API, configuration or database changes.
+Upgrade by replacing the binary or image; the installed skills and hooks do not change.
+
+Built with GoReleaser 2.20.7.
+
 ## v4.9.2 — Docs by task, security statements corrected
 
 The reference docs are organised by task: harness wiring is in `docs/harnesses.md`, the hosted issue commands are in `docs/issues.md` and the per-harness session stores are in `docs/session-stores.md`.
