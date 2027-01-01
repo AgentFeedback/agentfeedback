@@ -1,6 +1,6 @@
 # Projects, state/labels and work items
 
-Applies to CLI 2.1.1, v1/v2 with workspace/project authorization and the
+Applies to CLI 2.2.0, v1/v2 with workspace/project authorization and the
 leaf's declared scopes (`projects:read`, `projects.states:read`,
 `projects.labels:read`, `projects.work_items:read`/`:write` as applicable).
 Start with the entry's create/read/update recipe. `$PROJECT` is a returned

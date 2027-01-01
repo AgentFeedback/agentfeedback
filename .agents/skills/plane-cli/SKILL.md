@@ -2,17 +2,17 @@
 name: plane-cli
 description: Use the Plane CLI for explicit, schema-discovered Plane workspace tasks, safe authentication, work items, project work, content, portfolio and administration. Not an MCP client.
 metadata:
-  version: "2.1.1"
-  cli_version: "2.1.1"
-  supported_cli_range: "=2.1.1"
-  source_commit: "097e962cf35134561640e822e7d6da67986376c8"
+  version: "2.2.0"
+  cli_version: "2.2.0"
+  supported_cli_range: "=2.2.0"
+  source_commit: "4bc8d3621c2e0201c6a320005c9c782ae7a46886"
 ---
 
 # Plane CLI
 
 ## Start here
 
-Run `plane-cli version` first. This skill supports **exactly 2.1.1**;
+Run `plane-cli version` first. This skill supports **exactly 2.2.0**;
 compare `.data.version` (an optional leading `v` is equivalent).
 The packaged `skill-metadata.json` records the same version and source commit.
 On mismatch, stop using these recipes: obtain the matching skill, or use the
@@ -97,7 +97,7 @@ skill or user intent. Preserve IDs/case; never infer an endpoint from an ID.
 
 ## Load one reference for the task
 
-All references apply to exact CLI 2.1.1. They describe implemented slices,
+All references apply to exact CLI 2.2.0. They describe implemented slices,
 not live edition/entitlement verification or a claim of complete public API coverage.
 Use `plane-cli commands GROUP --api-version v1|v2`, leaf `--help`, then
 `plane-cli schema FULL COMMAND PATH --api-version v1|v2` for exact offline input.
