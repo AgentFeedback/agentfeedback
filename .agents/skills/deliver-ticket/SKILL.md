@@ -19,7 +19,7 @@ license: MIT
 metadata:
   author: "foae"
   template: adopt-deliver-ticket
-  template_version: "1.12.0"
+  template_version: "1.12.2"
   adopted: "2026-09-27"
 ---
 
@@ -440,8 +440,9 @@ Per sidecar (`workspace`):
    `default` for ordinary work, `pro` or `ultra` for sensitive or
    hard-to-reverse work (auth, data migrations, payments, deploy tooling);
    `review.default_panel` is the recommendation when nothing argues
-   otherwise. Every seat runs, including
-   the one matching your own model. If the skill is absent on
+   otherwise. Your own model's seat is skipped automatically when
+   `REVIEW_CALLER_MODEL` (or `--caller-model`) is passed, so a panel runs one
+   seat fewer when you hold one. If the skill is absent on
    this machine, say so and offer the fallback: independent reviewer
    subagents from the harness, ideally two with different models.
 3. **Deploy decision.** A decision the invocation already recorded at
